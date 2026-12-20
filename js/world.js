@@ -51,26 +51,24 @@ class World {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), this.skyMat); this.dome.frustumCulled = false; this.dome.renderOrder = -1; this.scene.add(this.dome); this.envs = {};
     this.scene.fog = new THREE.FogExp2(0xffffff, .0012);
   }
-  /** skies are big, so only the one in use is decoded, and at half size on low quality */
-  skyFor(k) {
-    if (this.skyTex[k]) return this.skyTex[k]; const t = this.skyTex[k] = tex(SKIES[k].img, false), max = Math.min(this.r.capabilities.maxTextureSize, this.q.msaa ? 8192 : 4096); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
-    t.ready = t.ready.then(() => { const im = t.image; if (im && im.width > max) { const c = document.createElement('canvas'); c.width = max; c.height = Math.round(im.height * max / im.width); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; } }); return t;
-  }
+  /** skies are big, so each is fetched when first used: a light one to start, then (hd) a sharp one */
+  skyFor(k, hd = '') { return this.skyTex[k + hd] ??= (async () => { await loadScript(`js/data/sky-${k}${hd}.js`); const t = tex(SKIES[k + hd].img, false); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; await t.ready; return t; })(); }
+  async sharpenSky() { const k = this.wanted; if (!this.q.msaa || this.r.capabilities.maxTextureSize < 8192) return; try { const t = await this.skyFor(k, '-hd'); if (this.wanted === k) this.skyMat.uniforms.map.value = t; } catch { } }
   async setTime(k) {
-    this.wanted = k; await this.skyFor(k).ready; if (this.wanted !== k) return;
+    this.wanted = k; const sky = await this.skyFor(k); if (this.wanted !== k) return;
     const T = this.time = TIMES[k], S = SKIES[k], a = T.az * rad, dir = V(Math.sin(a) * Math.cos(T.el * rad), Math.sin(T.el * rad), -Math.cos(a) * Math.cos(T.el * rad)), u = this.skyMat.uniforms;
-    u.map.value = this.skyTex[k]; u.rows.value = S.rows; u.off.value = S.sunU - (Math.atan2(dir.z, dir.x) / (2 * Math.PI) + .5); u.haze.value.setRGB(...S.horizon.map(v => v * .95)); u.lift.value = 0;
+    u.map.value = sky; u.rows.value = S.rows; u.off.value = S.sunU - (Math.atan2(dir.z, dir.x) / (2 * Math.PI) + .5); u.haze.value.setRGB(...S.horizon.map(v => v * .95)); u.lift.value = 0;
     this.scene.fog.color.setRGB(...S.horizon.map(v => Math.min(1, v))); this.scene.fog.density = T.fog; this.sunDir = dir; this.uni.sunDir.value.copy(dir); this.uni.sunCol.value.setRGB(...T.sun).multiplyScalar(T.power); this.sun.color.setRGB(...T.sun); this.sun.intensity = T.power; this.r.toneMappingExposure = T.exp;
-    if (!this.envs[k]) { const s = new THREE.Scene(), m = this.skyMat.clone(); m.uniforms.map.value = this.skyTex[k]; m.uniforms.env.value = 1; m.depthWrite = true; s.add(new THREE.Mesh(this.dome.geometry, m)); const p = new THREE.PMREMGenerator(this.r); this.envs[k] = p.fromScene(s, .01, .1, 50).texture; p.dispose(); }
+    if (!this.envs[k]) { const s = new THREE.Scene(), m = this.skyMat.clone(); m.uniforms.map.value = sky; m.uniforms.env.value = 1; m.depthWrite = true; s.add(new THREE.Mesh(this.dome.geometry, m)); const p = new THREE.PMREMGenerator(this.r); this.envs[k] = p.fromScene(s, .01, .1, 50).texture; p.dispose(); }
     this.scene.environment = this.envs[k]; this.scene.environmentIntensity = T.env; this.paintShade(dir); this.focus(this.uni.focus.value);
   }
   /** keep the crisp shadow map centred on what the camera is watching */
   focus(p, size = 13) { this.uni.focus.value.copy(p); const c = this.sun.shadow.camera; if (c.right !== size) { c.left = c.bottom = -size; c.right = c.top = size; c.near = 1; c.far = 160; c.updateProjectionMatrix(); } const st = size * 2 / this.q.shadow * 8, q = V(Math.round(p.x / st) * st, p.y, Math.round(p.z / st) * st); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(this.sunDir, 80); this.sun.target.updateMatrixWorld(); }
   /** soft long shadows for everything too far away for the shadow map */
   paintShade(dir) {
-    const c = this.shadeCv, g = c.getContext('2d'), sx = c.width / W, sz = c.height / D, L = Math.min(5.5, 1 / Math.tan(Math.asin(dir.y))), dx = -dir.x / Math.hypot(dir.x, dir.z), dz = -dir.z / Math.hypot(dir.x, dir.z); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.filter = 'blur(1.6px)';
+    const out = this.shadeCv, c = document.createElement('canvas'); c.width = out.width / 2; c.height = out.height / 2; const g = c.getContext('2d'), sx = c.width / W, sz = c.height / D, L = Math.min(5.5, 1 / Math.tan(Math.asin(dir.y))), dx = -dir.x / Math.hypot(dir.x, dir.z), dz = -dir.z / Math.hypot(dir.x, dir.z); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
     for (const t of this.shadowers) { const x = (t.x - X0) * sx, z = (t.z - Z0) * sz, len = t.h * L, r = t.w * .42; g.fillStyle = `rgba(0,0,0,${t.a ?? .5})`; for (let k = 0; k < 4; k++) { const f = t.crown + (1 - t.crown) * (k + .5) / 4; g.beginPath(); g.ellipse(x + dx * len * f * sx, z + dz * len * f * sz, Math.max(r, len * (1 - t.crown) * .2) * sx, r * sx, Math.atan2(dz, dx), 0, 7); g.fill(); } g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(.7, .4 * sx); g.beginPath(); g.moveTo(x, z); g.lineTo(x + dx * len * t.crown * sx, z + dz * len * t.crown * sz); g.stroke(); }
-    g.filter = 'none'; this.shade.needsUpdate = true;
+    const o = out.getContext('2d'); o.imageSmoothingQuality = 'high'; o.drawImage(c, 0, 0, out.width, out.height); this.shade.needsUpdate = true; // the upscale is the blur
   }
 
   /* ---- ground */

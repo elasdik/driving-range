@@ -11,6 +11,9 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   const full = await drag(1, 0), half = await drag(.5, 0), right = await drag(1, 90), left = await drag(1, -90); console.log({ full, half, right, left });
   assert.ok(full.carry > 125 && full.carry < 165, 'full 7 iron carries a believable distance'); assert.ok(half.carry < full.carry * .75, 'half swing is much shorter'); assert.ok(right.side > 4 && left.side < -4, 'swipe direction steers the ball');
   const good = await meter(.555), early = await meter(.46), late = await meter(.635); console.log({ good, early, late }); assert.ok(Math.abs(good.face) < 2); assert.ok(early.face < -1.5 && late.face > 1.2, 'meter timing sets the face');
+  // fireworks: the owner's two examples, and a short one that must not count
+  const fire = async (id, power) => { await address(); await p.evaluate(([id, power]) => { GAME.S.club = Golf.CLUBS.find(c => c.id === id); GAME.S.aim = 0; GAME.place(); GAME.S.power = 1; GAME.S.out = { power, pace: .9, face: 0, path: 0, toe: 0, high: 0, height: 0, aim: 0 }; GAME.strike(); GAME.S.skip = true; }, [id, power]); await S(() => GAME.S.state === 'result'); return p.evaluate(() => [GAME.S.shots.at(-1).total, GAME.S.fw]); };
+  for (const [id, yd] of [['6i', 150], ['5i', 170]]) { const a = await fire(id, 1), b = await fire(id, .7); console.log(id, a, b); assert.ok(a[0] >= yd && a[1], id + ' fireworks'); assert.ok(b[0] < yd && !b[1], id + ' none when short'); }
   await address(); const c0 = await p.evaluate(() => GAME.S.club.id); await p.keyboard.press('ArrowUp'); assert.notEqual(c0, await p.evaluate(() => GAME.S.club.id)); await p.keyboard.down('ArrowRight'); await p.waitForTimeout(400); await p.keyboard.up('ArrowRight'); assert.ok(await p.evaluate(() => GAME.S.aim) > .5);
   assert.deepEqual(errors, []); console.log('all play checks passed'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

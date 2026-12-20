@@ -6,6 +6,8 @@ const rad = Math.PI / 180, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils
 const X = V(1), Y = V(0, 1), Z = V(0, 0, 1);
 
 function decode(s, T) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new T(a.buffer); }
+/** [scale, base64 int16] -> float attribute */
+function f16([k, s]) { const a = decode(s, Int16Array), f = new Float32Array(a.length); for (let i = 0; i < f.length; i++) f[i] = a[i] / 32767 * k; return new THREE.BufferAttribute(f, 3); }
 function tex(uri, srgb = true, repeat = false) {
   const t = new THREE.Texture(), im = new Image();
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8;
@@ -123,10 +125,10 @@ class Golfer {
       teeth: P({ map: t.teeth, roughness: .3 }) };
     for (const k in D.geo) {
       const d = D.geo[k], g = new THREE.BufferGeometry(), A = (n, T, s, norm) => g.setAttribute(n[0], new THREE.BufferAttribute(decode(d[n[1]], T), s, norm));
-      A(['position', 'p'], Float32Array, 3); A(['normal', 'n'], Int16Array, 3, true); A(['uv', 'uv'], Float32Array, 2); A(['skinIndex', 'j'], Uint8Array, 4); A(['skinWeight', 'w'], Uint16Array, 4, true);
-      g.setIndex(new THREE.BufferAttribute(decode(d.i, Uint32Array), 1));
+      g.setAttribute('position', f16(d.p)); A(['normal', 'n'], Int16Array, 3, true); A(['uv', 'uv'], Uint16Array, 2, true); A(['skinIndex', 'j'], Uint8Array, 4); A(['skinWeight', 'w'], Uint8Array, 4, true);
+      g.setIndex(new THREE.BufferAttribute(decode(d.i, Uint16Array), 1));
       const mo = ['smile', 'blink'].filter(m => d[m]);
-      if (mo.length) { g.morphTargetsRelative = true; g.morphAttributes.position = mo.map(m => new THREE.BufferAttribute(decode(d[m], Float32Array), 3)); g.morphAttributes.normal = mo.map(m => new THREE.BufferAttribute(decode(d[m + 'N'], Float32Array), 3)); }
+      if (mo.length) { g.morphTargetsRelative = true; g.morphAttributes.position = mo.map(m => f16(d[m])); g.morphAttributes.normal = mo.map(m => f16(d[m + 'N'])); }
       const m = new THREE.SkinnedMesh(g, this.mats[k]); m.name = k; m.morphNames = mo; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false;
       m.castShadow = !/lash|brow|eyes|teeth/.test(k); m.receiveShadow = true; this.group.add(m); this.mesh[k] = m;
     }

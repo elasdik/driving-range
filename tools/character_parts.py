@@ -147,13 +147,14 @@ tex['teeth'] = uri(I(F(T('teeth', 'teeth_base', 'teeth.png').resize((256, 256)))
 HEIGHT = 1.86; top = base[:13380, 1].max(); bot = shoes['v'][:, 1].min(); SC = HEIGHT / (top - bot)
 b64 = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode()
 geo = {}
+def q16(a): m_ = float(np.abs(a).max()) or 1.0; return [m_, b64(np.round(a / m_ * 32767), '<i2')]            # 16-bit, scaled
 for name, m in parts.items():
     g = flat(m); p = g['p'] * SC; p[:, 1] -= bot * SC; f = g['f']
     nn = m['n'][g['src']] if 'n' in m else normals(p, f, g['src']); top4 = np.argsort(-g['w'], 1)[:, :4]; w4 = np.take_along_axis(g['w'], top4, 1); w4 /= w4.sum(1, keepdims=True)
-    o = dict(p=b64(p, '<f4'), n=b64(np.round(nn * 32767), '<i2'), uv=b64(g['uv'], '<f4'), j=b64(top4, 'u1'), w=b64(np.round(w4 * 65535), '<u2'), i=b64(f.ravel(), '<u4'))
+    uv_ = np.clip(g['uv'], 0, 1); o = dict(p=q16(p), n=b64(np.round(nn * 32767), '<i2'), uv=b64(np.round(uv_ * 65535), '<u2'), j=b64(top4, 'u1'), w=b64(np.round(w4 * 255), 'u1'), i=b64(f.ravel(), '<u2')); assert len(p) < 65536
     for mk_ in ('smile', 'blink'):
         dp = g[mk_] * SC
-        if np.abs(dp).max() > 1e-4: o[mk_] = b64(dp, '<f4'); o[mk_ + 'N'] = b64(normals(p + dp, f, g['src']) - nn, '<f4')
+        if np.abs(dp).max() > 1e-4: o[mk_] = q16(dp); o[mk_ + 'N'] = q16(normals(p + dp, f, g['src']) - nn)
     geo[name] = o; print(name, len(p), 'verts', len(f), 'tris')
 off = lambda v: [round(float(x), 5) for x in (v * SC - np.array([0, bot * SC, 0]))]
 bones = [dict(name=b, parent=BI[parent(b)] if parent(b) else -1, head=off(joints[b][0]), tail=off(joints[b][1])) for b in order]

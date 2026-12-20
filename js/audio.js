@@ -23,6 +23,7 @@ const S = {
   pin() { const t = now(); for (const f of [1180, 2730, 4420]) tone(t, .5, f, .12, 'sine', f * .995); hiss(t, .02, 3500, 1, .6); },
   cup() { const t = now(); for (let i = 0; i < 5; i++) { tone(t + i * .055 + i * i * .006, .05, 820 - i * 40, .30 / (i + 1), 'triangle', 500); hiss(t + i * .055, .03, 1400, 2, .35 / (i + 1)); } },
   clank() { const t = now(); for (const f of [410, 905, 1570, 2310]) tone(t, .6, f * rnd(.98, 1.02), .16, 'square', f * .98); hiss(t, .06, 2000, .6, .9); },
+  firework(at) { const t = now() + at, f = rnd(.8, 1.15); hiss(t - .88, .8, 900 * f, 7, .05, 'bandpass', 2600 * f); tone(t + .16, .7, 78 * f, .75, 'sine', 30); hiss(t + .16, .55, 520 * f, .5, .75, 'lowpass', 90); for (let i = 0; i < 16; i++) hiss(t + .55 + Math.random() * 1.2, rnd(.01, .03), rnd(2500, 6500), 1.2, rnd(.03, .10)); },
   leaves() { const t = now(); for (let i = 0; i < 6; i++) hiss(t + i * .05 * Math.random(), .18, rnd(2200, 5200), .8, .12, 'bandpass'); },
   click() { const t = now(); tone(t, .035, 900, .10, 'triangle', 700); },
   point(n = 1) { const t = now(); [0, 4, 7, 12].slice(0, 1 + n).forEach((s, i) => tone(t + i * .075, .30, 523 * 2 ** (s / 12), .13, 'triangle')); },

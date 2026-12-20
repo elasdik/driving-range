@@ -4,7 +4,7 @@
 
 A realistic 3D driving range that runs in the browser. Open `index.html` by double-clicking it; nothing to install, and it works offline.
 
-Four modes: practice, target challenge, closest to the pin, and long drive.
+Four modes: practice, target challenge, closest to the pin, and long drive. Great shots set off fireworks (distances per club are in `GREAT` in `js/game.js`).
 
 ## Controls
 
