@@ -52,5 +52,5 @@ function palmetto(seed) {
     for (let k = -11; k <= 11; k++) { const t = k / 11 * 1.7, q = d.clone().multiplyScalar(Math.cos(t)).addScaledVector(u, Math.sin(t)).normalize(), n = w.clone().lerp(V(0, 1, 0), .3).normalize(), side = q.clone().cross(w).multiplyScalar(.024), L = .62 * (.8 + r() * .3), m = hub.clone().addScaledVector(q, L * .5); const A = leaf.v(hub, n, c), B = leaf.v(m.clone().add(side), n, c), C = leaf.v(m.clone().sub(side), n, c), D = leaf.v(hub.clone().addScaledVector(q, L).add(V(0, -.07, 0)), n, c.map(x => x * 1.2)); leaf.tri(A, B, C); leaf.tri(B, D, C); } }
   return { trunk: null, leaf: leaf.build() };
 }
-window.Flora = { palm, pine, palmetto, rng };
+window.Flora = { palm, pine, palmetto, rng, Geo, tube };
 })();

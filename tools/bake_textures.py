@@ -1,7 +1,8 @@
-"""Packs the tree atlas, turf, surface and sky textures into js/data/textures.js (data URIs, so the game runs from file://).
+"""Packs the tree atlas, turf and surface textures into js/data/textures.js (data URIs, so the game runs from file://).
 
 usage: python bake_textures.py <dir with imp_*_{color,normal}.png> <polyhaven dir> <out dir>
-Tree renders come from js/flora.js plus Poly Haven CC0 models; skies and surfaces are Poly Haven CC0.
+Tree renders come from js/flora.js plus Poly Haven CC0 models; surfaces are Poly Haven CC0.
+Run bake_coast.py afterwards for the course trees and cliff rock; skies come from bake_skies.py.
 """
 import sys, io, os, json, base64
 import numpy as np, cv2
@@ -45,12 +46,4 @@ out['bark'] = uri(ph('palm_tree_bark', 'Diffuse')); out['barkN'] = uri(ph('palm_
 out['sand'] = uri(ph('coast_sand_01', 'Diffuse')); out['sandN'] = uri(ph('coast_sand_01', 'nor_gl')); out['concrete'] = uri(ph('clean_asphalt', 'Diffuse')); out['concreteN'] = uri(ph('clean_asphalt', 'nor_gl')); out['planks'] = uri(ph('weathered_planks', 'Diffuse')); out['planksN'] = uri(ph('weathered_planks', 'nor_gl'))
 open(f'{OUT}/textures.js', 'w').write('window.TEX=' + json.dumps(out, separators=(',', ':')) + ';\n')
 
-# --- skies: upper hemisphere, value = x/(1+x) with x = radiance * k, stored as sRGB-ish gamma jpeg; decoded in js/world.js
-for key, f in {'afternoon': 'kloofendal_48d_partly_cloudy_puresky', 'golden': 'wasteland_clouds_puresky', 'sunset': 'kloppenheim_06_puresky'}.items():
-    a = cv2.imread(f'{PH}/{f}_8k.hdr', -1)[:, :, ::-1].astype(float); H, W = a.shape[:2]; L = a.mean(2); s = cv2.GaussianBlur(L, (0, 0), 12); y, x = np.unravel_index(s[:int(H * .52)].argmax(), s[:int(H * .52)].shape)
-    up = a[:int(H * .5) + 64]; k = .55 / np.median(up[int(H * .25):int(H * .5)].mean(2)); t = np.clip(up * k, 0, 60); t = t / (1 + t); t = np.clip(t, 0, 1) ** (1 / 2.2) * 255 + rng.uniform(-.5, .5, t.shape)
-    g3 = t.mean(2, keepdims=True); t = g3 + (t - g3) * .86; hz = up[int(H * .485):int(H * .5)].reshape(-1, 3).mean(0) * k; meta = dict(rows=up.shape[0] / H, sunU=float(x / W), sunEl=float(90 - y / H * 180), horizon=[float(v) for v in hz])
-    big = img(t)
-    for tag, im_, ql in (('', big.resize((W // 2, big.size[1] // 2), Image.LANCZOS), 84), ('-hd', big, 87)):
-        u_ = uri(im_, 'JPEG', ql, 0); open(f'{OUT}/sky-{key}{tag}.js', 'w').write(f'SKIES["{key}{tag}"]=' + json.dumps(dict(img=u_, **meta), separators=(',', ':')) + ';\n'); print(key + tag, len(u_) // 1024, 'KB')
 print({k: len(v) // 1024 for k, v in out.items()})

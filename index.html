@@ -5,10 +5,10 @@
 <title>Matt Lojko’s Driving Range</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="A realistic 3D driving range starring Matt Lojko.">
+<meta name="description" content="A realistic 3D driving range and golf course starring Matt Lojko.">
 <meta name="theme-color" content="#10231b">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -22,6 +22,7 @@
 <section id="title" hidden>
   <div class="inner">
     <h1>Matt Lojko’s<br>Driving Range</h1>
+    <nav id="play"></nav>
     <nav id="modes"></nav>
     <div class="row">
       <button class="quiet" data-open="bag">My bag</button>
@@ -29,6 +30,18 @@
       <button class="quiet" data-open="help">How to play</button>
     </div>
   </div>
+</section>
+
+<section id="hole" hidden>
+  <h2 id="holeName"></h2>
+  <p id="holeText"></p>
+  <div class="bar"><i id="holeBar"></i></div>
+</section>
+
+<section id="intro" hidden>
+  <h2 id="introName"></h2>
+  <p id="introText"></p>
+  <span id="introSkip">Tap or press Space to skip</span>
 </section>
 
 <div id="hud" hidden>
@@ -56,23 +69,26 @@
     </div>
     <div id="meterBox">
       <div id="hint"></div>
-      <div id="meter"><i id="mZone"></i><i id="mFill"></i><i id="mFull"></i><i id="mNeed" title="Power to reach the flag"></i><i id="mSet"></i><i id="mDot"></i></div>
+      <div id="meter"><i id="mZone"></i><i id="mFill"></i><div id="feet"></div><i id="mFull"></i><i id="mNeed" title="Power to reach the target"></i><i id="mSet"></i><i id="mDot"></i></div>
       <div id="shape">
         <button data-shape="-1">Draw</button><button data-shape="0">Straight</button><button data-shape="1">Fade</button>
+        <button data-size="full" hidden>Full</button><button data-size="pitch" hidden>Pitch</button><button data-size="chip" hidden>Chip</button>
         <span class="gap"></span>
         <button data-height="-1">Low</button><button data-height="0">Mid</button><button data-height="1">High</button>
       </div>
     </div>
     <div id="aimBox">
-      <button id="aimL" aria-label="Aim left">&#9664;</button><div><b id="aimText">0&deg;</b><span>Aim</span></div><button id="aimR" aria-label="Aim right">&#9654;</button>
+      <button id="aimL" aria-label="Aim left">&#9664;</button><div><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></div><button id="aimR" aria-label="Aim right">&#9654;</button>
       <button id="btnCam" class="wide">Camera</button>
       <button id="btnSwing" class="wide go">Swing</button>
     </div>
   </footer>
 </div>
 
+<p id="caption" aria-live="off"></p>
+
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=3"></script>
+<script src="js/boot.js?v=4"></script>
 </body>
 </html>

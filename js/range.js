@@ -30,6 +30,6 @@ function type(x, z) {
 function ground(x, z) { const e = .12, h = height(x, z), hx = (height(x + e, z) - height(x - e, z)) / (2 * e), hz = (height(x, z + e) - height(x, z - e)) / (2 * e), l = Math.hypot(hx, 1, hz); return { h, nx: -hx / l, ny: 1 / l, nz: -hz / l, type: type(x, z) }; }
 /** Pin position on a green; n varies it */
 function pin(i, n = 0) { const g = GREENS[i], a = n * 2.4 + .6, r = g.r * (n ? .48 : .12), x = g.cx + Math.cos(a) * r, z = g.cz + Math.sin(a) * r; return { x, z, h: height(x, z), green: i }; }
-const api = { GREENS, BUNKERS, POND, YD, FAIR, END, height, type, ground, pin, greenR, ell, smooth: S };
+const api = { id: 'range', course: false, X0: -130, Z0: -340, W: 260, D: 390, GREENS, BUNKERS, POND, YD, FAIR, END, height, type, ground, pin, greenR, ell, smooth: S };
 if (typeof module !== 'undefined') module.exports = api; else root.Range = api;
 })(globalThis);
