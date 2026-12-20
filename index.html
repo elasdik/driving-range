@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Matt Lojko’s Driving Range</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="A realistic 3D driving range starring Matt Lojko.">
+<meta name="theme-color" content="#10231b">
+<link rel="icon" href="assets/flag.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="loading">
+<canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
+
+<section id="loading">
+  <h1>Matt Lojko’s<br>Driving Range</h1>
+  <div class="bar"><i id="loadBar"></i></div>
+  <p id="loadText">Mowing the range</p>
+</section>
+
+<section id="title" hidden>
+  <div class="inner">
+    <h1>Matt Lojko’s<br>Driving Range</h1>
+    <nav id="modes"></nav>
+    <div class="row">
+      <button class="quiet" data-open="bag">My bag</button>
+      <button class="quiet" data-open="settings">Settings</button>
+      <button class="quiet" data-open="help">How to play</button>
+    </div>
+  </div>
+</section>
+
+<div id="hud" hidden>
+  <header id="top">
+    <button id="btnMenu" class="chip">Menu</button>
+    <div id="score"></div>
+    <div id="wind" class="chip" title="Wind relative to your aim"><svg viewBox="-12 -12 24 24" width="26" height="26"><path id="windArrow" d="M0-9 6 5 0 2-6 5Z"/></svg><b id="windText">0 mph</b></div>
+  </header>
+
+  <aside id="monitor" aria-live="polite">
+    <div class="mhead"><b id="shotName">Ready</b><span id="shotClub"></span></div>
+    <div class="big"><div><b id="mCarry">–</b><span>Carry</span></div><div><b id="mTotal">–</b><span>Total</span></div></div>
+    <dl id="mGrid"></dl>
+  </aside>
+
+  <aside id="mapBox"><canvas id="map" width="300" height="560"></canvas></aside>
+
+  <div id="call" role="status"></div>
+
+  <footer id="bottom">
+    <div id="clubBox">
+      <button id="clubPrev" aria-label="Longer club">&#9650;</button>
+      <button id="clubNow" title="Choose a club"><b id="clubName">7 iron</b><span id="clubCarry">150 yd</span></button>
+      <button id="clubNext" aria-label="Shorter club">&#9660;</button>
+    </div>
+    <div id="meterBox">
+      <div id="hint"></div>
+      <div id="meter"><i id="mZone"></i><i id="mFill"></i><i id="mFull"></i><i id="mNeed" title="Power to reach the flag"></i><i id="mSet"></i><i id="mDot"></i></div>
+      <div id="shape">
+        <button data-shape="-1">Draw</button><button data-shape="0">Straight</button><button data-shape="1">Fade</button>
+        <span class="gap"></span>
+        <button data-height="-1">Low</button><button data-height="0">Mid</button><button data-height="1">High</button>
+      </div>
+    </div>
+    <div id="aimBox">
+      <button id="aimL" aria-label="Aim left">&#9664;</button><div><b id="aimText">0&deg;</b><span>Aim</span></div><button id="aimR" aria-label="Aim right">&#9654;</button>
+      <button id="btnCam" class="wide">Camera</button>
+      <button id="btnSwing" class="wide go">Swing</button>
+    </div>
+  </footer>
+</div>
+
+<dialog id="panel"><div id="panelBody"></div></dialog>
+
+<script src="js/boot.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+// node --test tests/
+const test = require('node:test'), assert = require('node:assert'), P = require('../js/physics.js');
+const fly = (id, o = {}, e) => P.simulate(P.launch(id, { pace: .9, ...o }), e);
+test('tour carries stay close to published averages', () => { for (const [n, b, l, s, c] of [['D', 167, 10.9, 2686, 275], ['7i', 120, 16.3, 7097, 172], ['PW', 102, 24.2, 9304, 136]]) { const r = P.simulate({ ballSpeed: b, launch: l, spin: s, axis: 0, dir: 0 }); assert.ok(Math.abs(r.carry - c) / c < .05, `${n} ${r.carry}`); } });
+test('every club is longer than the next one down', () => { let last = 1e9; for (const id in P.DELIVERY) { const r = fly(id); console.log(id.padEnd(3), 'carry', r.carry.toFixed(0), 'apex', r.apex.toFixed(0), 'total', r.total.toFixed(0), 'land', r.land.toFixed(0)); assert.ok(r.carry < last - 3, id); last = r.carry; } });
+test('open face curves right, closed face curves left', () => { for (const id of ['D', '7i']) { assert.ok(fly(id, { face: 3 }).side > 8); assert.ok(fly(id, { face: -3 }).side < -8); const d = fly(id, { face: 1.5, path: 4 }, { path: true }); assert.ok(d.pts[40].x > 0 && d.side < d.pts[40].x / P.YD + 6); } });
+test('a straight strike flies straight', () => assert.ok(Math.abs(fly('6i').side) < .5));
+test('wind: into shortens, behind lengthens, cross pushes', () => { const c = fly('7i').carry; assert.ok(fly('7i', {}, { wind: P.v3(0, 0, 6) }).carry < c - 8); assert.ok(fly('7i', {}, { wind: P.v3(0, 0, -6) }).carry > c + 4); assert.ok(fly('7i', {}, { wind: P.v3(6, 0, 0) }).side > 8); });
+test('toe and heel strikes lose speed; gear effect draws a toe strike', () => { const a = P.launch('D', {}), b = P.launch('D', { toe: .8 }); assert.ok(b.ballSpeed < a.ballSpeed && b.axis < 0); });
+test('result does not depend on frame rate', () => { const go = dt => { const { v, w } = P.vectors(P.launch('7i', {})), b = new P.Ball(P.v3(0, P.R, 0), v, w, () => ({ h: 0, nx: 0, ny: 1, nz: 0, type: 'fairway' })); while (b.state !== 'rest') b.step(dt); return b.p.z; }; assert.ok(Math.abs(go(1 / 30) - go(1 / 144)) < .6); });
+test('wedges stop quickly on a green', () => { const g = () => ({ h: 0, nx: 0, ny: 1, nz: 0, type: 'green' }), r = fly('SW', {}, { ground: g }); assert.ok(r.total - r.carry < 6, String(r.total - r.carry)); });
