@@ -12,8 +12,9 @@ class World {
     this.r = renderer; this.q = quality; this.scene = new THREE.Scene(); this.uni = { time: { value: 0 }, wind: { value: new THREE.Vector2(1, 0) }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, focus: { value: V(0, 0, 0) } };
     this.t = {}; for (const k in TEX) this.t[k] = tex(TEX[k], !/N$/.test(k), !/^trees/.test(k)); this.t.turf.anisotropy = this.t.turfN.anisotropy = 16;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.setScalar(quality.shadow); s.bias = -.00025; s.normalBias = .022; s.radius = 2.2; this.scene.add(this.sun, this.sun.target); this.fill = new THREE.PointLight(0xfff3e6, 0, 12, 1.2); this.scene.add(this.fill);
-    this.maps(); this.sky(); this.terrain(); this.grass(); this.trees(); this.palms(); this.water(); this.targets(); this.teeArea(); this.looseBalls(); this.picker();
+    this.maps(); this.sky(); this.terrain(); this.grass(); this.trees(); this.palms(); this.water(); this.targets(); this.teeArea(); this.looseBalls(); this.picker(); this.limitTextures();
   }
+  limitTextures() { if (!this.q.aniso) return; for (const t of [...Object.values(this.t), this.tint, this.prop]) t.anisotropy = Math.min(t.anisotropy, this.q.aniso); }
   ready() { return Promise.all(Object.values(this.t).map(t => t.ready)); }
 
   /* ---- baked maps: surface tint (rgb) and properties (r grass height, g sand, b path, a stripe) */

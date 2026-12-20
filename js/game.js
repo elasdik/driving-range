@@ -22,9 +22,9 @@ const FIELD = [['R. Alvarez', 2.72], ['T. Brennan', 4.1], ['G. Whitcomb', 5.35],
 window.startGame = async progress => {
   /* ---------------------------------------------------------------- renderer */
   const canvas = $('view'), coarse = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', coarse); const gpu = (() => { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'), s = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; g.getExtension('WEBGL_lose_context')?.loseContext(); return s; })();
-  const auto = coarse ? 'low' : /RTX|RX [5-9]\d{3}|Apple M|GTX 1[06]|Arc/i.test(gpu) ? 'high' : /Intel|SwiftShader|Basic Render|UHD|Iris/i.test(gpu) ? 'low' : 'medium', level = save.quality === 'auto' ? auto : save.quality;
-  const Q = { low: { shadow: 1024, grass: 9000, trees: .5, msaa: 0, dpr: 1, bloom: false }, medium: { shadow: 2048, grass: 24000, trees: .8, msaa: 4, dpr: 1.25, bloom: true }, high: { shadow: 4096, grass: 42000, trees: 1, msaa: 4, dpr: 1.75, bloom: true } }[level];
-  const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); R.debug.checkShaderErrors = false; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.AgXToneMapping; let dpr = Math.min(devicePixelRatio || 1, Q.dpr); R.setPixelRatio(dpr);
+  const soft = /SwiftShader|Basic Render|llvmpipe|Software/i.test(gpu), auto = soft ? 'bare' : coarse ? 'low' : /RTX|RX [5-9]\d{3}|Apple M|GTX 1[06]|Arc/i.test(gpu) ? 'high' : /Intel|SwiftShader|Basic Render|UHD|Iris/i.test(gpu) ? 'low' : 'medium', level = save.quality === 'auto' ? auto : save.quality;
+  const Q = { bare: { shadow: 512, grass: 0, trees: .35, msaa: 0, dpr: .5, bloom: false, aniso: 1, flat: true }, low: { shadow: 1024, grass: 9000, trees: .5, msaa: 0, dpr: 1, bloom: false, aniso: 3 }, medium: { shadow: 2048, grass: 24000, trees: .8, msaa: 4, dpr: 1.25, bloom: true }, high: { shadow: 4096, grass: 42000, trees: 1, msaa: 4, dpr: 1.75, bloom: true } }[level];
+  const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); R.debug.checkShaderErrors = false; R.shadowMap.enabled = !Q.flat; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.AgXToneMapping; let dpr = Math.min(devicePixelRatio || 1, Q.dpr); R.setPixelRatio(dpr);
   try { await Promise.all(['700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f))); } catch { }
   progress(.1); await new Promise(r => setTimeout(r, 20));
   const W = new World(R, Q), scene = W.scene; progress(.4); const matt = new Golfer(); scene.add(matt.group); await Promise.all([W.ready(), matt.ready()]); progress(.6);
@@ -207,7 +207,7 @@ window.startGame = async progress => {
     const far = cp.length() > 22; W.focus(far ? V(ball?.p.x ?? 0, ball ? Range.height(ball.p.x, ball.p.z) : 0, ball?.p.z ?? 0) : V(0, teeH, 0), far ? 22 : S.state === 'title' ? 7 : 12); guide.position.y = 0; gl.position.y = teeH - .1; W.ringDim = S.state === 'flight' || S.state === 'result'; W.update(dt, cam, S.wind); grade.uniforms.t.value = (grade.uniforms.t.value + 1.7) % 97; R.getDrawingBufferSize(tm.uniforms.res.value); tm.uniforms.w.value = 5.5 * dpr; pm.uniforms.h.value = innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2)); comp.render(dt);
   }
   function loop(now) {
-    requestAnimationFrame(loop); if (document.hidden) { prev = now; return; } const raw = (now - prev) / 1000; prev = now; frame(clamp(raw, .001, .05));
+    requestAnimationFrame(loop); if (document.hidden) { prev = now; return; } const raw = (now - prev) / 1000; prev = now; frame(clamp(raw, .001, .12));
     // step the resolution and grass down on machines that can't hold a smooth frame rate
     fpsT += raw; fpsN++; if (fpsT > 2.5) { const fps = fpsN / fpsT; fpsT = fpsN = 0; if (save.quality === 'auto' && ++fpsC > 1 && fps < 42 && (dpr > .7 || W.blades.length)) { if (dpr > 1) dpr = 1; else { W.blades.forEach(b => { b.geometry.instanceCount = b.geometry.instanceCount * .5 | 0; }); if (fps < 28) dpr = Math.max(.65, dpr * .82); } size(); } }
   }
@@ -217,6 +217,6 @@ window.startGame = async progress => {
     const by = new Map(); scene.traverse(o => { if (o.isMesh || o.isPoints) { const m = [].concat(o.material)[0]; by.has(m) ? by.get(m).push(o) : by.set(m, [o]); } }); const sets = [...by.values()], was = new Map(); for (const s of sets) for (const o of s) { was.set(o, [o.visible, o.frustumCulled]); o.visible = false; } guide.visible = tracer.visible = W.grid.visible = true;
     for (let i = 0; i < sets.length; i++) { for (const o of sets[i]) { o.visible = true; o.frustumCulled = false; } frame(.001); for (const o of sets[i]) o.visible = false; progress(.5 + .5 * (i + 1) / sets.length); if (i % 3 === 2) await new Promise(r => setTimeout(r, 0)); }
     for (const [o, [v, c]] of was) { o.visible = v; o.frustumCulled = c; } guide.visible = W.grid.visible = false; tracer.visible = true; snapCam = true;
-  } progress(1); prev = performance.now(); requestAnimationFrame(loop); setTimeout(() => { S.live = true; W.sharpenSky(); }, 1500);
+  } progress(1); prev = performance.now(); requestAnimationFrame(loop); if (soft) $('title').append(Object.assign(document.createElement('p'), { id: 'soft', textContent: 'Your browser’s graphics acceleration is off, so the game is in a simplified mode. Turn on “Use graphics acceleration” in browser settings for the full picture.' })); setTimeout(() => { S.live = true; W.sharpenSky(); }, 1500);
 };
 })();
