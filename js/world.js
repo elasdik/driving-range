@@ -14,7 +14,7 @@ class World {
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.setScalar(quality.shadow); s.bias = -.00025; s.normalBias = .022; s.radius = 2.2; this.scene.add(this.sun, this.sun.target); this.fill = new THREE.PointLight(0xfff3e6, 0, 12, 1.2); this.scene.add(this.fill);
     this.maps(); this.sky(); this.terrain(); this.grass(); this.trees(); this.palms(); this.water(); this.targets(); this.teeArea(); this.looseBalls(); this.picker();
   }
-  ready() { return Promise.all([...Object.values(this.t), ...Object.values(this.skyTex)].map(t => t.ready)); }
+  ready() { return Promise.all(Object.values(this.t).map(t => t.ready)); }
 
   /* ---- baked maps: surface tint (rgb) and properties (r grass height, g sand, b path, a stripe) */
   maps() {
@@ -42,7 +42,7 @@ class World {
 
   /* ---- sky dome, sun, image based light */
   sky() {
-    this.skyTex = {}; for (const k in SKIES) { const t = tex(SKIES[k].img, false); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; this.skyTex[k] = t; }
+    this.skyTex = {};
     this.skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: { map: { value: null }, off: { value: 0 }, rows: { value: .5 }, haze: { value: new THREE.Color() }, env: { value: 0 }, lift: { value: 0 } },
       vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
       fragmentShader: `varying vec3 d; uniform sampler2D map; uniform float off, rows, env, lift; uniform vec3 haze;
@@ -51,7 +51,13 @@ class World {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), this.skyMat); this.dome.frustumCulled = false; this.dome.renderOrder = -1; this.scene.add(this.dome); this.envs = {};
     this.scene.fog = new THREE.FogExp2(0xffffff, .0012);
   }
-  setTime(k) {
+  /** skies are big, so only the one in use is decoded, and at half size on low quality */
+  skyFor(k) {
+    if (this.skyTex[k]) return this.skyTex[k]; const t = this.skyTex[k] = tex(SKIES[k].img, false), max = Math.min(this.r.capabilities.maxTextureSize, this.q.msaa ? 8192 : 4096); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+    t.ready = t.ready.then(() => { const im = t.image; if (im && im.width > max) { const c = document.createElement('canvas'); c.width = max; c.height = Math.round(im.height * max / im.width); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; } }); return t;
+  }
+  async setTime(k) {
+    this.wanted = k; await this.skyFor(k).ready; if (this.wanted !== k) return;
     const T = this.time = TIMES[k], S = SKIES[k], a = T.az * rad, dir = V(Math.sin(a) * Math.cos(T.el * rad), Math.sin(T.el * rad), -Math.cos(a) * Math.cos(T.el * rad)), u = this.skyMat.uniforms;
     u.map.value = this.skyTex[k]; u.rows.value = S.rows; u.off.value = S.sunU - (Math.atan2(dir.z, dir.x) / (2 * Math.PI) + .5); u.haze.value.setRGB(...S.horizon.map(v => v * .95)); u.lift.value = 0;
     this.scene.fog.color.setRGB(...S.horizon.map(v => Math.min(1, v))); this.scene.fog.density = T.fog; this.sunDir = dir; this.uni.sunDir.value.copy(dir); this.uni.sunCol.value.setRGB(...T.sun).multiplyScalar(T.power); this.sun.color.setRGB(...T.sun); this.sun.intensity = T.power; this.r.toneMappingExposure = T.exp;

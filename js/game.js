@@ -133,7 +133,7 @@ window.startGame = async progress => {
   function menu() { if (dialogOpen) return; if (meter || S.state === 'back' || S.state === 'down') return; open(`<h2>${MODES[S.mode].name}</h2><footer><button class="go" data-act="close">Resume</button><button data-act="again">Restart</button><button data-open="bag">My bag</button><button data-open="settings">Settings</button><button data-open="help">How to play</button><button data-act="title">Main menu</button></footer>`); }
   body.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; Sound.click(); if (b.dataset.club) { S.club = CLUBS.find(c => c.id === b.dataset.club); close(); place(); } if (b.dataset.open) panels[b.dataset.open](); const a = b.dataset.act; if (a === 'close') close(); if (a === 'again') { close(); begin(S.mode); } if (a === 'title') { close(); title(); } });
   body.addEventListener('input', e => { const k = e.target.id.slice(2); if (!k || !(k in DEF)) return; save[k] = k === 'pace' || k === 'volume' ? +e.target.value : e.target.value; store(); if (k === 'time') setTime(); if (k === 'volume') Sound.volume(save.volume); if (k === 'wind') newWind(); if (k === 'quality') location.reload(); if (k === 'pace') stocks(); if (S.state === 'address') place(); hud(); if (last) monitor(last, true); score(); });
-  const setTime = () => { W.setTime(save.time); Sound.dusk = save.time !== 'afternoon'; };
+  const setTime = () => { Sound.dusk = save.time !== 'afternoon'; return W.setTime(save.time); };
 
   /* ---------------------------------------------------------------- HUD */
   const bar = p => { $('mFill').style.width = p * 72 + '%'; };
@@ -205,7 +205,7 @@ window.startGame = async progress => {
     fpsT += raw; fpsN++; if (fpsT > 2.5) { const fps = fpsN / fpsT; fpsT = fpsN = 0; if (save.quality === 'auto' && ++fpsC > 1 && fps < 42 && (dpr > .7 || W.blades.length)) { if (dpr > 1) dpr = 1; else { W.blades.forEach(b => { b.geometry.instanceCount = b.geometry.instanceCount * .5 | 0; }); if (fps < 28) dpr = Math.max(.65, dpr * .82); } size(); } }
   }
   window.GAME = { S, W, matt, cam, save, begin, title, frame, ready, place, strike, outcome, click3, proceed, get ball() { return ball; }, get meter() { return meter; }, R, hud };
-  newWind(); setTime(); Sound.volume(save.volume); title(); size(); progress(.5); R.setRenderTarget(rt); const warm = R.compileAsync(scene, cam); R.setRenderTarget(null); await warm;
+  newWind(); await setTime(); Sound.volume(save.volume); title(); size(); progress(.5); R.setRenderTarget(rt); const warm = R.compileAsync(scene, cam); R.setRenderTarget(null); await warm;
   { // first draw of each material makes the driver compile it, so reveal them one by one behind the loading bar
     const by = new Map(); scene.traverse(o => { if (o.isMesh || o.isPoints) { const m = [].concat(o.material)[0]; by.has(m) ? by.get(m).push(o) : by.set(m, [o]); } }); const sets = [...by.values()], was = new Map(); for (const s of sets) for (const o of s) { was.set(o, [o.visible, o.frustumCulled]); o.visible = false; } guide.visible = tracer.visible = W.grid.visible = true;
     for (let i = 0; i < sets.length; i++) { for (const o of sets[i]) { o.visible = true; o.frustumCulled = false; } frame(.001); progress(.5 + .5 * (i + 1) / sets.length); if (i % 3 === 2) await new Promise(r => setTimeout(r, 0)); }
