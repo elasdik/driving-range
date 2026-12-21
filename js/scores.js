@@ -121,7 +121,6 @@ const css = `
 #whoForm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}#player{font:600 18px Barlow,system-ui,sans-serif;min-height:48px;width:100%;padding:0 12px;border:1px solid #bdbcae;border-radius:6px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
 #whoNote,#bookNote{color:#a5251b;font-weight:600}#panelBody .mine:disabled{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:default;background:none;box-shadow:inset 0 0 0 1px var(--line)}
 @media(max-height:520px){#panelBody:has(#whoForm){gap:10px;padding:14px 18px}#panelBody .which{display:none}}
-#courses label{align-content:start}#courses .best{font-weight:600;color:var(--green);overflow-wrap:anywhere}
 `;
 const api = { KEY, MATT, tidy, key, card, total, putts, score, length, sheet, best, bests, players, bestLine, parse, book, ui };
 if (typeof module !== 'undefined') module.exports = api; else root.Scores = api;

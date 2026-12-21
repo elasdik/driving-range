@@ -95,7 +95,7 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     console.log('Scramble partners, colors, mid-choice save and reload, chosen spots and team cards passed');
     await tap('#play button'); await tap('#playerCount [value="2"]');
     await p.fill('[data-player="1"]', 'Jo'); await tap('[value=traditional]');
-    await tap('#courses [value=champions]'); await start();
+    await p.selectOption('#courses', 'champions'); await start();
     const a = await auto(), c = await auto();
     const q = await ev(() => ({ x: GAME.S.pin.x, z: GAME.S.pin.z }));
     const away = pt => Math.hypot(pt.x - q.x, pt.z - q.z);

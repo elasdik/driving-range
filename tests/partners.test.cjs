@@ -47,7 +47,7 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     const advance = async () => { await ev(() => GAME.proceed()); await state('address'); };
     await load(); await tap('#playerCount [value="4"]');
     for (const [i, name] of ['Matt Lojko', 'Alex', 'Matt Jones', 'Jo <b>'].entries()) await p.fill('[data-player="' + i + '"]', name);
-    await tap('#courses [value=bryan]'); await tap('[data-act=start]'); await skip();
+    await p.selectOption('#courses', 'bryan'); await tap('[data-act=start]'); await skip();
     await drive();
     const matt = await poor();
     assert.equal(matt.seat, 0); assert.match(matt.line, /Matt's grandson/);

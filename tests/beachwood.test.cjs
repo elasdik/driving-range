@@ -62,7 +62,7 @@ async function run(browser, touch) {
   await click('#feedbackForm [data-act=close]');
   console.log(touch ? 'phone' : 'desktop', 'feedback, draft, retry and confirmation passed');
   await click('#play button');
-  await click('#courses [value=beachwood]');
+  await page.selectOption('#courses', 'beachwood');
   await page.waitForSelector('.tees [value=blue]');
   assert.equal(await page.locator('.tees input').count(), 5);
   await click('.tees [value=blue]');

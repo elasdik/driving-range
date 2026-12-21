@@ -127,5 +127,68 @@ function apply(g, input, deferFit = false) {
   g.expressionMeshes = [...Object.values(M), ...Object.values(g.alt || {})];
   if (!deferFit) fit(g);
 }
-Golf.avatars = { prefetch, prepare, apply, register, fit, colors };
+// A fixed head-and-shoulders camera. Use the meshes at rest with independent
+// materials so looking at a profile never changes the golfer on the range.
+function portraitStudio(g, renderer) {
+  const size = 144, scene = new THREE.Scene(), subject = new THREE.Group();
+  const camera = new THREE.OrthographicCamera(-.18, .18, .18, -.18, .1, 2);
+  camera.position.set(.10, 1.735, 1); camera.lookAt(0, 1.723, .06);
+  const light = new THREE.DirectionalLight(0xfff2df, 2.25);
+  light.position.set(-1, 1.6, 2);
+  scene.add(subject, light, new THREE.HemisphereLight(0xfffaf5, 0xeaddd0, 1.75));
+  scene.background = new THREE.Color('#b6d2c4');
+  const target = new THREE.WebGLRenderTarget(size, size, { colorSpace: THREE.SRGBColorSpace });
+  const parts = new Map(), M = g.mesh, t = g.textures;
+  function add(source, map, color = '#ffffff', hair = false) {
+    if (!parts.has(source)) {
+      const mat = source.material;
+      const material = new THREE.MeshLambertMaterial({
+        map, side: mat.side ?? THREE.DoubleSide, alphaTest: mat.alphaTest || 0,
+        transparent: !!mat.transparent, opacity: mat.opacity ?? 1, depthWrite: mat.depthWrite ?? true
+      });
+      if (hair && source.avatar) material.onBeforeCompile = mat.onBeforeCompile;
+      // The live wardrobe can tuck the hair under a hat or hide the neck.
+      // Retain the original positions and indices for this view.
+      const src = source.geometry, geo = new THREE.BufferGeometry();
+      const pos = source.own?.p || src.attributes.position.rest || src.attributes.position;
+      for (const key of ['normal', 'uv']) geo.setAttribute(key, src.attributes[key]);
+      geo.setAttribute('position', hair ? new THREE.BufferAttribute((src.loose || pos.array).slice(), 3) : pos);
+      geo.setIndex(source.own?.i || source.whole || (source === M.shirt && g.own?.index) || src.index);
+      geo.morphAttributes = src.morphAttributes;
+      geo.morphTargetsRelative = src.morphTargetsRelative;
+      const mesh = new THREE.Mesh(geo, material);
+      const smile = source.morphNames.indexOf('smile');
+      if (smile >= 0) mesh.morphTargetInfluences[smile] = .85;
+      parts.set(source, mesh);
+    }
+    const mesh = parts.get(source);
+    mesh.material.color.set(color);
+    subject.add(mesh);
+    return mesh;
+  }
+  return (a, outfit) => {
+    const [head, style] = keys(a).map(k => cache.get(k));
+    subject.clear();
+    if (head) {
+      const { face, eyes, lashes, brows } = head.parts;
+      add(face, head.map); add(eyes, t.eyes, '#c4b8ae'); add(lashes, t.lashes);
+      add(brows, brows.material.map, a.color === 'silver' ? '#987e69' : colors[a.color]);
+    } else {
+      add(M.face, t.faceS); add(M.eyes, t.eyes); add(M.lashes, t.lashes);
+      add(M.skin, t.skin); add(M.teeth, t.teeth);
+    }
+    const hair = a.hair !== 'none' && add(style?.parts.hair || M.hair, style?.map || t.hair, colors[a.color], true);
+    const hat = window.Wardrobe?.portraitHat(g, outfit, hair);
+    if (hat) subject.add(hat);
+    add(M.shirt, t.shirt, Players.top(outfit));
+    const image = new ImageData(size, size), prior = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.readRenderTargetPixels(target, 0, 0, size, size, new Uint8Array(image.data.buffer));
+    } finally { renderer.setRenderTarget(prior); }
+    return image;
+  };
+}
+Golf.avatars = { prefetch, prepare, apply, register, fit, colors, portraitStudio };
 })();

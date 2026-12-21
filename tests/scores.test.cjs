@@ -18,7 +18,17 @@ async function run(b, name, opts) {
     await p.waitForSelector('#panel [data-act=newround]'); assert.match(await text('#panel h2'), /Round complete/); return ev(() => { const s = GAME.round.scores.reduce((a, b) => a + b), d = s - Course.list.find(c => c.id === GAME.round.id).holes.reduce((a, h) => a + h.par, 0); return { s, t: `${s}, ${d ? (d > 0 ? '+' : '') + d : 'E'}` }; });
   };
   const saved = () => ev(() => JSON.parse(localStorage.getItem('lojko-scores-v1'))?.cards.map(c => c.who) || []), type = async n => { assert.equal(await p.inputValue('#player'), '', 'the box starts empty'); await p.fill('#player', n); if (touch) await tap('#whoForm button'); else await p.press('#player', 'Enter'); };
-  const best = async id => { await ev(() => { document.getElementById('panel').close(); GAME.title(); }); await tap('#play button'); await p.waitForSelector('#courses'); await fits('course picker'); return Object.fromEntries(await p.$$eval('#courses label', a => a.map(l => [l.querySelector('input').value, l.querySelector('.best')?.textContent ?? null]))); }, book = async () => { await ev(() => { document.getElementById('panel').close(); GAME.title(); }); await tap('#title [data-open=scores]'); await p.waitForSelector('#book'); };
+  const best = async () => {
+    await ev(() => { document.getElementById('panel').close(); GAME.title(); });
+    await tap('#play button'); await p.waitForSelector('#courses'); await fits('course picker');
+    const scores = {};
+    for (const id of await p.locator('#courses option').evaluateAll(options => options.map(o => o.value))) {
+      await p.selectOption('#courses', id);
+      scores[id] = await ev(() => document.querySelector('#courseInfo .best')?.textContent ?? null);
+    }
+    return scores;
+  };
+  const book = async () => { await ev(() => { document.getElementById('panel').close(); GAME.title(); }); await tap('#title [data-open=scores]'); await p.waitForSelector('#book'); };
 
   /* ---- the title screen: five buttons, all of them on the screen */
   await open(); assert.equal(await p.locator('#title .row [data-open=scores]').count(), 1); await ev(() => { const r = document.querySelector('#title .row'); if (r.children.length < 5) r.children[1].after(Object.assign(document.createElement('button'), { className: 'quiet', textContent: 'Wardrobe' })); });

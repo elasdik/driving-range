@@ -21,6 +21,17 @@ async function check(browser, phone) {
     await tap('[data-pick="' + v + '"]');
     await p.waitForSelector('[data-save-look]:enabled', { timeout: 15000 });
   };
+  const portraits = async () => {
+    await p.waitForFunction(() => document.querySelectorAll('#profiles canvas').length === 2);
+    const rows = await p.locator('#profiles button').evaluateAll(buttons => buttons.map(b => {
+      const c = b.querySelector('canvas'), rect = b.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, left: rect.left, pixels: c.toDataURL() };
+    }));
+    assert.ok(rows[0].bottom <= rows[1].top && rows[0].left === rows[1].left, 'one profile per row');
+    assert.ok(rows[0].pixels !== rows[1].pixels, 'each player has their own portrait');
+    assert.equal(await ev(() => GAME.matt.appearance.face), 'matt', 'portraits leave the main golfer alone');
+    return rows[1].pixels;
+  };
   await load();
   await shot('crossed');
   await tap('[data-open=players]');
@@ -38,6 +49,9 @@ async function check(browser, phone) {
   assert.deepEqual(await ev(() => GAME.matt.appearance), look);
   await tap('[data-save-look]');
   assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
+  await tap('#panel [data-open=players]');
+  const original = await portraits();
+  await tap('[data-profile="1"] .portrait');
   await tap('[data-act=profileLook]'); await tap('[data-reset-look]'); await tap('[data-act=profileBack]');
   await tap('[data-act=profileControls]');
   await p.fill('#s_mouseSensitivity', '165');
@@ -87,8 +101,14 @@ async function check(browser, phone) {
   await p.waitForSelector('.wear:not(.busy)');
   assert.deepEqual(await ev(() => GAME.matt.appearance), look);
   await shot('clothed');
-  await tap('[data-act=profileBack]'); await tap('[data-act=close]');
+  await tap('[data-act=profileBack]'); await tap('#panel [data-open=players]');
+  assert.ok(await portraits() !== original, 'saving an outfit refreshes the portrait');
+  await shot('players-list');
+  await tap('[data-act=close]');
   await load();
+  await tap('#title [data-open=players]');
+  await portraits();
+  await tap('[data-act=close]');
   await tap('[data-open=practice]');
   assert.equal(await p.locator('#modes [data-mode]').count(), 4);
   await p.selectOption('#practicePlayer', { label: 'Alex' });

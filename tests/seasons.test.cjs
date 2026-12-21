@@ -49,7 +49,7 @@ const assert = require('node:assert/strict'), { pathToFileURL } = require('node:
     }
     await tap('#panel [data-act=profileBack]'); await tap('#panel [data-act=close]');
     await tap('#play button');
-    await tap('#courses [value=meadowlands]');
+    await p.selectOption('#courses', 'meadowlands');
     await p.waitForSelector('.tees [value=black]');
     await check('mobile-setup');
     await season('fall');

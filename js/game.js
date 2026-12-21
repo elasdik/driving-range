@@ -461,17 +461,97 @@ window.startGame = async progress => {
     }
     ask(() => startRound(true));
   }
-  async function setup(id) { // the choices before a round
+  function showTees(c) {
+    const holes = save.nine ? c.holes.slice(0, 9) : c.holes;
+    $('courseLength').textContent = `${holes.length} holes · Par ${par(holes)}`;
+    const keys = c.tees || Object.keys(c.holes[0].yards).map(key => ({ key, name: key[0].toUpperCase() + key.slice(1) }));
+    if (!keys.some(t => t.key === save.tees[c.id])) save.tees[c.id] = keys.find(t => t.key === 'white')?.key || keys[0].key;
+    $('courseTees').innerHTML = '<legend>Which tees?</legend>' + keys.map(({ key, name }) => {
+      const length = holes.reduce((s, h) => s + h.yards[key], 0);
+      return `<label><input type="radio" name="tee" value="${key}" ${key === save.tees[c.id] ? 'checked' : ''}><i class="sc-tee sc-${key}"></i><b>${esc(name)}</b><span>${U.n(length).toLocaleString('en-US')} ${U.u()}</span></label>`;
+    }).join('');
+  }
+  async function setup(id = save.course) {
     try { await courseKit(); } catch { return open(`<h2>The course didn’t load</h2><p>Check the connection and try again.</p>${done}`); }
-    const L = Course.list, c = L.find(x => x.id === (id || save.course)) || L[0], r = begun(rounds[c.id]) ? rounds[c.id] : null, keys = c.tees?.map(t => [t.key, t.name]) || Object.keys(c.holes[0].yards).map(k => [k, k[0].toUpperCase() + k.slice(1)]), long = c.holes.length > 9, H = long && save.nine ? c.holes.slice(0, 9) : c.holes, len = k => H.reduce((s, h) => s + h.yards[k], 0); let tee = save.tees[c.id]; if (!keys.some(k => k[0] === tee)) tee = keys.some(k => k[0] === 'white') ? 'white' : keys[0][0]; save.tees[c.id] = tee; save.course = c.id; store();
-    Course.load(c.id, r ? r.n : 1).catch(() => { }); Course.far?.(c.id)?.catch?.(() => { }); World.courseTextures?.().catch(() => { }); // fetch hole data, far terrain and course textures while the dialog is open
-    const saved = rounds[Multiplayer.slot(c.id)];
-    const going = (r ? `<button class="go" data-act="continue">Continue on hole ${r.n}${r.scores.some(v => v != null) ? ', ' + Scorecard.vs(r.scores, courseOf(r).holes) : ''}</button>` : '') +
-      (saved ? `<button class="go" data-act="resumeGroup">Continue ${saved.players.length} players on hole ${saved.n}<small>${saved.players.map(p => esc(p.name)).join(' · ')} · ${orderText(saved.order)}</small></button>` : '');
-    open(`<h2>Play a course</h2>${playerOptions()}${going ? `<div id="continueRounds"><b>Saved at ${esc(c.short || c.name)}</b>${going}</div>` : ''}${L.length > 1 ? `<fieldset class="pick" id="courses"><legend>Which course?</legend>${L.map(x => `<label><input type="radio" name="course" value="${x.id}" ${x === c ? 'checked' : ''}><b>${esc(x.short || x.name)}</b><span>${x.holes.length} holes, par ${par(x.holes)}${x.place ? '. ' + esc(small ? x.place.split(',')[0] : x.place) : ''}</span>${book.tag(x.id)}</label>`).join('')}</fieldset>` : `<p>${esc(c.name)}. ${c.holes.length} holes at their real size and shape, par ${par(c.holes)}. ${book.best(c.id)}</p>`}
-      <fieldset class="pick tees"><legend>Which tees?</legend>${keys.map(([k, n]) => `<label><input type="radio" name="tee" value="${k}" ${k === tee ? 'checked' : ''}><i class="sc-tee sc-${k}"></i><b>${esc(n)}</b><span>${U.n(len(k)).toLocaleString('en-US')} ${U.u()}</span></label>`).join('')}</fieldset>
-      <div class="set">${long ? sel('s_nine', 'Holes', '', [[false, `All ${c.holes.length}`], [true, 'Front nine only']], save.nine) : ''}${conditionRows()}</div><footer><button class="${going ? '' : 'go'}" data-act="start">${going ? 'Start a new round' : 'Start'}</button><button data-act="close">Back</button></footer>`);
+    const name = c => c.short || c.name;
+    const courses = [...Course.list].sort((a, b) => name(a).localeCompare(name(b)));
+    open(`<h2>Play a course</h2>
+      <div class="coursePicker">
+        <label for="courses">Course</label>
+        <span id="courseCount" role="status"></span>
+        <input id="courseSearch" type="search" placeholder="Search courses" aria-label="Search courses" aria-controls="courses" autocomplete="off" spellcheck="false">
+        <select id="courses" name="course" autofocus aria-describedby="courseInfo"></select>
+        <div id="courseInfo" aria-live="polite"></div>
+      </div>
+      <div id="continueRounds" hidden></div>
+      ${playerOptions()}
+      <fieldset id="courseTees" class="pick tees"></fieldset>
+      <div class="set" id="roundLength"></div>
+      <div class="set">${conditionRows()}</div>
+      <footer><button data-act="start">Start</button><button data-act="close">Back</button></footer>`);
     colorNames();
+    World.courseTextures?.().catch(() => { });
+    const picker = $('courses'), search = $('courseSearch'), start = body.querySelector('[data-act=start]');
+    let preload, current;
+    // Keep the picker, player inputs and conditions in place while browsing.
+    function choose(c) {
+      if (c === current) return;
+      current = c;
+      clearTimeout(preload);
+      picker.disabled = start.disabled = $('courseTees').hidden = !c;
+      if (!c) {
+        $('courseInfo').textContent = 'Try another name or clear the search.';
+        $('roundLength').hidden = $('continueRounds').hidden = true;
+        start.textContent = 'Start';
+        return;
+      }
+      save.course = c.id;
+      $('courseInfo').innerHTML = `${c.place ? `<span>${esc(c.place)}</span>` : ''}<span id="courseLength"></span>${book.tag(c.id)}`;
+      $('roundLength').hidden = c.holes.length <= 9;
+      $('roundLength').innerHTML = c.holes.length > 9 ? sel('s_nine', 'Holes', '', [[false, `All ${c.holes.length}`], [true, 'Front nine only']], save.nine) : '';
+      showTees(c);
+      store();
+
+      const r = begun(rounds[c.id]) ? rounds[c.id] : null;
+      const saved = rounds[Multiplayer.slot(c.id)];
+      const going = (r ? `<button class="go" data-act="continue">Continue on hole ${r.n}${r.scores.some(v => v != null) ? ', ' + Scorecard.vs(r.scores, courseOf(r).holes) : ''}</button>` : '') +
+        (saved ? `<button class="go" data-act="resumeGroup">Continue ${saved.players.length} players on hole ${saved.n}<small>${saved.players.map(p => esc(p.name)).join(' · ')} · ${orderText(saved.order)}</small></button>` : '');
+      $('continueRounds').hidden = !going;
+      $('continueRounds').innerHTML = going ? `<b>Saved at ${esc(name(c))}</b>${going}` : '';
+      start.textContent = going ? 'Start a new round' : 'Start';
+      start.classList.toggle('go', !going);
+
+      // Arrowing through the list shouldn't download every course along the way.
+      preload = setTimeout(() => {
+        if (!picker.isConnected || !dlg.open) return;
+        Course.load(c.id, r ? r.n : 1).catch(() => { });
+        Course.far?.(c.id)?.catch?.(() => { });
+      }, 180);
+    }
+    const normalize = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const index = courses.map(c => ({ course: c, text: normalize([c.name, c.short, c.place].join(' ')) }));
+    function filter(preferred) {
+      const words = normalize(search.value).split(' ');
+      const matches = index.filter(row => words.every(w => row.text.includes(w))).map(row => row.course);
+      const selected = matches.find(c => c.id === preferred) || matches[0];
+      picker.replaceChildren(...matches.map(c => new Option(name(c), c.id, false, c === selected)));
+      if (!selected) picker.add(new Option('No matching courses', ''));
+      $('courseCount').textContent = matches.length + (matches.length === 1 ? ' course' : ' courses');
+      choose(selected);
+    }
+    picker.onchange = () => choose(courses.find(c => c.id === picker.value));
+    search.oninput = () => filter(save.course);
+    search.onkeydown = e => {
+      if (e.key === 'Escape' && search.value) {
+        e.preventDefault();
+        search.value = '';
+        filter(save.course);
+      } else if ((e.key === 'Enter' || e.key === 'ArrowDown') && !picker.disabled) {
+        e.preventDefault();
+        picker.focus();
+      }
+    };
+    filter(courses.some(c => c.id === id) ? id : Course.list[0].id);
   }
   function startRound(fresh, multi = group.count > 1) {
     const id = save.course, c = Course.list.find(x => x.id === id), key = multi ? Multiplayer.slot(id) : id;
@@ -1092,13 +1172,48 @@ window.startGame = async progress => {
     } else if (fromProfile) body.querySelector('.wear [data-act=close]').dataset.act = 'profileBack';
     hideGear = () => { hide(); if (!main) dress(roster.matt); };
   }
-  let editing;
+  let editing, renderPortrait;
+  const portraits = new WeakMap();
+  function showPortraits() {
+    const list = $('profiles');
+    const visible = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        visible.unobserve(entry.target);
+        draw(entry.target);
+      }
+    }, { root: dlg, rootMargin: '80px' });
+    async function draw(button) {
+      const p = roster.list[button.dataset.profile], look = p.appearance;
+      const outfit = roster.clothing(p), key = JSON.stringify([look, Players.top(outfit), outfit?.hat]);
+      let image = portraits.get(p);
+      if (image?.key !== key) {
+        try {
+          await Promise.all([Golf.avatars.prepare(matt, look),
+            outfit?.hat?.k && outfit.hat.k !== 'none' && !window.Wardrobe && Boot.load('js/wardrobe.js')]);
+          if (!dlg.open || !button.isConnected) return;
+          renderPortrait ??= Golf.avatars.portraitStudio(matt, R);
+          image = { key, pixels: renderPortrait(look, outfit) };
+          portraits.set(p, image);
+        } catch (e) { console.warn('Player portrait unavailable', e); return; }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = image.pixels.width; canvas.height = image.pixels.height;
+      canvas.getContext('2d').putImageData(image.pixels, 0, 0);
+      button.querySelector('.portrait').replaceChildren(canvas);
+    }
+    for (const button of list.children) visible.observe(button);
+    hideGear = () => visible.disconnect();
+  }
   function players() {
     const cards = Scores.book(() => localStorage).read().cards;
     for (const c of cards) if (!c.team) roster.add(c.who);
-    open(`<h2>Players</h2><p>Choose a player to change their golfer, wardrobe, equipment or swing settings. Profiles stay in this browser.</p>
+    open(`<h2 tabindex="-1" autofocus>Players</h2><p>Choose a player to change their golfer, wardrobe, equipment or swing settings. Profiles stay in this browser.</p>
       <form id="addPlayer"><input type="text" id="newPlayer" maxlength="24" placeholder="Player name" aria-label="New player name" required autocomplete="off"><button class="go">Add player</button></form>
-      <div id="profiles">${roster.list.map((p, i) => `<button data-profile="${i}"><i class="ballChip" style="background:${Players.colors[p.color][1]}"></i><span>${esc(p.name)}</span><strong>›</strong></button>`).join('')}</div>${done}`);
+      <div id="profiles">${roster.list.map((p, i) => `<button data-profile="${i}">
+        <span class="portrait" aria-hidden="true">${esc(Array.from(p.name)[0].toUpperCase())}</span>
+        <b>${esc(p.name)}</b><i class="ballChip" title="${Players.colors[p.color][0]} ball" style="background:${Players.colors[p.color][1]}"></i>
+        <strong aria-hidden="true">›</strong></button>`).join('')}</div>${done}`);
+    showPortraits();
   }
   panels.players = players;
   function gearPanel(p, fromProfile = false) {
@@ -1273,7 +1388,6 @@ window.startGame = async progress => {
     }
     if (e.target.matches('#soloPlayer,input[name=players],input[name=order],input[data-player]')) return groupInput(e.target);
     if (e.target.name === 'tee') { save.tees[save.course] = e.target.value; return store(); }
-    if (e.target.name === 'course') return setup(e.target.value);
     if (!e.target.id.startsWith('s_')) return;
     const k = e.target.id.slice(2), v = e.target.value;
     if (!k || !Object.hasOwn(DEF, k)) return;
@@ -1306,7 +1420,8 @@ window.startGame = async progress => {
       }
       return;
     }
-    if (k === 'time' || k === 'weather' || k === 'wet') { setSky(); conditions(); sounds(); } if (k === 'reach') conditions(); if (k === 'volume') { Sound.volume(save.volume); window.Commentary?.volume?.(save.volume); } if (k === 'talk') voices(); if (k === 'wind' || k === 'windDir') newWind(); if (k === 'quality') return location.reload(); if (k === 'nine') return setup();
+    if (k === 'nine') return showTees(Course.list.find(c => c.id === save.course));
+    if (k === 'time' || k === 'weather' || k === 'wet') { setSky(); conditions(); sounds(); } if (k === 'reach') conditions(); if (k === 'volume') { Sound.volume(save.volume); window.Commentary?.volume?.(save.volume); } if (k === 'talk') voices(); if (k === 'wind' || k === 'windDir') newWind(); if (k === 'quality') return location.reload();
     S.needClub = null; if (S.state === 'address') { if (onCourse() && putting()) setGreen(true); place(); } if (S.state !== 'title') { hud(); if (last && last.club.id !== 'PT') monitor(last, true); }
   });
   /** new leaves, turf and air where we stand; the next hole is built in them */

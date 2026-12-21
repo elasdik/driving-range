@@ -198,10 +198,10 @@ function hat(matt, kind) {
   const out = cache['hat' + kind] = { g, A, B, front, inside, line, low, open }; front.at = { y: front.spot.y * Math.cos(TILT) + S.o.y - S.head.y }; matt.bones[matt.idx.head].add(g); g.visible = false; return out;
 }
 /** Hair under a hat: strands that never come out below it are left out, the rest are pressed flat where it covers them and spring back below its edge. null = as it grows */
-function comb(matt, h) {
-  if (matt.style) {
+function comb(matt, h, style = matt.style) {
+  if (style) {
     // Press short hair under a hat, keeping the long ends free below the band.
-    const g = matt.style.geometry, p = g.attributes.position;
+    const g = style.geometry, p = g.attributes.position;
     if (g.combed === h || (!g.combed && !h)) return;
     g.combed = h;
     const original = g.loose ??= p.array.slice();
@@ -231,6 +231,39 @@ function comb(matt, h) {
   h.hair = { p: new THREE.BufferAttribute(p, 3), i: new THREE.BufferAttribute(I, 1) }; g.setAttribute('position', h.hair.p); g.setIndex(h.hair.i);
 }
 
+// Portraits share the hat shape, but have their own colours, badge and hair.
+function portraitHat(matt, outfit, hair) {
+  const choice = whole(outfit).hat;
+  const h = choice.k === 'none' ? null : hat(matt, choice.k);
+  if (hair) comb(matt, h, hair);
+  if (!h) return null;
+  if (!h.portrait) {
+    const group = new THREE.Group();
+    group.position.copy(matt.R('head'));
+    if (choice.k === 'bucket') group.position.y += .024; // keep the wide brim clear of the eyes
+    for (const part of h.g.children) {
+      const copy = part.clone(false);
+      copy.material = new THREE.MeshLambertMaterial({ side: D2 });
+      group.add(copy);
+    }
+    const front = group.children[h.g.children.indexOf(h.front)];
+    front.full = h.front.full;
+    h.portrait = { group, front, badges: new Map() };
+  }
+  const { group, front, badges } = h.portrait;
+  group.children.forEach((m, i) => m.material.color.set(h.g.children[i].material === h.A ? choice.c : choice.d));
+  for (const badge of badges.values()) badge.visible = false;
+  const logo = choice.l;
+  if (logo !== 'none') {
+    const cloth = choice[h.front.spot.cloth || 'c'];
+    if (!badges.has(logo)) badges.set(logo, decal(matt, front, logo, cloth, { x: 0, y: h.front.at.y, w: h.front.spot.w[logo], z: 0 }));
+    const badge = badges.get(logo);
+    const { map, bump } = patch(logo, cloth);
+    badge.material.map = map; badge.material.bumpMap = bump;
+    badge.visible = true;
+  }
+  return group;
+}
 /* ------------------------------------------------------------------ his own clothes in other colours */
 function own(matt) {
   return matt.own ??= (() => {
@@ -419,5 +452,5 @@ function turn(dt) { if (!mirror) return 0; mirror.turn += (mirror.want - mirror.
 function look(v) { if (!mirror) return; const k = 1 - smooth(Math.abs(Math.atan2(v.x, v.z)), 50 * rad, 95 * rad); v.lerp(V(0, 1.62, 3), 1 - k); }
 /** a gloved hand to look at while the glove is being chosen */
 function after(matt) { if (mirror?.tab === 'glove') { matt.mesh.glove.visible = true; matt.mesh.bare.visible = false; } }
-window.Wardrobe = { wear, fetch: fetchFor, show, appearance, camera, turn, look, after, whole, classic, needs, LOOKS, KINDS, get worn() { return worn; }, get open() { return !!mirror; } };
+window.Wardrobe = { wear, fetch: fetchFor, show, appearance, camera, turn, look, after, whole, classic, needs, portraitHat, LOOKS, KINDS, get worn() { return worn; }, get open() { return !!mirror; } };
 })();

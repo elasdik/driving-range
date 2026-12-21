@@ -104,7 +104,17 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{f
 .putting #shape{display:none}.putting #mFull{display:none}.putting #monitor{display:none}
 .course #monitor.blank{display:none}.course #mGrid div:nth-child(n+4){display:none}
 #caption{position:fixed;z-index:3;pointer-events:none;left:50%;transform:translateX(-50%);margin:0;max-width:min(640px,calc(100vw - 32px));width:max-content;padding:6px 12px;border-radius:6px;background:rgba(16,35,27,.78);color:#fff;font-size:17px;line-height:1.35;text-align:center;opacity:0;transition:opacity .2s}#caption.on{opacity:1}#caption b{color:var(--ball);font-weight:600}.cheer #call{top:68%}
-.pick{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:6px}#courses{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}#courses label{grid-template-columns:1fr}#courses span{grid-column:1}.pick legend{padding:0 0 8px;font-weight:600}
+.coursePicker{display:grid;grid-template-columns:2fr 3fr;gap:7px 10px}
+.coursePicker label{font-weight:600}
+#courseCount{justify-self:end;font-size:14px;color:var(--soft)}
+#courseSearch{font:400 16px Barlow,system-ui,sans-serif;width:100%;min-height:44px;color:var(--ink);border:1px solid #bdbcae;border-radius:6px;padding:0 10px 0 36px;user-select:text;-webkit-user-select:text;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6a62' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") no-repeat 10px center/18px}
+#courses{width:100%;font:700 22px/1.2 var(--num);min-height:48px;padding-inline:12px;cursor:pointer}
+#courseInfo{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;font-size:15px;color:var(--soft)}
+#courseLength{color:var(--ink);font-weight:600}
+#courseInfo .best{flex-basis:100%;font-weight:600;color:var(--green);overflow-wrap:anywhere}
+#courses:disabled,#panelBody [data-act=start]:disabled{opacity:.5;cursor:default}
+@media(max-width:540px){#courseSearch,#courses{grid-column:1/-1}}
+.pick{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:6px}.pick legend{padding:0 0 8px;font-weight:600}
 .pick label{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 8px;background:#e6e5da;border-radius:6px;padding:10px 12px;cursor:pointer}.pick input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}.pick b{font:700 21px/1 var(--num)}.pick span{grid-column:1/3;font-size:14px;color:var(--soft)}.pick label:has(:checked){background:var(--ball)}.pick label:has(:checked) span{color:var(--ink)}.pick label:has(:focus-visible){outline:3px solid var(--green);outline-offset:2px}.pick .sc-tee{width:14px;height:14px;margin:0}
 #panelBody>footer{position:sticky;bottom:0;background:var(--paper);padding:12px 0;margin-bottom:-12px}
 .set hr{grid-column:1/3;width:100%;border:0;border-top:1px solid var(--line);margin:2px 0}.result small{font-size:.5em;color:var(--soft)}.fine{font-size:14px;color:var(--soft)}
@@ -178,15 +188,20 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
 .groupNote{overflow-wrap:anywhere}
 #soloProfile select{max-width:44vw}
 .ballChip{display:inline-block;width:.86em;height:.86em;margin-right:4px;vertical-align:-.03em;border-radius:50%;box-shadow:inset 0 0 0 1px #10231b55,0 1px 2px #10231b33}
-#ballChoices,#profiles,.personalBag>div{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#ballChoices,.personalBag>div{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
 #panelBody #ballChoices button{display:grid;gap:7px;text-align:left;line-height:1.2;padding:14px;border:1px solid var(--line);background:white;overflow-wrap:anywhere}
 #panelBody #ballChoices button:hover,#panelBody #ballChoices button:focus-visible{background:var(--ball)}
 #ballChoices strong{font:700 25px/1 var(--num);color:var(--green)}
 #ballChoices span,.personalBag p{font-size:14px;color:var(--soft)}
 #addPlayer{display:flex;gap:8px}
 #newPlayer{flex:1;padding:8px 10px;font:600 16px Barlow,sans-serif;border-radius:6px;border:1px solid var(--line);user-select:text;-webkit-user-select:text}
-#profiles button{display:flex;align-items:center;gap:6px;text-align:left;line-height:1.2;padding:10px;overflow-wrap:anywhere}
-#profiles i{flex:none}#profiles strong{margin-left:auto;font-size:23px}
+#profiles{display:grid;gap:8px}
+#profiles button{display:flex;align-items:center;gap:14px;text-align:left;padding:8px 16px 8px 10px;overflow-wrap:anywhere}
+#profiles .portrait{display:grid;place-items:center;flex:none;width:58px;height:58px;border-radius:50%;overflow:hidden;background:#b6d2c4;color:var(--green);font:700 25px/1 var(--num)}
+#profiles canvas{width:100%;height:100%;transform:scaleY(-1)}
+#profiles b{font:700 23px/1.15 var(--num)}
+#profiles i{flex:none;margin-left:auto}
+#profiles strong{color:var(--green);font-size:24px}
 .playerStats{background:var(--ink);color:white;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:6px;padding:13px 6px;border-radius:8px;font-size:14px}
 .playerStats b{display:block;color:var(--ball);font:700 26px/1 var(--num);margin-bottom:4px}
 #ballColors{margin:0;border:0;padding:0;display:grid;grid-template-columns:repeat(8,1fr)}
@@ -222,7 +237,6 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
 #feedbackStatus:empty{display:none}
 #feedbackForm button:disabled{opacity:.56;cursor:default}
 @media(max-width:480px){#title .row [data-open=feedback],#feedbackForm .go{grid-column:1/-1}#feedbackForm footer{display:grid;grid-template-columns:1fr 1fr}}
-#panel #courses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* ---- small screens: phones held either way. A slim bar at the top, a slim row at the bottom, the course in between */
 .small #top{top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));gap:6px;align-items:stretch}
@@ -258,7 +272,6 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
   .small #bottom{grid-template-columns:156px minmax(0,1fr) 46px 46px 96px;align-items:end}.small #meterBox{grid-column:2;grid-row:2}.small #btnMore{grid-column:3}.small #btnRange{grid-column:4}.small #aimBox #btnSwing{grid-column:5}
   .small.tray #tray{left:auto;width:min(460px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#tray #shape{grid-row:1/3}.putting #tray{grid-template-columns:minmax(0,1fr)}}
 .small #soft{bottom:auto;top:8px;font-size:12.5px}
-.small #courses{gap:5px}.small #courses label{padding:8px 9px;gap:2px;align-content:start}.small #courses b{font-size:18.5px}.small #courses span{font-size:12.5px;line-height:1.25}
 /* Player appearance */
 #panelBody .playerLook{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 8px;text-align:left;padding:10px 16px;background:#d8e9dc;color:var(--green)}
 .playerLook b{font:700 24px/1.1 var(--num)}

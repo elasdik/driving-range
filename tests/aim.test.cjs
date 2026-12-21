@@ -44,7 +44,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     await p.waitForSelector('body:not(.loading) #play button'); await p.waitForTimeout(860); await check('title');
     await p.tap('[data-open=practice]'); await p.tap('[data-mode=practice]'); await p.tap('[data-assist=easy]'); await steer('range');
     await p.click('#btnMenu'); await p.click('#panel [data-act=title]'); await p.click('#play button');
-    await p.check('#courses [value=meadowlands]'); await p.selectOption('#s_wind', 'calm');
+    await p.selectOption('#courses', 'meadowlands'); await p.selectOption('#s_wind', 'calm');
     await p.click('#panel [data-act=start]'); await p.waitForFunction(() => GAME.S.state === 'fly');
     await p.keyboard.press('Space'); await steer('course');
     await p.evaluate(() => {
