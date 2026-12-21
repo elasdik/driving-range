@@ -34,9 +34,9 @@ function skin(m) {
   m.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-      'reflectedLight.directDiffuse += ( irradiance + ( saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ) - dotNL ) * vec3( 0.36, 0.12, 0.07 ) * directLight.color ) * BRDF_Lambert( material.diffuseColor );'));
+      'reflectedLight.directDiffuse += ( irradiance + ( saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ) - dotNL ) * vec3( 0.25, 0.12, 0.08 ) * directLight.color ) * BRDF_Lambert( material.diffuseColor );'));
   };
-  m.customProgramCacheKey = () => 'mattSkin1'; return m;
+  m.customProgramCacheKey = () => 'mattSkin2'; return m;
 }
 /** Hair cards: n strands of seg segments, two vertices per row, roots first, drawn strand by strand. Per strand: texture column (one of 8 tufts) and skin weights. */
 function strands(d, A, g) {
@@ -101,16 +101,17 @@ class Golfer {
     const small = (window.Golf?.texMax || Infinity) < 2048; // low and bare tiers: skip the costlier shading terms
     const t = this.textures, n2 = v => new THREE.Vector2(v, v), P = o => new THREE.MeshPhysicalMaterial(o), C = (...c) => new THREE.Color(...c), D2 = THREE.DoubleSide;
     this.mats = {
-      skin: skin(P({ map: t.skin, normalMap: t.skinN, normalScale: n2(.9), roughness: .58, sheen: .25, sheenColor: C(.85, .45, .32), sheenRoughness: .5, specularIntensity: .55 })),
+      skin: skin(P({ map: t.skin, normalMap: t.skinN, normalScale: n2(.9), roughness: .58, sheen: .25, sheenColor: C(.75, .55, .45), sheenRoughness: .5, specularIntensity: .55 })),
       glove: P({ map: t.glove, normalMap: t.skinN, normalScale: n2(.55), roughness: .55, sheen: .3, sheenColor: C(1, 1, 1), sheenRoughness: .6 }), // off-white leather, stitched, creased at the knuckles
-      shirt: P({ color: 0xe8e8e8, map: t.shirt, normalMap: t.clothN, normalScale: n2(1), roughness: .86, sheen: .25, sheenRoughness: .6, side: D2 }),
+      shirt: P({ color: 0xf1efef, map: t.shirt, normalMap: t.clothN, normalScale: n2(.78), roughness: .86, sheen: .25, sheenRoughness: .6, side: D2 }),
       shorts: P({ map: t.shorts, normalMap: t.clothN, normalScale: n2(.75), roughness: .8, sheen: .3, sheenColor: C(.35, .45, .65), sheenRoughness: .5, side: D2 }),
       shoes: P({ map: t.shoes, roughness: .62, side: D2 }),
       hair: hair(P({ map: t.hair, roughness: .55, alphaTest: .35, side: D2, specularIntensity: .35, anisotropy: small ? 0 : .6, anisotropyRotation: Math.PI / 2, alphaToCoverage: !!window.Golf?.msaa })),
       eyes: P({ map: t.eyes, roughness: .1, clearcoat: 1, clearcoatRoughness: .03, alphaTest: .5 }),
-      brows: P({ map: t.brows, transparent: true, depthWrite: false, roughness: .9 }),
-      lashes: P({ map: t.lashes, transparent: true, depthWrite: false, roughness: .9, side: D2 }),
+      brows: P({ map: t.brows, transparent: true, opacity: .34, depthWrite: false, roughness: .9 }),
+      lashes: P({ map: t.lashes, transparent: true, opacity: .54, depthWrite: false, roughness: .9, side: D2 }),
       teeth: P({ map: t.teeth, roughness: .3 }) };
+    this.mats.bare = this.mats.skin;
     for (const k in D.geo) {
       const d = D.geo[k], g = new THREE.BufferGeometry(), A = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm));
       g.setAttribute('position', f16(d.p)); A('normal', decode(d.n, Int8Array), 3, true);
@@ -154,17 +155,54 @@ class Golfer {
     on('lowerarm02.L', 'lowerarm01.L', 'wrist.L', .84, (g, dir) => {
       const back = this.hand.L.n.clone().negate(); back.addScaledVector(dir, -back.dot(dir)).normalize();
       g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir.clone().cross(back), dir, back));
-      for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, rx = .0345, rz = .0285, l = new THREE.Mesh(new THREE.BoxGeometry(.0086, .0165, .0032), steel); l.position.set(Math.sin(a) * rx, 0, Math.cos(a) * rz); l.rotation.y = Math.atan2(Math.sin(a) / rx, Math.cos(a) / rz); g.add(l); }
+      for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, rx = .0345, rz = .0285, l = new THREE.Mesh(new THREE.BoxGeometry(.0072, .0175, .0032), steel); l.position.set(Math.sin(a) * rx, 0, Math.cos(a) * rz); l.rotation.y = Math.atan2(Math.sin(a) / rx, Math.cos(a) / rz); g.add(l); }
       const c = new THREE.Group(); c.position.z = .0315; c.rotation.x = Math.PI / 2; g.add(c);
       const cy = (r, h, y, m) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 36), m); o.position.y = y; c.add(o); };
       cy(.0195, .010, 0, steel); cy(.0188, .0022, .0058, blk); cy(.0150, .0012, .0068, steel); cy(.0142, .0008, .0074, blk);
       for (let i = 0; i < 12; i++) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.0011, .0011, .0004, 10), lume); d.position.set(Math.sin(i * Math.PI / 6) * .0115, .0079, Math.cos(i * Math.PI / 6) * .0115); c.add(d); }
+      for (const [a, l] of [[1.1, .008], [-1.18, .012]]) {
+        const h = new THREE.Mesh(new THREE.BoxGeometry(.0013, .0005, l), lume);
+        h.position.set(Math.sin(a)*l*.4, .0084, Math.cos(a)*l*.4); h.rotation.y = a; c.add(h);
+      }
     });
     on('lowerarm02.R', 'lowerarm01.R', 'wrist.R', .88, (g, dir) => {
       g.quaternion.setFromUnitVectors(Y, dir);
-      for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, l = new THREE.Mesh(new THREE.TorusGeometry(.0056, .0011, 8, 14), gold); l.scale.set(1, .62, 1); l.position.set(Math.sin(a) * .0345, Math.sin(a) * .005, Math.cos(a) * .0305); l.rotation.set(i % 2 ? Math.PI / 2 : .35, a + Math.PI / 2, 0, 'YXZ'); g.add(l); }
+      for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, l = new THREE.Mesh(new THREE.TorusGeometry(.0040, .0009, 6, 12), gold); l.scale.set(1.15, .58, 1); l.position.set(Math.sin(a) * .0345, Math.sin(a) * .005, Math.cos(a) * .0305); l.rotation.set(i % 2 ? Math.PI / 2 : .35, a + Math.PI / 2, 0, 'YXZ'); g.add(l); }
     });
-    on('finger4-1.R', 'finger4-1.R', 'finger4-2.R', .42, (g, dir) => { g.quaternion.setFromUnitVectors(Y, dir); const r = new THREE.Mesh(new THREE.TorusGeometry(.0102, .0019, 10, 28), gold); r.rotation.x = Math.PI / 2; g.add(r); });
+    on('finger4-1.R', 'finger4-1.R', 'finger4-2.R', .42, (g, dir) => {
+      const back = this.hand.R.n.clone().negate(); back.addScaledVector(dir, -back.dot(dir)).normalize();
+      g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir.clone().cross(back), dir, back));
+      const r = new THREE.Mesh(new THREE.TorusGeometry(.0102, .0019, 10, 28), gold); r.rotation.x = Math.PI / 2; g.add(r);
+      const seal = new THREE.Mesh(new THREE.CylinderGeometry(.007, .0078, .0035, 24), gold);
+      seal.rotation.x = Math.PI / 2; seal.position.z = .0115; g.add(seal);
+    });
+    this.prize = this.envelope(); this.group.add(this.prize);
+  }
+
+  /** The closest-to-the-pin envelope from Matt's portrait, typeset locally. */
+  envelope() {
+    const c = document.createElement('canvas'); c.width = 768; c.height = 320;
+    const pen = c.getContext('2d'), paper = pen.createLinearGradient(0, 0, c.width, c.height);
+    paper.addColorStop(0, '#eee8df'); paper.addColorStop(.78, '#fffcf6'); paper.addColorStop(1, '#f0ece4');
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+    const write = () => {
+      pen.fillStyle = paper; pen.fillRect(0, 0, c.width, c.height);
+      pen.fillStyle = pen.strokeStyle = '#1b181f'; pen.lineWidth = 2.5; pen.textAlign = 'center'; const ink = (t, x, y) => { pen.fillText(t, x, y); pen.strokeText(t, x, y); };
+      pen.font = '600 48px Caveat, cursive'; ink('C T P   # 6', 391, 87);
+      pen.font = '600 57px Caveat, cursive'; ink('$20', 391, 174);
+      pen.font = '600 70px Caveat, cursive'; ink('Matt Lojko', 416, 250);
+      map.needsUpdate = true;
+    };
+    write(); document.fonts.load('600 48px Caveat').then(write).catch(() => {});
+    const geom = new THREE.PlaneGeometry(.224, .093, 24, 5), pos = geom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i) / .112, v = pos.getY(i) / .0465;
+      pos.setZ(i, .005 * (1 - u * u) + .002 * u * v);
+    }
+    geom.computeVertexNormals();
+    const paperMesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color: 0xcfcbc4, map, side: THREE.DoubleSide, roughness: .93 }));
+    paperMesh.name = 'Prize envelope'; paperMesh.castShadow = paperMesh.receiveShadow = true;
+    return paperMesh;
   }
 
   /** onTee false: ball on the turf, no peg. Puts him back on flat ground: call setFooting after this. */
@@ -256,6 +294,8 @@ class Golfer {
   place(name) { const i = this.idx[name], p = this.rest[i].parent, a = this.rest[p].head, b = this.rest[i].head; return this.pos[i].set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).applyQuaternion(this.world[p]).add(this.pos[p]); }
   /** live: {lookAt, lookW} lets the game steer his head */
   pose(o, live = {}) {
+    if (this.mesh.bare) { this.mesh.bare.visible = !!o.stand; this.mesh.glove.visible = !o.stand; }
+    this.prize.visible = !!o.stand; this.club.visible = !o.stand;
     const U = this.foot.on && this.foot, m = U ? (U.L + U.R) / 2 : 0; this.last = o;
     if (U) { const a = Math.atan(U.sx) / rad, f = clamp(m * 38, -11, 15) + (o.bend || 0); o = { ...o, pl: o.pl + f * .6, cl: o.cl + f, ps: o.ps + a * .3, cs: o.cs + a * .5 }; } // lean with the slope, bend to a low ball
     const { idx, world, pos, rest } = this, W = (n, q) => world[idx[n]].copy(q), E = (l, s, y) => Q().setFromAxisAngle(X, l * rad).multiply(Q().setFromAxisAngle(Z, s * rad)).multiply(Q().setFromAxisAngle(Y, y * rad));
@@ -272,6 +312,7 @@ class Golfer {
     const look = this.ball.clone().sub(hp).normalize().lerp(V(1, .10, .12 - .1 * o.lk), o.lk).normalize(); if (live.lookAt) look.lerp(live.lookAt.clone().sub(hp).normalize(), lw).normalize();
     const hz = look.clone(); hz.y += lerp(putt ? 0 : .24, 0, o.lk) * (1 - lw); hz.normalize(); // the eyes do the last part of looking down
     const turn = Math.max(o.lk, lw), hx = (putt ? V(0, lerp(.25, 1, turn), lerp(1, .35, turn)) : V(.10 * (1 - o.lk), 1, -.15 * (1 - lw))).cross(hz).normalize(); let Qh = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hz.clone().cross(hx), hz));
+    if (o.stand) Qh.multiply(Q().setFromAxisAngle(Z, .084)).multiply(Q().setFromAxisAngle(Y, -.067)).multiply(Q().setFromAxisAngle(X, -.058));
     if (o.nod) Qh.multiply(Q().setFromAxisAngle(Y, o.shake * rad)).multiply(Q().setFromAxisAngle(X, o.nod * rad));
     const ang = angle(Qc.clone().invert().multiply(Qh)), mx = 78 * rad; if (ang > mx) Qh = Qc.clone().slerp(Qh, mx / ang);
     ['neck01', 'neck02', 'neck03', 'head'].forEach((n, i) => { this.place(n); W(n, Qc.clone().slerp(Qh, (i + 1) / 4)); });
@@ -349,13 +390,17 @@ class Golfer {
     pos[idx[n('wrist')]].copy(wr); world[idx[n('wrist')]].copy(Qw);
   }
   handQ(s, f, c) { const h = this.hand[s], B = (x, y) => Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))); return B(f, c).multiply(B(h.f, h.c).invert()); }
-  /** At ease: right hand resting on the butt of the club, left arm hanging. */
+  /** A bent elbow, right fingers around the edge of the envelope, left wrist relaxed. */
   standArms(sh, Qc) {
-    const b = V(-.36, this.spec.len - .004, .17), S = V(-.05, -1, .05).normalize(); this.club.position.copy(b); this.club.quaternion.copy(basis(S, V(0, 0, 1)));
-    const f = V(.25, -.16, 1).normalize(), c = V(1, 0, -.25); c.addScaledVector(f, -c.dot(f)).normalize(); let q = this.handQ('R', f, c);
-    this.arm('R', sh.R, b.clone().addScaledVector(f, -.085).add(V(0, .035, 0)), V(-.7, -.6, -.6), q, Qc); this.grip('R', q, .8);
-    const g = V(.05, -1, .12).normalize(), d = V(-.18, .1, 1); d.addScaledVector(g, -d.dot(g)).normalize(); q = this.handQ('L', g, d);
-    this.arm('L', sh.L, sh.L.clone().add(V(.15, -.545, .06)), V(.35, -.2, -1), q, Qc); this.grip('L', q, .42);
+    const note = this.prize, sway = Math.sin(this.time * 1.5);
+    note.position.set(.033, 1.401 + .003 * sway, .311 + .002 * sway);
+    note.rotation.set(-.04, -.15, .019 + .004 * sway);
+    const wr = V(-.186, -.080, .022).applyQuaternion(note.quaternion).add(note.position);
+    const f = V(.97, .22, .10).normalize(), c = V(-.22, .97, .06); c.addScaledVector(f, -c.dot(f)).normalize();
+    let q = this.handQ('R', f, c);
+    this.arm('R', sh.R, wr, V(-.45, -1, .12), q, Qc); this.grip('R', q, .62);
+    const g = V(-.10, -1, .01).normalize(), d = V(-.92, .08, .44); d.addScaledVector(g, -d.dot(g)).normalize(); q = this.handQ('L', g, d);
+    this.arm('L', sh.L, sh.L.clone().add(V(.114, -.564, .048)), V(.34, -.2, -1), q, Qc); this.grip('L', q, .27);
   }
   /** Left wrist by forward kinematics, and the club as held in it. */
   wristL() { const p = V(), q = Q(); for (let b = this.bones[this.idx['wrist.L']]; b.isBone; b = b.parent) { p.applyQuaternion(b.quaternion).add(b.position); q.premultiply(b.quaternion); } return { p, q }; }
@@ -384,7 +429,7 @@ class Golfer {
   wince(t) {
     const d = smooth(t, .15, .6) * (1 - .55 * smooth(t, 1.5, 2.2)); return this.react(t, 'wince', { p: V(.01, .025, 0), py: 14, pl: 6, cy: 24, cl: 8 + 9 * d, cs: 1, lk: .95, nod: 34 * d, shake: 7 * d * Math.sin(Math.max(0, t - .6) * 6.5) * (1 - smooth(t, 1.3, 1.9)), smile: 0, free: { w: V(-.09, -.46, .07), palm: V(1, 0, -.1), curl: .45 } });
   }
-  stand() { return { p: V(0, .045, .02), h: V(0, .8, .3), q: Q(), fix: V(), stand: 1, py: -6, pl: 2, ps: 0, cy: 4, cl: 2, cs: 0, r: 1, heel: 0, lk: 1, lh: 0 }; }
+  stand() { return { p: V(0, .045, .02), h: V(0, .8, .3), q: Q(), fix: V(), stand: 1, py: -6, pl: 2, ps: 0, cy: -5, cl: 2, cs: 2.4, r: 1, heel: 0, lk: 1, lh: 0 }; }
   grip(s, Qw, k = 1, press = .40) {
     const h = this.hand[s], ax = h.f.clone().cross(h.n).normalize(), C = { 2: [52, 62, 34], 3: [64, 66, 38], 4: [68, 68, 38], 5: [66, 66, 38] }, fist = clamp((k - 1) / .15, 0, 1);
     for (let i = 2; i <= 5; i++) { let sum = 0; for (let j = 1; j <= 3; j++) { const n = `finger${i}-${j}.${s}`; this.place(n); sum += C[i][j - 1] * k + fist * [10, 24, 24][j - 1]; this.world[this.idx[n]].copy(Qw).multiply(Q().setFromAxisAngle(ax, sum * rad)); } }

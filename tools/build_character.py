@@ -1,7 +1,7 @@
 """Builds js/data/matt.js: a skinned, dressed 3D golfer from MakeHuman CC0 data.
 
 usage: python build_character.py <makehuman_repo> <makehuman_system_assets> <out.js>
-No photograph is used here: the likeness comes from parametric age / build / face morphs.
+Dependencies: numpy, Pillow, scipy.
 """
 import sys, os, io, json, base64
 from collections import defaultdict
@@ -45,21 +45,11 @@ for age, wa in (('old', AGE), ('young', 1 - AGE)):
         base += wa * ww * target(f'macrodetails/universal-male-{age}-averagemuscle-{wt}')
         base += wa * ww * TALL * target(f'macrodetails/height/male-{age}-averagemuscle-{wt}-maxheight')
 EX = 'expression/units/caucasian/'
-FACE = {  # long oval head, high forehead, full cheeks, broad nose and chin, kind brow
-    'head/head-oval': .45, 'head/head-fat-incr': .42, 'head/head-age-incr': .75, 'head/head-scale-vert-decr': .25, 'head/head-scale-horiz-incr': .15,
-    'forehead/forehead-scale-vert-decr': .15, 'forehead/forehead-trans-backward': .15,
-    'cheek/l-cheek-volume-incr': .55, 'cheek/r-cheek-volume-incr': .55, 'cheek/l-cheek-bones-incr': .25, 'cheek/r-cheek-bones-incr': .25,
-    'chin/chin-width-incr': .30, 'chin/chin-height-incr': .15, 'chin/chin-prominent-incr': .10,
-    'nose/nose-scale-horiz-incr': .35, 'nose/nose-point-width-incr': .55, 'nose/nose-volume-incr': .35, 'nose/nose-point-down': .15,
-    'ears/l-ear-scale-incr': .4, 'ears/r-ear-scale-incr': .4, 'ears/l-ear-lobe-incr': .4, 'ears/r-ear-lobe-incr': .4,
-    'neck/neck-double-incr': .55, 'mouth/mouth-scale-horiz-incr': .40, 'mouth/mouth-upperlip-height-decr': .3, 'mouth/mouth-angles-up': .3,
-    'eyebrows/eyebrows-angle-up': .7, 'eyebrows/eyebrows-trans-up': .25,
-    'eyes/l-eye-bag-incr': .35, 'eyes/r-eye-bag-incr': .35, 'eyes/l-eye-scale-decr': .15, 'eyes/r-eye-scale-decr': .15,
-    'stomach/stomach-pregnant-incr': .10,
-    EX + 'eyebrows-left-inner-up': .45, EX + 'eyebrows-right-inner-up': .45, EX + 'eyebrows-left-extern-up': .5, EX + 'eyebrows-right-extern-up': .5,
-}
-for k, w in FACE.items(): base += w * target(k)
-smile = sum(w * target(EX + k) for k, w in {'mouth-corner-puller': 1.5, 'mouth-parling': .62, 'mouth-retraction': .45, 'mouth-elevation': .8, 'eye-left-slit': .45, 'eye-right-slit': .45}.items())
+# his face: slider settings fitted to landmarks measured on a photo, and the smile that goes with it (no picture data is stored)
+FACE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'matt_face.json'), encoding='utf8'))
+for k, w in {**FACE['shape'], 'neck/neck-double-incr': .35, 'stomach/stomach-pregnant-incr': .10}.items(): base += w * target(k)
+smile = sum(w * target(EX + k) for k, w in FACE['smile'].items())
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import likeness; likeness.grin(base, smile, np.unique(bf[bg == 'body']), base[np.unique(bf[bg == 'helper-l-eye'])].mean(0)[1])
 blink = target(EX + 'eye-left-closure') + target(EX + 'eye-right-closure')
 
 # ---------------------------------------------------------------- skeleton

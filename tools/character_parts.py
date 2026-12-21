@@ -11,7 +11,7 @@ def arm_t(p):
         m = p[:, 0] * side > 0; out[m] = ((p[m] - a) @ u) / (u @ u)
     return out
 
-SLEEVE, HEM = 0.90, joints['lowerleg01.L'][0][1] + 0.42
+SLEEVE, HEM = 0.85, joints['lowerleg01.L'][0][1] + 0.38
 suit = clo('clothes', 'male_casualsuit01')
 uvc = suit['uv'][suit['ft']].mean(1)
 # UV islands: trousers sit in the middle column, the built-in shoes top left / top right.
@@ -30,7 +30,7 @@ def flare(m, a, b, amount, sel, start):
     ax = a + t[:, None] * u; m['v'] += (m['v'] - ax) * k[:, None]
 for s, side in (('L', 1), ('R', -1)):
     sel = (m_ := shirt['w'][:, armBones].sum(1)) * (shirt['v'][:, 0] * side > 0)
-    flare(shirt, joints[f'upperarm01.{s}'][0], joints[f'lowerarm01.{s}'][0], .20, sel, .25)
+    flare(shirt, joints[f'upperarm01.{s}'][0], joints[f'lowerarm01.{s}'][0], .12, sel, .28)
     flare(pants, joints[f'upperleg01.{s}'][0], joints[f'lowerleg01.{s}'][0], .22, pants['w'][:, legBones[s]].sum(1), .1)
 def relax(m, it, key, mask=None, amt=.6):
     """Laplacian smoothing of weights or positions, so folds follow the body instead of poking through it"""
@@ -86,6 +86,7 @@ handL = [BI['wrist.L']] + [BI[f'finger{i}-{j}.L'] for i in range(1, 6) for j in 
 wr = joints['wrist.L'][0]; fa = wr - joints['lowerarm01.L'][0]; fa /= np.linalg.norm(fa); left = W[:, armBones].sum(1) * (base[:, 0] > 0) > .5
 past = np.where(left, (base - wr) @ fa + .12, -1.0)              # distance beyond the glove cuff
 bodyF = isb & ~hide[bf].all(1); skin = sub(body, bodyF & ~(past[bf] > .25).all(1))
+bare = sub(body, bodyF & (past[bf] > .25).all(1))
 gn = np.zeros_like(base); fn = np.cross(base[bf[:, 1]] - base[bf[:, 0]], base[bf[:, 2]] - base[bf[:, 0]])
 for c in range(3): np.add.at(gn, bf[:, c], fn * isb[:, None])
 glove = sub({**body, 'v': base + gn / np.maximum(np.linalg.norm(gn, axis=1, keepdims=True), 1e-9) * .03, 'dele': None}, bodyF & (past[bf] > -.9).all(1))
@@ -93,9 +94,12 @@ glove = clip(glove, lambda p: past); glove.update(n0=len(base), up=lambda c: fa)
 
 parts = {'skin': skin, 'glove': glove, 'shirt': shirt, 'shorts': pants, 'shoes': shoes, 'eyes': clo('eyes', 'high-poly'), 'brows': clo('eyebrows', 'eyebrow008'), 'lashes': clo('eyelashes', 'eyelashes01'), 'teeth': clo('teeth', 'teeth_base')}
 th = parts['teeth']; tz = th['v'][th['f']][:, :, 2].mean(1); parts['teeth'] = sub(th, tz > tz.max() - .26)   # molars sit deep in the closed mouth: keep the front teeth the smile shows
+likeness.teeth(parts, base, smile); parts['brows']['v'] = parts['brows']['v'] + [0, .045, .028]
+parts['bare'] = bare
 
 # ---------------------------------------------------------------- textures
 def T(*p): return Image.open(os.path.join(SYS, *p))
+from scipy.ndimage import gaussian_filter
 def uri(im, q=82, fmt='WEBP', size=None):
     """WebP (about a third of the JPEG bytes at the same quality); sharp_yuv keeps colour edges and normal maps crisp."""
     if size and im.size[0] != size: im = im.resize((size, size), Image.LANCZOS)
@@ -111,7 +115,8 @@ L = lum(a); low = np.asarray(I(L, 'L').filter(ImageFilter.GaussianBlur(26)), flo
 scalp = np.clip((xx - .72) * 8, 0, 1) * np.clip((.66 - low) * 7, 0, 1) * ((yy > .18) & (yy < .84) & (xx < .93))
 scalp = np.asarray(I(scalp, 'L').filter(ImageFilter.GaussianBlur(8)), float)[..., None] / 255
 a = a * (1 - scalp) + (np.array([.93, .87, .82]) * (1 + .10 * (L - low))[..., None]) * scalp
-a = np.clip(a, 0, 1) ** 1.08 * np.array([.94, .89, .87])                              # Florida tan
+lf = gaussian_filter(L, 40); a = a * np.clip(np.median(lf[low > .3]) / np.maximum(lf, .2), .8, 1.35)[..., None] ** .5   # even out the painted shadows round the mouth and eyes
+a = np.clip(a, 0, 1) ** 1.12 * np.array([.865, .82, .925])
 skinA = a; tex['skin'] = uri(I(a), 86)                                         # re-encoded by hair.py with the scalp tinted
 d = np.clip((L - np.asarray(I(L, 'L').filter(ImageFilter.GaussianBlur(5)), float) / 255) * 3.2 + .5, 0, 1)
 gy, gx = np.gradient(np.asarray(I(d, 'L').filter(ImageFilter.GaussianBlur(1.0)), float) / 255); n = np.dstack([-gx * 5, gy * 5, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
@@ -125,12 +130,16 @@ sh = (.93 + (dl - blur) * .5 + weave) * (.55 + .45 * ao); img = I(np.dstack([sh 
 
 # small stitched monogram on the left chest: find the uv frame around that spot on the shirt
 from PIL import ImageDraw, ImageFont
-tgt = np.array([.98, joints['spine01'][0][1] + .05]); P3 = shirt['v'][shirt['f']]; c3 = P3.mean(1); front = c3[:, 2] > .4
+tgt = np.array([.89, joints['spine01'][0][1] + .76]); P3 = shirt['v'][shirt['f']]; c3 = P3.mean(1); front = c3[:, 2] > .4
 k = np.where(front)[0][np.argmin(np.linalg.norm(c3[front][:, :2] - tgt, axis=1))]
 p, q = P3[k], shirt['uv'][shirt['ft'][k]]; M = np.linalg.solve(np.c_[p[:, :2], np.ones(3)], q)   # (x,y)->(u,v)
-mono = Image.new('L', (400, 400), 0); ImageDraw.Draw(mono).text((200, 200), 'ML', fill=255, anchor='mm', font=ImageFont.truetype('C:/Windows/Fonts/georgiab.ttf', 190))
+mono = Image.new('L', (400, 400), 0)
+stitching = ImageDraw.Draw(mono)
+for label, y, pts in [('S',120,117), ('I',191,142), ('1930',306,62)]:
+    stitching.text((200,y),label,fill=255,anchor='mm',font=ImageFont.truetype('C:/Windows/Fonts/georgiab.ttf',pts))
+stitching.line([170,203,230,203],fill=255,width=9)
 N = img.size[0]; J = M[:2].T * N; J[1] *= -1; cu = np.array([tgt[0], tgt[1], 1]) @ M; cx, cy = cu[0] * N, (1 - cu[1]) * N
-size = .52; gyv, gxv = np.mgrid[0:N, 0:N]; loc = np.linalg.inv(J) @ np.stack([(gxv - cx).ravel(), (gyv - cy).ravel()])
+size = .46; gyv, gxv = np.mgrid[0:N, 0:N]; loc = np.linalg.inv(J) @ np.stack([(gxv - cx).ravel(), (gyv - cy).ravel()])
 mx, my = (loc[0] / size + .5) * 400, (.5 - loc[1] / size) * 400; ok = (mx >= 0) & (mx < 399) & (my >= 0) & (my < 399)
 mk = np.zeros(N * N); mk[ok] = np.asarray(mono)[my[ok].astype(int), mx[ok].astype(int)] / 255; mk = np.asarray(I(mk.reshape(N, N), 'L').filter(ImageFilter.GaussianBlur(.6)), float)[..., None] / 255
 near = Image.new('L', (N, N), 0); dn = ImageDraw.Draw(near)                       # keep the stitching off other uv islands
@@ -140,10 +149,10 @@ tex['shirt'] = uri(img, 84)
 sh = (1 + (dl - blur) * .35 + weave * 3) * (.5 + .5 * ao); tex['shorts'] = uri(I(np.dstack([sh * .062, sh * .098, sh * .165])).resize((1024, 1024), Image.LANCZOS), 82)
 s = F(T('clothes', 'shoes05', 'shoes05_diffuse.png').resize((1024, 1024), Image.LANCZOS)); l = lum(s)[..., None]; tex['shoes'] = uri(I(np.clip(l * 1.25 + .06, 0, .95) * np.array([1, .995, .98])), 82)
 exec(open(os.path.join(HERE, 'hair.py'), encoding='utf8').read()); parts['hair'] = hairMesh
-e = T('eyes', 'materials', 'brown_eye.png').convert('RGBA').resize((512, 512), Image.LANCZOS); tex['eyes'] = uri(e, 92, 'WEBP')   # alpha hides the cornea shell
+e = T('eyes', 'materials', 'brown_eye.png').convert('RGBA').resize((512, 512), Image.LANCZOS); q = np.asarray(e, float); iris = np.clip((q[..., 0] - q[..., 2]) / 60, 0, 1)[..., None]; q[..., :3] *= 1 - iris * np.array([.52, .55, .50]); e = Image.fromarray(q.astype('uint8'), 'RGBA'); tex['eyes'] = uri(e, 92, 'WEBP')   # alpha hides the cornea shell
 def tint(path, col, sz=512):
     b = np.asarray(T(*path).convert('RGBA').resize((sz, sz), Image.LANCZOS), float) / 255; return uri(Image.fromarray((np.dstack([np.full((sz, sz), c) for c in col] + [b[..., 3]]) * 255).astype('uint8'), 'RGBA'), 88, 'WEBP')
-tex['brows'] = tint(('eyebrows', 'eyebrow008', 'eyebrow008.png'), (.74, .66, .58)); tex['lashes'] = tint(('eyelashes', 'eyelashes01', 'eyelashes01.png'), (.25, .2, .17), 256)
+tex['brows'] = tint(('eyebrows', 'eyebrow008', 'eyebrow008.png'), (.50, .46, .43)); tex['lashes'] = tint(('eyelashes', 'eyelashes01', 'eyelashes01.png'), (.31, .23, .2), 256)
 tex['teeth'] = uri(I(F(T('teeth', 'teeth_base', 'teeth.png').resize((256, 256))) * np.array([1, .95, .84])), 82)
 # golf glove: off-white leather in the hand's own uv island (body uvs), stitched along the island edges (the sides of the
 # fingers, as on a real glove); mapped through a texture transform so only the hand area is stored
