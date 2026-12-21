@@ -1,6 +1,7 @@
 // node --test tests/commentary.test.js      or, to read a round as a transcript:  node tests/commentary.test.js play [seed] [pebble|gillespie|bryan|range]
 const fs = require('fs'), path = require('path'), assert = require('node:assert'), dir = path.join(__dirname, '../js/data');
 globalThis.window = globalThis; for (const f of fs.readdirSync(dir)) if (/^voice-/.test(f)) require(path.join(dir, f));
+require('../js/data/guest-lines.js');
 const C = require('../js/commentary.js'), PACKS = window.VOICES;
 // virtual clock: timers and clips run on it, so nine holes take milliseconds
 const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -47,6 +48,86 @@ else {
   const SEA = /ocean|pacific|\bsea\b|\bsurf\b|gull|seal\b|cliff|(?<!Myrtle )beach(?! music)|pebble|chasm|nine holes/i; // Matt's beach music and Myrtle Beach may be mentioned anywhere
   const test = require('node:test'), spoken = () => log.filter(e => e.text), hear = async (ev, i, ms = 9000) => { log = []; C.say(ev, i); await wait(ms); return spoken(); };
   test('every unit points at clips that exist and are 0.3 to 7 seconds', () => { for (const p of Object.values(PACKS)) for (const u of p.units) for (const id of u.slice(2)) { const c = p.clips[id]; assert.ok(c && c[2] > .3 && c[2] < 7, id + ' ' + (c && c.slice(0, 3))); } });
+  test('guests get general play, welcomes and history without Matt or personal replies', async () => {
+    reset(42); C.setPlayer(1, false);
+    const personal = /\b(matt|lo[jy]ko|rene|graham|david|ellie|chief|police\w*|retired|grandson|shag|patrol\w*|myrtle|jurisdiction|at his age|captain tom)\b/i;
+    try {
+      for (const course of ['pine','bryan','champions','meadowlands','oaks','national','crooked','gillespie','pebble']) {
+        reset(8);
+        const welcome = await hear('welcome', { mode: 'course', course });
+        assert.ok(welcome.length, course);
+        for (const e of welcome) assert.doesNotMatch(e.text, personal);
+        const pool = course === 'gillespie' ? 'gillespie.six' : 'res.duff';
+        assert.ok(C.pools(pool));
+      }
+      for (const pack of Object.values(PACKS)) for (const u of pack.units) {
+        const count = GUEST_LINES[u[2]];
+        if (!count) continue;
+        if (count < u.length - 2) assert.match(u[0], /\.welcome$/);
+        for (const id of u.slice(2, 2 + count)) assert.doesNotMatch(pack.clips[id][1], personal);
+      }
+      for (let s = 1; s <= 5; s++) {
+        reset(s); await round(rng(s), s % 2 ? 'pebble' : 'bryan');
+        assert.ok(spoken().length > 20);
+        for (const e of spoken()) assert.doesNotMatch(e.text, personal);
+      }
+      const index = globalThis.GUEST_LINES;
+      try { delete globalThis.GUEST_LINES; assert.equal(C.pools('tee1'), null); }
+      finally { globalThis.GUEST_LINES = index; }
+    } finally { C.setPlayer(null); }
+  });
+  test('changing players clears the current caption, audio and queued replies', async () => {
+    reset(2);
+    const caps = [];
+    C.onCaption = (_, text) => caps.push(text);
+    try {
+      C.setPlayer(2, true);
+      C.say('welcome', { mode: 'course', course: 'bryan' });
+      C.say('hole', { n: 1, par: 4 });
+      await wait(950);
+      assert.ok(playing && C.busy);
+      C.setPlayer(0, false);
+      assert.ok(!playing && !C.busy);
+      assert.equal(caps.at(-1), '');
+      await wait(15000);
+      assert.equal(spoken().length, 1);
+      assert.equal(spoken()[0].cut, true);
+      C.setPlayer(2, true);
+      const again = await hear('welcome', { mode: 'course', course: 'bryan' });
+      assert.ok(again.some(c => c.text.includes('Matt Lojko')));
+    } finally { C.onCaption = null; C.setPlayer(null); }
+  });
+  test('a late voice pack cannot bring Matt back after a handoff', async () => {
+    reset(12); const pack = PACKS.course;
+    let deliver;
+    globalThis.loadScript = () => new Promise(ok => { deliver = () => { PACKS.course = pack; ok(); }; });
+    delete PACKS.course;
+    try {
+      C.setPlayer(0, true);
+      C.say('welcome', { mode: 'course', course: 'bryan' });
+      await tick();
+      C.setPlayer(1, false);
+      deliver();
+      await wait(12000);
+      assert.deepEqual(spoken(), []);
+    } finally { PACKS.course = pack; delete globalThis.loadScript; C.setPlayer(null); }
+  });
+  test('two players missing once each do not get a repeat miss call', async () => {
+    reset(8);
+    const water = { water: true, mode: 'course' };
+    try {
+      C.setPlayer(0, true);
+      await hear('welcome', { mode: 'course', course: 'bryan' });
+      await hear('result', water);
+      C.setPlayer(1, false);
+      const a = await hear('result', water);
+      C.setPlayer(0, true);
+      const b = await hear('result', water);
+      const twice = PACKS.core.units.filter(u => u[0] === 'again.water.2').map(u => PACKS.core.clips[u[2]][1]);
+      assert.ok(a.length && !twice.includes(a[0].text));
+      assert.ok(twice.includes(b[0].text));
+    } finally { C.setPlayer(null); }
+  });
   test('no line repeats within a round, and every pool gets used', async () => {
     const FACTS = new Set(Object.values(PACKS).flatMap(p => p.units.filter(u => /^(yd|ft|par|went)\./.test(u[0]) || p.clips[u[2]][0] === 'A' && /^(for|breaks|club|wind|out)\./.test(u[0])).flatMap(u => u.slice(2).map(i => p.clips[i][1])))), seen = new Set(), SIX = new Set(PACKS.gillespie.units.filter(u => u[0] === 'gillespie.six').flatMap(u => u.slice(2).map(i => PACKS.gillespie.clips[i][1]))); // cut short by a swing, the Six are told once more: tested on its own below
     const CHAT = new Map(PACKS.banter.units.flatMap((u, k) => u.slice(2).map(i => [PACKS.banter.clips[i][1], k]))); // a chat a swing cut short comes back later: tested on its own below

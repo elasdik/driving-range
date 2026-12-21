@@ -1,6 +1,7 @@
 """Run with the recording environment. These checks don't load a speech model."""
 from pathlib import Path
 import sys
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -28,12 +29,33 @@ class VoiceBuild(unittest.TestCase):
         self.assertEqual(booth.spoken("Lojko in Reidsville."), "Loyko in Reedsville.")
         self.assertEqual(booth.spoken("Renee"), "Renee")
         for units in booth.parse().values():
-            for _, _, parts in units:
+            for _, _, parts, _ in units:
                 for _, _, caption, spoken in parts:
                     if "Rene" in caption:
                         self.assertIn("Renée", spoken)
                     if "bogey" in caption.lower():
                         self.assertIn("bogey", spoken.lower())
+
+    def test_guest_index_matches_recordings_and_spoken_words(self):
+        packs = booth.parse()
+        data = booth.ROOT / "js" / "data"
+        self.assertEqual((data / "guest-lines.js").read_text(encoding="utf8"), booth.guest_index(packs))
+        personal = r"(?i)\b(matt|lo[jy]ko|ren[eé]e?|david|graham|ellie|granddad|grandson|police\w*|chief|patrol\w*|retired|shag|dance\w*|captain tom|myrtle|jurisdiction|fat harold|re[ie]dsville|smithfield)\b"
+        for n, (name, units) in enumerate(packs.items()):
+            source = (data / f"voice-{name}.js").read_text(encoding="utf8")
+            pack = json.loads(source.split(f".{name} = ", 1)[1].strip().removesuffix(";"))
+            self.assertEqual(len(units), len(pack["units"]))
+            offset = 0
+            for (pool, _, parts, allowed), row in zip(units, pack["units"]):
+                self.assertEqual(pool, row[0])
+                self.assertEqual(len(parts), len(row) - 2)
+                for j, (who, _, caption, spoken) in enumerate(parts):
+                    clip = booth.clip_id(n, offset + j)
+                    self.assertEqual(clip, row[2 + j])
+                    self.assertEqual([who, caption], pack["clips"][clip][:2])
+                    if name != "range" and j < allowed:
+                        self.assertNotRegex(caption + " " + spoken, personal)
+                offset += len(parts)
 
     def test_check_does_not_retry_questions_or_transcription_spellings(self):
         job = ("A", False, "A bogey on the eleventh?")
@@ -56,7 +78,7 @@ class VoiceBuild(unittest.TestCase):
             job = ("A", False, "Test.")
             uid = booth.name(*job)
             clip = ("A", False, "Test.", "Test.")
-            packs = {"course": [("test", 1, [clip, clip])]}
+            packs = {"course": [("test", 1, [clip, clip], 2)]}
             file = raw / (uid + ".flac")
             file.with_suffix(".json").write_text('[1, "Test.", 120]')
             sf.write(file, np.zeros(16000), 16000)

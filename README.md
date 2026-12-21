@@ -6,7 +6,7 @@
 
 **Play the course.** Pick the front nine at Pebble Beach or play nine or 18 holes at eight courses around Greensboro: Gillespie, Forest Oaks, Greensboro National (Summerfield), Crooked Tree and both Bryan Park courses, Players and Champions (Browns Summit), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Each course keeps its own saved round. Tap the hole number at the top to jump to any hole, in any order; scores you already have are kept. Choose your tees, wind, weather and ground conditions before you start.
 
-**Players.** Open **Players** on the main menu to add names, pick ball colors, change outfits in Wardrobe and choose clubs. The club list shows average carry from course shots. Profiles also track putts, longest drives and best recorded individual rounds. On **Play the course**, choose a solo profile or type saved names into the group fields. New names create profiles. Use **Outfit** next to a name to preview or change clothes for this round. Players with similar tops automatically get different colors, including when wearing a jacket. Those choices stay with the saved round without changing the profiles. Numbered markers match the players’ ball colors. If two players prefer the same color, the game assigns separate colors for that round.
+**Players.** Open **Players** on the main menu to add names, pick ball colors, change outfits in Wardrobe and choose clubs. The club list shows average carry from course shots. Profiles also track putts, longest drives and best recorded individual rounds. On **Play the course**, choose a solo profile or type saved names into the group fields. New names create profiles. Use **Outfit** next to a name to preview or change clothes for this round. Players with similar tops automatically get different colors, including when wearing a jacket. Those choices stay with the saved round without changing the profiles. Colored name tags point to the other players’ balls on the course. Tap or click the mini-map before a shot to see everyone’s position, lie and distance to the hole. Numbered markers match the players’ ball colors. If two players prefer the same color, the game assigns separate colors for that round.
 
 **Traditional turns.** Everyone tees off first. The lowest score on the previous hole earns honors, with ties retaining the earlier order. Once everyone has teed off, the farthest ball from the cup plays next, even if that means playing twice in a row.
 
@@ -28,7 +28,7 @@ Each course saves one solo round and one group round separately in your browser.
 
 Club distances are carry (how far the ball flies), in yards: driver 230, 5 wood 205, 21° hybrid 195, 24° hybrid 185, 5 iron 170, 6 iron 150, 7 iron 140, 8 iron 130, 9 iron 115, pitching wedge 100, 50° wedge 90, 54° wedge 70. They are set in `CARRY` in `js/physics.js`.
 
-**Commentary.** Rupert and Walt welcome Matt to all nine courses, react to his shots and trade stories over the scorecard. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
+**Commentary.** Rupert and Walt welcome Matt to all nine courses, react to his shots and trade stories over the scorecard. In multiplayer, only Matt gets the personal jokes and family stories. Each player has separate shot history, and changing turns clears the previous player’s audio and captions. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
 
 ## Controls
 
@@ -72,7 +72,7 @@ Every tree is grown, dressed with real leaf shapes and rendered in Blender 5.2 L
 
 ## Changing the commentary
 
-Edit `tools/commentary_lines.py`. The `SAY` dictionary controls pronunciation while keeping the original spelling on screen. To inspect the spoken script without recording, run `python tools/build_voices.py <cache-folder> text`.
+Edit `tools/commentary_lines.py`. Mark personal exchanges with `@` before the first speaker. For a standalone course greeting with a personal reply, put `@` before the reply. The voice build generates the multiplayer index automatically. Run `python tools/build_voices.py . guests` to update just the index after editing the marks. The `SAY` dictionary controls pronunciation while keeping the original spelling on screen. To inspect the spoken script without recording, run `python tools/build_voices.py <cache-folder> text`.
 
 Run `python tools/build_voices.py <cache-folder>` to rebuild the eight voice packs. Reuse a cache folder outside the game so that only changed lines need recording. The builder batches new lines on the GPU, checks their delivery with Whisper and masters the audio while the next batch records. Use `--batch-size 4` to reduce GPU memory use or `--serial` for the stock generator. See the builder header for recording dependencies. Check flagged takes in `report.json` in the cache folder. The game plays the finished audio offline.
 

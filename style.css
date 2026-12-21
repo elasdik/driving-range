@@ -37,6 +37,23 @@ h1{font:700 clamp(44px,6.4vw,84px)/.92 var(--num);margin:0;letter-spacing:-.005e
 .mhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding-bottom:7px}.mhead b{font:700 21px/1 var(--num)}.mhead span{font-size:14px;color:var(--soft);white-space:nowrap}
 .big{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:9px 0 7px}.big b{display:block;font:700 46px/.9 var(--num);font-variant-numeric:tabular-nums}.big span{font-size:14px;color:var(--soft)}
 #mGrid{margin:0;display:grid;gap:0}#mGrid div{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding:4px 0}#mGrid dt{font-size:14px;color:var(--soft)}#mGrid dd{margin:0;font:600 18px/1.1 var(--num);font-variant-numeric:tabular-nums}
+#ballLabels{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#ballLabels div,#ballLabels i,#ballLabels span{position:absolute;left:0;top:0}
+#ballLabels div::before{content:"";position:absolute;left:-5px;top:-5px;width:10px;height:10px;border:2px solid var(--color);border-radius:50%;box-shadow:0 0 0 1px #10231bcc,0 1px 5px #0006}
+#ballLabels i{width:1px;height:2px;top:-1px;background:var(--color);transform-origin:left center;box-shadow:0 1px #10231b80}
+#ballLabels span{background:#10231bea;color:white;height:22px;line-height:22px;font-size:13px;font-weight:600;white-space:nowrap;border-radius:6px;box-shadow:0 1px 4px #0004;padding:0 8px 0 0;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+#ballLabels b{display:inline-block;padding:0 5px;margin-right:6px;color:var(--ink);background:var(--color);font:700 15px/22px var(--num);vertical-align:top}
+#hud #ballMap{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;display:block;background:transparent;margin:0;padding:0;box-shadow:none;cursor:zoom-in}
+#ballMap svg{position:absolute;right:3px;bottom:3px;width:20px;height:20px;fill:none;stroke:white;stroke-width:1.8;background:#10231bce;border-radius:4px}
+.small #ballMap svg{width:16px;height:16px}
+#panelBody .mapHeading{font-size:clamp(25px,7.9vw,38px)}
+.ballOverview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:center;gap:16px}
+#overviewMap{display:block;width:100%;max-width:32dvh;border-radius:8px;justify-self:center}
+.ballOverview>div>div{display:flex;align-items:center;gap:9px;padding:12px 0;font-weight:600;overflow-wrap:anywhere}
+.ballOverview>div>div+div{border-top:1px solid var(--line)}
+.ballOverview b{font:700 18px/30px var(--num);flex:0 0 34px;text-align:center;border-radius:6px;box-shadow:inset 0 0 0 1px #10231b38}
+.ballOverview small{display:block;color:var(--soft);font-size:14px;font-weight:400;margin-top:3px}
+@media(max-width:520px),(max-height:450px){.ballOverview{gap:10px}.ballOverview>div>div{gap:6px;font-size:14px;padding:6px 0}.ballOverview b{flex-basis:26px;font-size:16px;line-height:26px}.ballOverview small{font-size:13px}}
 #mapBox{position:absolute;right:var(--pad);top:76px;width:150px;border-radius:8px;overflow:hidden;background:#274a2c}#map{display:block;width:100%;height:auto}
 
 #call{position:absolute;left:50%;top:17%;transform:translateX(-50%);text-align:center;color:#fff;font:700 clamp(34px,5vw,64px)/1 var(--num);text-shadow:0 2px 14px rgba(0,0,0,.55);opacity:0;transition:opacity .25s;width:min(92vw,760px)}

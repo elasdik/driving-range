@@ -209,9 +209,9 @@ window.startGame = async progress => {
     if (mode === 'ctp') say('165 yards, number 6', `Best of the field: ${U.close(FIELD[0][1])}`, 3200); if (mode === 'target') say('Hit the lit green', 'Closer to the flag scores more', 3000); if (mode === 'drive') say('Keep it in the grid', '50 yards wide, longest one counts', 3000);
   }
   function title() {
-    partners.count = 0; ballM.material.color.copy(W.ballMat.color);
+    clearPartners(); ballM.material.color.copy(W.ballMat.color);
     if (window.Wardrobe && onCourse()) dress(roster.matt);
-    $('turnBadge').hidden = true; histories = []; S.state = 'title'; S.mode = 'practice'; S.fw = S.celebrate = false; sky.stop(); window.Commentary?.stop?.(); if (W !== rangeW) { const old = W; enter(rangeW); old.dispose(); if (W.season.key !== save.season) W.setSeason(save.season); else W.setLeaves(); setSky(); } Sound.scene?.('range'); Sound.surf?.(0); S.at.set(0, site.height(0, 0), 0); ball = null; S.hole = S.pin = null; grid?.hide();
+    $('turnBadge').hidden = true; histories = []; S.state = 'title'; S.mode = 'practice'; S.fw = S.celebrate = false; sky.stop(); window.Commentary?.stop?.(); syncCommentator(); if (W !== rangeW) { const old = W; enter(rangeW); old.dispose(); if (W.season.key !== save.season) W.setSeason(save.season); else W.setLeaves(); setSky(); } Sound.scene?.('range'); Sound.surf?.(0); S.at.set(0, site.height(0, 0), 0); ball = null; S.hole = S.pin = null; grid?.hide();
     $('title').hidden = false; $('hud').hidden = true; W.ring(0, false); W.grid.visible = false; tn = 0; tg.setDrawRange(0, 0); guide.visible = false; ballM.visible = false; W.peg.visible = false; document.body.classList.remove('flying', 'course', 'putting', 'cheer'); snapCam = true; matt.group.visible = true; matt.setFooting?.(0, 0);
     const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play the course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '153 holes across North Carolina and Pebble Beach.'}</span></button>`;
     $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}"><b>${m.name}</b>${m.best ? `<em>${m.best(save.bests[k])}</em>` : ''}<span>${m.text}</span></button>`).join(''); S.club = clubOf('7i'); matt.setClub(S.club); bag(true);
@@ -219,12 +219,25 @@ window.startGame = async progress => {
 
   /* ---------------------------------------------------------------- a round of golf */
   let grid = null, round = null, info = null; // round: what is saved; info: the course's entry in Course.list
-  const courseKit = () => kit ??= Promise.all(['course', 'greens', 'holemap', 'scorecard', 'multiplayer'].map(f => loadScript(`js/${f}.js`))).then(() => { document.head.append(Object.assign(document.createElement('style'), { textContent: Scorecard.css || '' })); grid = new Greens.Grid(stage); }).catch(e => { kit = null; throw e; });
+  const courseKit = () => kit ??= Promise.all([
+    ...['course', 'greens', 'holemap', 'scorecard', 'multiplayer'].map(f => loadScript(`js/${f}.js`)),
+    loadScript('js/data/guest-lines.js', true).catch(() => { }) // optional, guests stay quiet without it
+  ]).then(() => {
+    document.head.append(Object.assign(document.createElement('style'), { textContent: Scorecard.css || '' }));
+    grid = new Greens.Grid(stage);
+  }).catch(e => { kit = null; throw e; });
   const roster = Players.roster(() => localStorage, Scores, save);
   const coursePlayer = () => roster.find(round?.players?.[seat]?.name || round?.solo) || roster.matt;
   const inBag = c => !onCourse() || !coursePlayer().omit.includes(c.id);
   const ink = (i = seat) => palette[i] || '#fafaf6';
   let seat = 0, histories = [], palette = [];
+  function syncCommentator() {
+    const players = onCourse() && round?.players;
+    if (!players) return window.Commentary?.setPlayer?.(null);
+    const name = Scores.tidy(players[seat]?.name);
+    // The score book already maps plain "Matt" to Matt Lojko.
+    window.Commentary?.setPlayer?.(seat, name === Scores.MATT || /^Matt Loyko$/i.test(name));
+  }
   async function loadClothes() {
     const outfits = round.outfits || [roster.clothing(coursePlayer())];
     if (!outfits.some(Boolean)) return;
@@ -245,19 +258,60 @@ window.startGame = async progress => {
       return [{ ...point, index: i, color: ink(i) }];
     });
   }
+  const marks = [], projected = V();
+  function clearPartners() {
+    partners.count = marks.length = 0;
+    $('ballLabels').replaceChildren();
+  }
   function showBalls() {
     ballM.material.color.set(ink());
-    partners.count = 0;
+    clearPartners();
     const shown = [S.at];
     for (const p of positions()) {
-      if (p.index === seat || p.lie === 'tee' || shown.some(q => flat(p, q) < .05)) continue;
-      shown.push(p);
+      if (p.index === seat || p.lie === 'tee') continue;
       const h = site.height(p.x, p.z) + Phys.R;
+      const el = document.createElement('div');
+      el.style.setProperty('--color', p.color);
+      el.dataset.seat = p.index;
+      const name = round.players[p.index].name.trim().split(/\s+/)[0];
+      el.innerHTML = `<i></i><span><b>P${p.index + 1}</b>${esc(name)}</span>`;
+      $('ballLabels').append(el);
+      marks.push({ point: V(p.x, h, p.z), el, line: el.firstChild, tag: el.lastChild });
+      // A shared scramble lie needs one physical ball, even with two owners.
+      if (shown.some(q => flat(p, q) < .001)) continue;
+      shown.push(p);
       partners.setMatrixAt(partners.count, new THREE.Matrix4().makeTranslation(p.x, h, p.z));
       partners.setColorAt(partners.count++, new THREE.Color(p.color));
     }
     partners.instanceMatrix.needsUpdate = true;
     if (partners.instanceColor) partners.instanceColor.needsUpdate = true;
+    for (const m of marks) m.width = m.tag.offsetWidth;
+  }
+  // Project the exact lies every frame, including while following a shot. The
+  // ring stays on the ball even when nearby labels need to stack above it.
+  function markBalls() {
+    const width = innerWidth, height = innerHeight;
+    for (const [i, m] of marks.entries()) {
+      const v = projected.copy(m.point).project(cam);
+      m.el.hidden = Math.abs(v.z) > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1;
+      if (m.el.hidden) continue;
+      const x = Math.round((1 + v.x) * width / 2), y = Math.round((1 - v.y) * height / 2);
+      const right = (x >= width * .5 && x + m.width + 24 < width) || x < m.width + 24;
+      m.left = right ? x + 17 : x - 17 - m.width;
+      const dir = y > 115 ? -1 : 1;
+      m.top = y + dir * 32 - 11;
+      for (let j = 0; j < i; j++) {
+        const other = marks[j];
+        if (!other.el.hidden && m.left < other.left + other.width + 3 && other.left < m.left + m.width + 3 && Math.abs(m.top - other.top) < 25) {
+          m.top = other.top + dir * 25;
+          j = -1;
+        }
+      }
+      const dx = right ? 22 : -22, dy = m.top + 11 - y;
+      m.el.style.transform = `translate3d(${x}px,${y}px,0)`;
+      m.tag.style.transform = `translate(${m.left - x}px,${m.top - y}px)`;
+      m.line.style.transform = `rotate(${Math.atan2(dy, dx)}rad) translateX(5px) scaleX(${Math.hypot(dx, dy) - 5})`;
+    }
   }
   const active = () => round.players?.[seat] || round;
   const begun = r => r?.v === 1 && (r.players ? r.players.length >= 2 : r.n > 1 || r.scores.some(v => v != null));
@@ -372,11 +426,16 @@ window.startGame = async progress => {
     }
     storeRounds(); store(); S.mode = 'course';
     if (multi && !unplayed(0)) return groupCard(true);
-    talk('welcome', { mode: 'course' }); window.Commentary?.preload?.('course', id); loadHole();
+    loadHole(true);
   }
-  async function loadHole() {
-    partners.count = 0;
+  async function loadHole(opening = false) {
+    clearPartners();
     seat = round.players ? (round.progress[round.n]?.turn ?? Multiplayer.first(round, round.n)) : 0;
+    syncCommentator();
+    if (opening) {
+      talk('welcome', { mode: 'course' });
+      window.Commentary?.preload?.('course', round.id);
+    }
     histories = round.players?.map(() => []) || [];
     const h = info.holes[round.n - 1], el = $('hole'), bar = $('holeBar'); S.state = 'load'; S.hole = h; S.shots = []; S.stroke = S.putts = 0; S.next = null; S.fw = S.celebrate = S.over = S.wince = false; S.target = -1; last = shot = ball = null; tn = 0; tg.setDrawRange(0, 0); $('call').classList.remove('on'); sky.stop(); grid.hide(); close();
     $('holeName').textContent = `Hole ${h.n}`; $('holeText').textContent = `Par ${h.par}, ${U.n(h.yards[round.tee])} ${save.units === 'm' ? 'metres' : 'yards'}`; bar.style.width = '4%'; el.hidden = false; $('title').hidden = true; $('hud').hidden = true; document.body.classList.remove('flying', 'putting', 'cheer'); document.body.classList.add('course');
@@ -403,6 +462,7 @@ window.startGame = async progress => {
   function takeTurn() {
     const progress = round.progress[S.hole.n], tee = site.hole.tees[round.tee];
     seat = progress?.turn ?? Multiplayer.first(round, S.hole.n);
+    syncCommentator();
     if (progress?.choices?.length === 2) return pickBall(progress);
     const own = progress?.balls[seat];
     S.stroke = own?.stroke ?? 0;
@@ -416,6 +476,7 @@ window.startGame = async progress => {
     badge.innerHTML = `<b style="background:${ink()}">${round.order === 'scramble' ? 'Team ' + Multiplayer.team(seat) + ' · ' : ''}P${seat + 1}</b><span>${esc(active().name)}</span>`;
     badge.setAttribute('aria-label', `Player ${seat + 1}, ${active().name}. View all scorecards`);
     dress(coursePlayer(), round.outfits?.[seat]);
+    $('call').replaceChildren();
     ready(); showBalls();
   }
   function pickBall(progress) {
@@ -723,7 +784,7 @@ window.startGame = async progress => {
     else if (meter?.phase === 1 && meter.t > .18) { meter.phase = 2; meter.from = meter.p = snap(meter.p); bar(meter.p); down(Math.max(putting() ? .04 : .12, meter.p), contact()); $('mSet').style.cssText = `display:block;left:${14 + meter.p * 72}%`; zone(meter.from); tip(`${coarse ? 'Tap' : 'Press'} as the red marker reaches HIT`); }
     else if (meter?.phase === 2 && !S.out && performance.now() > (meter.lock || 0)) { const s = S.dt - MARK, e = timing(s); S.out = outcome(e, 1); S.out.sw = { kind: 'meter', e, ms: Math.round(s * 1000) }; meter.hit = true; }
   }
-  const HOLD = {}; addEventListener('keydown', e => { if (dialogOpen || /INPUT|SELECT/.test(e.target.tagName)) return; if (S.state === 'title') return; const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) { if (document.activeElement !== canvas) canvas.focus({ preventScroll: true }); click3(); } return; } HOLD[k] = true; if (e.repeat) return; if (!S.scope || S.scope.glide) { if (k === 'arrowleft' || k === 'a') nudge(-1); if (k === 'arrowright' || k === 'd') nudge(1); } if (!S.scope) { if (k === 'arrowup' || k === 'w') club(-1); if (k === 'arrowdown' || k === 's') club(1); } if (k === 'c') camera(); if (k === 'escape') { e.preventDefault(); menu(); } if (k === 'q') shape(-1); if (k === 'e') shape(1); if (k === 'l') caddie(); if (k === 'r' && !e.ctrlKey && !e.metaKey) look(); if (k === 'f') { save.follow = !save.follow; store(); say(save.follow ? 'Ball camera' : 'Tee camera', '', 1200); } });
+  const HOLD = {}; addEventListener('keydown', e => { if (dialogOpen || /INPUT|SELECT/.test(e.target.tagName) || e.target.id === 'ballMap') return; if (S.state === 'title') return; const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) { if (document.activeElement !== canvas) canvas.focus({ preventScroll: true }); click3(); } return; } HOLD[k] = true; if (e.repeat) return; if (!S.scope || S.scope.glide) { if (k === 'arrowleft' || k === 'a') nudge(-1); if (k === 'arrowright' || k === 'd') nudge(1); } if (!S.scope) { if (k === 'arrowup' || k === 'w') club(-1); if (k === 'arrowdown' || k === 's') club(1); } if (k === 'c') camera(); if (k === 'escape') { e.preventDefault(); menu(); } if (k === 'q') shape(-1); if (k === 'e') shape(1); if (k === 'l') caddie(); if (k === 'r' && !e.ctrlKey && !e.metaKey) look(); if (k === 'f') { save.follow = !save.follow; store(); say(save.follow ? 'Ball camera' : 'Tee camera', '', 1200); } });
   addEventListener('keyup', e => { const k = e.key.toLowerCase(); HOLD[k] = false; if (k === 'r') unlook(); }); addEventListener('blur', () => { for (const k in HOLD) HOLD[k] = false; S.hold = 0; scope(false); });
   const club = d => { if (S.state !== 'address') return; const bag = CLUBS.filter(inBag), i = clamp(bag.indexOf(S.club) + d, 0, bag.length - 1 - (onCourse() ? 0 : 1)); if (bag[i] !== S.club) { Sound.click(); pickClub(bag[i]); } };
   function pickClub(c) { const was = putting(); S.club = c; if (onCourse()) { if (was !== putting()) { setGreen(putting()); if (S.layup) { S.goal = S.pin; S.goalD = dist2pin(); S.aim = S.base = heading(S.at, S.pin); S.layup = false; } if (putting() && save.assist === 'easy' && S.read) S.aim = S.read.line; } if (!putting()) S.layup || dist2pin() > total[c.id] * YD ? S.scale = 1 : setScale(S.goalD); } S.needClub = null; place(); if (onCourse()) snapCam = was !== putting(); }
@@ -845,6 +906,21 @@ window.startGame = async progress => {
   function ask(next) { if (save.asked) return next(); ask.next = next; open(`<h2>How do you want to play?</h2><div id="assist">${ASSIST.map(([k, n, t]) => `<button data-assist="${k}" class="${k === 'easy' ? 'go' : ''}"><b>${n}</b>${k === 'easy' ? '<em>Best to start with</em>' : ''}<span>${t}</span></button>`).join('')}</div><p class="fine">You can change this any time in Settings, under Forgiveness.</p>`, true); }
   const busy = () => dialogOpen || meter || ['load', 'fly', 'back', 'down', 'title'].includes(S.state); // no dialogs now
   $('turnBadge').onclick = () => { if (!busy()) panels.card(); };
+  $('ballMap').onclick = () => {
+    if (busy() || S.state !== 'address' || !onCourse() || !round.players) return;
+    const spots = positions();
+    const rows = round.players.map((p, i) => {
+      const spot = spots.find(s => s.index === i), d = spot && flat(spot, S.pin);
+      const lie = spot ? LIES[spot.lie] || spot.lie : 'Finished';
+      const left = spot ? (d < 25 ? U.green(d) : U.yd(d / YD)) : '';
+      return `<div><b style="background:${ink(i)}">P${i + 1}</b><span>${esc(p.name)}${i === seat ? ' · Up now' : ''}<small>${esc(lie)}${left ? ' · ' + left + ' left' : ''}</small></span></div>`;
+    });
+    open(`<h2 class="mapHeading">Hole ${S.hole.n} · Ball positions</h2>
+      <div class="ballOverview"><canvas id="overviewMap" width="600" height="1120"></canvas><div>${rows.join('')}</div></div>
+      <footer><button class="go" data-act="close">Back to play</button></footer>`);
+    const green = spots.every(s => s.lie === 'green');
+    HoleMap.draw($('overviewMap'), site, { pin: S.pin, players: spots, seat, zoom: green ? 'green' : undefined });
+  };
   $('score').addEventListener('click', e => { if (e.target.closest('#btnHole') && !busy()) { Sound.click(); panels.holes(); } });
   function groupHoleMark(n) {
     if (Multiplayer.complete(round, n)) return '<em>✓</em>';
@@ -943,7 +1019,7 @@ window.startGame = async progress => {
     if (c && S.state === 'address') { const up = S.pin.h - S.at.y, n = U.n(Math.abs(up) / YD); t = putt ? S.read?.text || '' : learn && S.lie === 'tee' ? how : `${LIES[S.lie] || ''}${n > 1 ? `, plays ${n} ${save.units === 'm' ? (n > 1 ? 'metres' : 'metre') : 'yards'} ${up > 0 ? 'uphill' : 'downhill'}` : ''}`; } $('hint').textContent = t; if (S.state === 'address') S.free = null; score();
   }
   function score() {
-    $('turnBadge').hidden = !(onCourse() && round?.players);
+    $('ballMap').hidden = $('turnBadge').hidden = !(onCourse() && round?.players);
     const c = [], show = () => { const t = c.join(''); if (t !== score.t) $('score').innerHTML = score.t = t; }, /* only when it changes, so a tap on the hole button never loses its button */ add = (v, l, hot) => c.push(`<div class="${hot ? 'hot' : ''}"><b>${v}</b><span>${small ? l.replace('To the ', 'To ') : l}</span></div>`), m = S.mode;
     if (m === 'course') { if (!round || S.state === 'load') return; const at = S.state === 'result' || S.state === 'flight' ? null : dist2pin(), putt = S.lie === 'green' || putting(); c.push(`<button id="btnHole" title="Choose a hole" aria-label="Hole ${S.hole.n}, par ${S.hole.par}. Choose a hole"><b>${S.hole.n}<i></i></b><span>${small ? 'Par' : 'Hole, par'} ${S.hole.par}</span></button>`); add(S.state === 'address' || S.state === 'back' || S.state === 'down' ? S.stroke + 1 : S.stroke, S.state === 'result' ? 'Strokes' : 'Stroke'); add(vs(), 'Score'); if (at != null) add(putt ? U.green(at) : at < 25 ? U.green(at) : U.yd(at / YD), putt ? 'To the hole' : 'To the pin', true); else if (last && !S.over && S.state === 'result' && S.next) { const d = flat(S.next, S.pin); add(S.next.lie === 'green' || d < 25 ? U.green(d) : U.yd(d / YD), 'To the pin', true); } return show(); }
     if (S.target >= 0) add(U.yd(dist2(pinPos(S.target)) / YD), 'To the flag', true);
@@ -1074,6 +1150,7 @@ window.startGame = async progress => {
     if (!dialogOpen || S.state === 'title') { golfer(dt); flight(dt); } const ft = S.t - (S.fwAt || 0), lit = S.state === 'result' && S.fw && S.fwSent && ft > .35 && ft < 6.2 ? 1 : 0; S.dim = damp(S.dim || 0, lit, 2.6, dt); const ex = 1 - .74 * S.dim; R.toneMappingExposure = (W.time?.exp || 1) * ex; grade.uniforms.sat.value = 1.22 * (W.time?.sat ?? 1); sky.m.uniforms.gain.value = 1 / ex; sky.update(dt, innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2))); stepParts(dt); if (S.state !== 'flight' && S.state !== 'result') { S.cut = S.cutM = false; S.fd = S.pd = null; }
     if (S.scope) { const s = S.scope; s.t += dt; s.m = damp(s.m, s.want, s.want === 13 ? .9 : 7, dt); if (S.state !== 'address' || dialogOpen) scope(false); } { const s = S.scope?.glide ? S.scope : null, z = S.zoom || 0; S.zoom = S.state !== 'address' ? 0 : s?.want != null ? damp(z, s.want, 5, dt) : clamp(z + dt / (s ? 3.4 : -.9), 0, s ? Math.max(1, z) : 2); const g = S.glass ||= { yaw: 0, pitch: 0 }; for (const k of ['yaw', 'pitch']) { g[k] = damp(g[k], s ? s[k] : 0, 9, dt); if (Math.abs(g[k]) < .01) g[k] = 0; } } // slowly in, quicker back; the wheel takes over from the glide
     const [p, l, f, k] = camTarget(dt), e = snapCam || k > 1e8 ? 1 : 1 - Math.exp(-k * dt); cp.lerp(p, e); cl.lerp(l, snapCam || k > 1e8 ? 1 : 1 - Math.exp(-(k + 3) * dt)); fov = snapCam || k > 1e8 ? f : lerp(fov, f, e); snapCam = false; cam.position.copy(cp); cam.lookAt(cl); const near = site.course && (S.state === 'fly' || document.body.classList.contains('scoping') || (S.state === 'flight' && !putting())) ? .2 : .05; if (Math.abs(cam.fov - fov) > .01 || cam.near !== near) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
+    if (marks.length) markBalls();
     const o = S.at, off = Math.hypot(cp.x - o.x, cp.z - o.z) > 22, c = ball ? V(ball.p.x, top(ball.p.x, ball.p.z), ball.p.z) : S.state === 'fly' ? V(cl.x, top(cl.x, cl.z), cl.z) : V(o.x, o.y, o.z); { const s = S.scope; if (s && !s.glide) { const q = s.look || { x: s.pin.x, y: s.pin.h, z: s.pin.z }; c.set(q.x, q.y, q.z); } } W.focus(off ? c : V(o.x, o.y, o.z), S.state === 'fly' ? 60 : off ? 22 : S.state === 'title' ? 7 : 12); W.ringDim = S.state === 'flight' || S.state === 'result'; W.update(dt, cam, S.wind); rain.update(dt, cam, S.wind); grid?.update(dt); if ((S.snd = (S.snd || 0) + dt) > .5) { S.snd = 0; sounds(); } grade.uniforms.t.value = (grade.uniforms.t.value + 1.7) % 97; R.getDrawingBufferSize(tm.uniforms.res.value); tm.uniforms.w.value = (putting() ? 2.4 : 5.5) * dpr; pm.uniforms.h.value = innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2)); comp.render(dt);
   }
   function loop(now) {
@@ -1120,11 +1197,11 @@ window.startGame = async progress => {
   /** captions go wherever is free: under the score while he is over the ball, low on screen while it flies, up top during the fly-over; small sideways phones have no room at address */
   function seatCaption() {
     const c = $('caption'), rect = id => $(id).getBoundingClientRect(), fly = S.state === 'fly', busy = !document.body.classList.contains('flying') && !fly && S.state !== 'title'; c.hidden = false;
-    c.style.top = fly ? '24px' : busy ? (portrait ? rect('mapBox').bottom : Math.max(62, rect('score').bottom)) + 10 + 'px' : ''; c.style.bottom = fly || busy ? '' : $('swing').classList.contains('on') ? innerHeight - rect('swing').top + 8 + 'px' : '24px'; if (!busy) return; // in flight it sits above the swing strip
+    c.style.top = fly ? '24px' : busy ? (portrait ? rect('mapBox').bottom : Math.max(62, rect('score').bottom, rect('turnBadge').bottom)) + 10 + 'px' : ''; c.style.bottom = fly || busy ? '' : $('swing').classList.contains('on') ? innerHeight - rect('swing').top + 8 + 'px' : '24px'; if (!busy) return; // in flight it sits above the swing strip
     const a = rect('caption'), b = rect('call'); c.hidden = innerHeight < 520 || ($('call').classList.contains('on') && a.bottom > b.top && a.top < b.bottom);
   }
-  function caption(who, text) { const c = $('caption'); clearTimeout(caption.t); if (!text || !save.talk) { c.classList.remove('on'); return; } c.innerHTML = `${who ? `<b>${esc(who)}</b> ` : ''}${esc(text)}`; c.classList.add('on'); seatCaption(); caption.t = setTimeout(() => c.classList.remove('on'), clamp(text.length * 75, 2200, 8000)); }
-  async function voices() { if (!save.talk) { window.Commentary?.enable?.(false); window.Commentary?.stop?.(); caption(); return; } try { if (!window.Commentary) await loadScript('js/commentary.js', true); if (!save.talk) return Commentary.enable(false); Commentary.onCaption = caption; Commentary.volume?.(save.volume); Commentary.enable?.(true); Commentary.preload?.(onCourse() ? 'course' : 'range', round?.id); } catch { } }
+  function caption(who, text) { const c = $('caption'); clearTimeout(caption.t); if (!text || !save.talk) { c.classList.remove('on'); c.textContent = ''; return; } c.innerHTML = `${who ? `<b>${esc(who)}</b> ` : ''}${esc(text)}`; c.classList.add('on'); seatCaption(); caption.t = setTimeout(() => c.classList.remove('on'), clamp(text.length * 75, 2200, 8000)); }
+  async function voices() { if (!save.talk) { window.Commentary?.enable?.(false); window.Commentary?.stop?.(); caption(); return; } try { if (!window.Commentary) await loadScript('js/commentary.js', true); if (!save.talk) return Commentary.enable(false); syncCommentator(); Commentary.onCaption = caption; Commentary.volume?.(save.volume); Commentary.enable?.(true); Commentary.preload?.(onCourse() ? 'course' : 'range', round?.id); } catch { } }
   /** test hook: play the next shot with the suggested club, aim and power; putts are read properly */
   function autoplay(err = 0) {
     if (S.state !== 'address') return false; place(); if (onCourse() && putting()) { let dir = heading(S.at, S.pin), d = S.goalD + .3; for (let i = 0; i < 9; i++) { const { v, w } = Phys.putt(d, dir), b = new Phys.Ball({ x: S.at.x, y: S.at.y + Phys.R, z: S.at.z }, v, w, site), f = head(heading(S.at, S.pin)); b.state = 'roll'; let off = null, run = 0; for (let n = 0; n < 900 && b.state === 'roll'; n++) { b.step(.033); const x = b.p.x - S.at.x, z = b.p.z - S.at.z, s = x * f.x + z * f.z; run = Math.max(run, s); if (off == null && s >= S.goalD) off = x * -f.z + z * f.x; } if (off == null) off = (b.p.x - S.at.x) * -f.z + (b.p.z - S.at.z) * f.x; dir -= Math.atan2(off, S.goalD) / rad * .9; d *= clamp((S.goalD + .35) / Math.max(run, .2), .5, 1.8); } S.aim = dir; place(); S.out = null; down(Math.min(1.12, d / S.range)); S.out = { dist: d * (1 + gauss() * .03 * err), face: gauss() * .4 * err, aim: dir }; }

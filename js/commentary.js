@@ -11,7 +11,22 @@ const rest = u => /^(yd|ft|par|went)\./.test(u.pool) ? 240e3 : u.clips[0][0] ===
 const WAITS = { hole: 14e3, setup: 6000, puttSetup: 4000 }; // talk before a shot stays true while he stands there, so it may queue behind the welcome; a swing clears it
 const PRIO = { idle: 0, welcome: 1, hole: 1, setup: 2, puttSetup: 2, result: 3, putt: 3, card: 3, holeOut: 4, end: 4 };
 let on = true, vol = .9, cur = null, queue = [], timer = 0, swinging = 0, gen = 0, greeting = null;
-const used = new Map(), loading = {}, st = {}; // st: what we remember about this hole and the last shot
+const used = new Map(), loading = {}, st = {}; // course and hole context is shared
+const golfers = new Map();
+let slot = null, guest = false;
+function shotHistory() {
+  if (!golfers.has(slot)) golfers.set(slot, {});
+  return golfers.get(slot);
+}
+function setPlayer(index, isMatt) {
+  const other = index != null && !isMatt;
+  if (slot === index && guest === other) return;
+  // Invalidate pending downloads, decoded audio, captions and queued replies together.
+  quiet(0);
+  swinging = 0;
+  slot = index;
+  guest = other;
+}
 
 /* ------------------------------------------------------------------ audio */
 let ctx, out;
@@ -52,7 +67,17 @@ const P = p => env.rnd() < p;
 // pick('a', 'b*3') takes one unused unit from those pools together; the suffix multiplies the weight of a pool
 function pick(...pools) {
   const want = new Map(pools.filter(Boolean).map(p => { const [n, w] = String(p).split('*'); return [n, w ? +w : 1]; })), t = env.now(), c = []; let sum = 0;
-  for (const k in packs()) { const { clips, units } = packs()[k]; for (const u of units) { const m = want.get(u[0]); if (m) c.push({ id: u[2], pool: u[0], w: u[1] * m, last: used.get(u[2]), clips: u.slice(2).map(i => clips[i]) }); } }
+  for (const { clips, units } of Object.values(packs())) {
+    for (const u of units) {
+      const m = want.get(u[0]);
+      if (!m) continue;
+      // Select an approved recording before weighting, decoding or displaying its caption.
+      // A missing index or an unknown line means silence for guests.
+      const count = guest ? W.GUEST_LINES?.[u[2]] : u.length - 2;
+      if (!count) continue;
+      c.push({ id: u[2], pool: u[0], w: u[1] * m, last: used.get(u[2]), clips: u.slice(2, 2 + count).map(i => clips[i]) });
+    }
+  }
   let pool = c.filter(u => u.last === undefined); if (!pool.length) pool = c.filter(u => t - u.last > rest(u) || u.last < st.start).sort((a, b) => a.last - b.last).slice(0, 1);
   for (const u of pool) sum += u.w; let r = env.rnd() * sum; const hit = pool.find(u => (r -= u.w) <= 0) || pool[0]; if (!hit) return null;
   used.set(hit.id, t); hit.clips.key = hit.id; return hit.clips;
@@ -65,14 +90,15 @@ const secs = l => l.reduce((s, c) => s + c[2] + .25, 0);
 /* ------------------------------------------------------------------ what to say for each event: returns clips, or null for silence */
 const RANGE = ['practice', 'target', 'ctp', 'drive'], isRange = i => i.mode ? i.mode === 'range' || RANGE.includes(i.mode) : st.mode !== 'course', here = p => `${st.course}.${p}`, holes = i => i.holes || (st.course === 'pebble' ? 9 : 18), sub = i => RANGE.includes(i.mode) ? i.mode : null;
 const EV = {
-  welcome(i) { st.mode = i.mode === 'course' || !i.mode && i.course ? 'course' : 'range'; st.start = env.now(); st.n = 0; st.intro = null; st.last = st.set = null; st.six = 0; st.ob = st.wet = st.bunk = st.left = st.right = st.fair = 0; return st.mode === 'range' ? pick('welcome.range') : any('welcome', 'any.welcome'); },
-  hole(i) { st.mode = 'course'; st.n = i.n; st.par = i.par; st.putts = st.ob = 0; st.last = st.set = null; const g = st.course === 'gillespie';
+  welcome(i) { st.mode = i.mode === 'course' || !i.mode && i.course ? 'course' : 'range'; st.start = env.now(); st.n = 0; st.intro = null; golfers.clear(); st.six = 0; return st.mode === 'range' ? pick('welcome.range') : any('welcome', 'any.welcome'); },
+  hole(i) { st.mode = 'course'; st.n = i.n; st.par = i.par; for (const p of golfers.values()) { p.putts = p.ob = 0; p.last = p.set = null; } const g = st.course === 'gillespie';
     // the Greensboro Six are told whole, once a round, with no joke beside it; if a swing cuts it short it is told once more at the next tee
     st.still = false; if (g && i.n >= 2 && st.six < 2) { const u = pick(here('six')); if (u) { st.six++; st.still = true; u.solemn = () => { st.six = 2; }; used.delete(u.key); return u; } }
     const u = any('h' + i.n, 'hole.' + i.n); if (st.course === 'pebble') return u; const v = g && i.n > 9 && P(.35) ? pick(here('again')) : P(.65) && i.par ? pick(here('par' + i.par), 'tee.par' + i.par) : null; return [...(u || []), ...(v || [])]; },
   setup(i) {
     const range = isRange(i), m = sub(i), n = i.n || st.n, par = i.par || st.par, k = i.stroke, yd = i.yards, tee = i.lie === 'tee' || k === 1, full = BAG[i.club], lead = [], say = [];
-    st.set = { yards: yd, lie: i.lie, stroke: k, club: i.club }; st.putts = 0;
+    const player = shotHistory();
+    player.set = { yards: yd, lie: i.lie, stroke: k, club: i.club }; player.putts = 0;
     if (range) {
       if (m && st.intro !== m) { st.intro = m; const u = pick('mode.' + m); if (u) return u; }
       if (!P(m === 'practice' || !m ? .35 : .5)) return null;
@@ -95,23 +121,24 @@ const EV = {
     if (b) { if (secs(say) + secs(b) < 7) say.push(...b); else if (P(.5)) { if (a) used.delete(a.key); return b; } else used.delete(b.key); } return say; // too long together: one of the two, and the other is kept for later
   },
   result(i) {
-    let q = i.quality; const range = isRange(i), m = sub(i), s = st.set || {}, n = i.n || st.n, tp = i.toPin_m, tee = s.stroke === 1 || s.lie === 'tee', bad = q === 'poor' || i.water || i.ob || i.sand, after = st.last; st.last = bad ? 'bad' : q; st.set = null;
-    st.ob = i.ob ? (st.ob || 0) + 1 : 0;
+    const player = shotHistory();
+    let q = i.quality; const range = isRange(i), m = sub(i), s = player.set || {}, n = i.n || st.n, tp = i.toPin_m, tee = s.stroke === 1 || s.lie === 'tee', bad = q === 'poor' || i.water || i.ob || i.sand, after = player.last; player.last = bad ? 'bad' : q; player.set = null;
+    player.ob = i.ob ? (player.ob || 0) + 1 : 0;
     if (!range && tp === 0) return null; // holed: 'holeOut' follows and says so
-    if (!range && tee && st.par > 3) st.fair = i.lie === 'fairway' && !i.water && !i.ob ? (st.fair || 0) + 1 : 0; // fairways in a row from the tee
+    if (!range && tee && st.par > 3) player.fair = i.lie === 'fairway' && !i.water && !i.ob ? (player.fair || 0) + 1 : 0; // fairways in a row from the tee
     if (q === 'great' && !range && i.lie === 'fairway' && !i.fireworks && P(.5)) q = 'good'; // the game calls every full, straight one great; the booth is harder to please
-    if (i.ob) return first(st.ob >= 2 && st.ob <= 4 && 'again.ob.' + st.ob, 'res.ob', 'res.poor');
-    if (i.water) { const w = st.wet = (st.wet || 0) + 1; return first([w === 2 || w === 3 ? 'again.water.' + w : ''], [!range && st.course === 'pebble' && n >= 3 && here('sea*3'), 'res.water']); }
-    if (i.sand || i.lie === 'sand') { if (s.lie === 'sand') return pick('res.stillsand'); st.bunk = (st.bunk || 0) + 1; return st.bunk === 3 ? first(['again.sand'], ['res.sand']) : P(.85) ? pick('res.sand') : null; }
+    if (i.ob) return first(player.ob >= 2 && player.ob <= 4 && 'again.ob.' + player.ob, 'res.ob', 'res.poor');
+    if (i.water) { const w = player.wet = (player.wet || 0) + 1; return first([w === 2 || w === 3 ? 'again.water.' + w : ''], [!range && st.course === 'pebble' && n >= 3 && here('sea*3'), 'res.water']); }
+    if (i.sand || i.lie === 'sand') { if (s.lie === 'sand') return pick('res.stillsand'); player.bunk = (player.bunk || 0) + 1; return player.bunk === 3 ? first(['again.sand'], ['res.sand']) : P(.85) ? pick('res.sand') : null; }
     if (i.trees && q !== 'great' && q !== 'good') return pick('res.trees');
-    if (!range && tee && st.par > 3 && st.fair === 3) { const u = pick('streak.fairway'); if (u) return u; }
+    if (!range && tee && st.par > 3 && player.fair === 3) { const u = pick('streak.fairway'); if (u) return u; }
     if (!range && st.course === 'pebble' && n === 8 && s.stroke === 2 && s.yards > 110 && ['green', 'fringe'].includes(i.lie)) { const u = pick(here('across')); if (u) return u; }
     // Even a topped drive can finish on short grass and be rated "good" by the game.
     // The caddie also calls a full drive on a long hole a layup. Judge it by the planned landing spot.
     const meant = Math.min(BAG[i.club] || Infinity, s.yards ?? Infinity, i.plannedYards ?? Infinity);
     const duff = Number.isFinite(meant) && meant >= 60 && i.yards < meant * .7 && !['green', 'fringe'].includes(i.lie);
     if (duff && (tee || q === 'poor') && !i.partial && !i.fireworks && q !== 'great') {
-      st.last = 'bad';
+      player.last = 'bad';
       const u = pick('res.duff');
       if (u) return u;
       q = 'poor';
@@ -124,7 +151,7 @@ const EV = {
       if (u) say.push(...u); if (big && say.length < 2) say.push(...big); if (i.fireworks) { const f = P(say.length > 1 ? .4 : .8) && pick('fireworks'); if (f) say.push(...f); } return say;
     }
     if (i.fireworks) { const f = pick('fireworks'); if (f) return f; }
-    const off = Math.abs(i.side || 0) > 14 && (range ? tee : true), way = i.side > 0 ? 'right' : 'left'; if (off && q !== 'good') { st[way] = (st[way] || 0) + 1; if (st[way] === 3) { const u = pick('again.' + way); if (u) return u; } }
+    const off = Math.abs(i.side || 0) > 14 && (range ? tee : true), way = i.side > 0 ? 'right' : 'left'; if (off && q !== 'good') { player[way] = (player[way] || 0) + 1; if (player[way] === 3) { const u = pick('again.' + way); if (u) return u; } }
     if (!P({ good: range ? .5 : .8, ok: range ? .3 : .55, poor: range ? .5 : .75 }[q] || .5)) return null;
     if (q === 'good') return first([!range && tee && i.lie === 'fairway' && 'res.fairway*3', !range && i.lie === 'green' && (tp > 9 ? 'res.green.far*2' : 'res.green*2'), range && 'res.' + (m || 'practice') + '.good', 'res.good']);
     const want = !range && !tee || st.par === 3 && s.stroke === 1 ? (i.yards || 0) - (s.yards || i.yards || 0) : 0, miss = [off && 'res.' + way + '*2', s.yards <= BAG[i.club] * 1.1 && want < -14 && 'res.short*2', want > 14 && 'res.long*2'];
@@ -132,21 +159,24 @@ const EV = {
     return first([!range && i.lie === 'green' ? 'res.green' : '', !range && tee && i.lie === 'fairway' && 'res.fairway', ['rough', 'heavy'].includes(i.lie) && !range && 'res.rough*2', ...(i.lie === 'green' ? [] : miss), m && 'res.' + m + '.ok', 'res.ok']);
   },
   puttSetup(i) {
+    const player = shotHistory();
     const f = i.feet, w = i.forWhat, big = w === 'birdie' || w === 'eagle', say = [];
     if (f < 2.8) return big ? pick('for.' + w) : P(.12) ? pick('putt.quick') : null;
-    if (!big && !P(st.putts ? .4 : .7)) return null;
+    if (!big && !P(player.putts ? .4 : .7)) return null;
     const bin = near(f, [4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60], Math.max(1.1, f * .13)), a = bin && P(.75) ? pick('ft.' + bin) : f > 65 ? pick('ft.60') : null, b = w && (big || P(.65)) ? pick('for.' + w) : null;
     const c = (!a || !b || P(.35)) && pick(i.breaks && 'breaks.' + i.breaks + '*1.5', i.uphill === true && 'uphill', i.uphill === false && 'downhill');
     if (a) say.push(...a); if (b) say.push(...b); if (c && secs(say) < 5) say.push(...c); return say;
   },
   putt(i) {
-    const f = i.feet; st.ob = 0; st.putts = (st.putts || 0) + 1;
+    const player = shotHistory();
+    const f = i.feet; player.ob = 0; player.putts = (player.putts || 0) + 1;
     if (i.holed) return f >= 20 ? pick('in.long') : f >= 6 ? pick('in.mid') : null; // short ones are left to the score, which is read next
-    if (i.lip) return first(['lip'], ['miss.' + i.missed]); if (st.putts >= 3) { const u = pick('miss.again'); if (u) return u; }
+    if (i.lip) return first(['lip'], ['miss.' + i.missed]); if (player.putts >= 3) { const u = pick('miss.again'); if (u) return u; }
     return i.missed && P(.85) ? pick('miss.' + i.missed) : null;
   },
   holeOut(i) {
-    const d = i.strokes - i.par, n = st.n, chip = !st.putts; let u;
+    const player = shotHistory();
+    const d = i.strokes - i.par, n = st.n, chip = !player.putts; let u;
     if (i.strokes === 1) return pick('out.ace');
     const pool = d <= -3 ? 'out.albatross' : d === -2 ? 'out.eagle' : d === -1 ? 'out.birdie' : d === 0 ? 'out.par' : d === 1 ? 'out.bogey' : d === 2 ? 'out.double' : 'out.worse';
     u = first([pool, here(pool.slice(4) + '.h' + n) + '*6'], [d <= -2 && 'out.eagle']); const c = chip && d < 3 ? pick('in.chip') : null; return c ? [...c, ...(u || [])] : u;
@@ -187,7 +217,7 @@ function run(job) {
 function finish() { if (cur && cur.clips.solemn && cur.said) cur.clips.solemn(); gen++; const had = cur && cur.said; cur = null; if (had) caption(null); const t = env.now(); while (queue.length) { const j = queue.shift(); if (t - j.t < j.late) { j.lead = 0; j.t = Math.max(j.t, t - j.late + 400); run(j); return; } forget(j); } }
 
 const api = {
-  onCaption: null, WHO, env, pools: pick,
+  onCaption: null, WHO, env, pools: pick, setPlayer,
   enable(v) { on = !!v; if (!on) quiet(60); },
   volume(v) { vol = v; if (out) out.gain.value = v; },
   stop() { quiet(80); },
