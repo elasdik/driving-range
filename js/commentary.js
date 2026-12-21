@@ -1,15 +1,16 @@
 /* The booth: Rupert (play-by-play) and Walt (analyst). Recorded clips live in js/data/voice-*.js, written by tools/build_voices.py from tools/commentary_lines.py.
+   Packs: core, bag, range, course (introductions), play (shots and scores), banter (the chat over the scorecard), and one each for the courses in OWN.
    Each pack holds clips {id: [speaker, caption, seconds, base64 mp3]} and units [pool, weight, ...clip ids]: a unit is one line, or an exchange that is always played whole.
    This file only decides which pools fit the moment. Anything missing (packs, audio permission, info fields) means silence, never an error. */
 (() => {
 const W = typeof window === 'undefined' ? globalThis : window, D = W.document;
 const WHO = { A: 'Rupert', B: 'Walt' }, BAG = { D: 230, '5W': 205, '21H': 195, '24H': 185, '5i': 170, '6i': 150, '7i': 140, '8i': 130, '9i': 115, PW: 100, 50: 90, 54: 70 }; // yards of carry
-const LATE = 2500; // ms: a line older than this is dropped
+const LATE = 2500, OWN = ['pebble', 'gillespie'], SHARED = ['core', 'bag', 'range', 'course', 'play', 'banter']; // LATE ms: a line older than this is dropped
 // when a pool runs dry: plain facts may come round again after 4 minutes, scores after 15, Walt's jokes not until the next round (silence is fine)
 const rest = u => /^(yd|ft|par|went)\./.test(u.pool) ? 240e3 : u.clips[0][0] === 'B' ? 1e12 : /^(for|breaks|club|wind)\./.test(u.pool) ? 240e3 : /^out\./.test(u.pool) ? 900e3 : 1e12;
 const WAITS = { hole: 14e3, setup: 6000, puttSetup: 4000 }; // talk before a shot stays true while he stands there, so it may queue behind the welcome; a swing clears it
 const PRIO = { idle: 0, welcome: 1, hole: 1, setup: 2, puttSetup: 2, result: 3, putt: 3, card: 3, holeOut: 4, end: 4 };
-let on = true, vol = .9, cur = null, queue = [], timer = 0, swinging = 0, gen = 0;
+let on = true, vol = .9, cur = null, queue = [], timer = 0, swinging = 0, gen = 0, greeting = null;
 const used = new Map(), loading = {}, st = {}; // st: what we remember about this hole and the last shot
 
 /* ------------------------------------------------------------------ audio */
@@ -27,12 +28,24 @@ const env = {
 /* ------------------------------------------------------------------ packs */
 const packs = () => W.VOICES || {};
 function load(name) {
-  if (!['core', 'bag', 'range', 'course', 'pebble', 'gillespie'].includes(name)) return Promise.resolve(false); // a course with no pack of its own uses the shared course recordings
+  if (!OWN.includes(name) && !SHARED.includes(name)) return Promise.resolve(false); // a course with no pack of its own uses the shared course recordings
   if (packs()[name]) return Promise.resolve(true);
-  return loading[name] = loading[name] || (W.loadScript ? W.loadScript(`js/data/voice-${name}.js`) : new Promise((ok, no) => { if (!D) return no(); const s = D.createElement('script'); s.src = `js/data/voice-${name}.js`; s.onload = ok; s.onerror = no; D.head.append(s); })).then(() => !!packs()[name], () => { delete loading[name]; return false; });
+  if (!loading[name]) {
+    const path = `js/data/voice-${name}.js`;
+    loading[name] = Promise.resolve().then(() => W.loadScript ? W.loadScript(path, true) : new Promise((ok, no) => {
+      if (!D) return no();
+      const s = D.createElement('script'); s.src = path; s.onload = ok; s.onerror = no; D.head.append(s);
+    })).then(() => !!packs()[name], () => false).finally(() => { delete loading[name]; });
+  }
+  return loading[name];
 }
 // mode: 'range', or 'course' with the course id as the second argument (a course id alone works too)
-const preload = (mode, course) => ['core', 'bag', ...(mode === 'range' ? ['range'] : mode ? ['course', mode === 'course' ? course || st.course : mode].filter(Boolean) : [])].reduce((p, n) => p.then(() => load(n)), Promise.resolve());
+const introPack = id => id === 'range' || OWN.includes(id) ? id : 'course';
+function preload(mode, course) {
+  const id = mode === 'course' ? course || st.course : mode;
+  const names = mode === 'range' ? ['range'] : mode ? [introPack(id), 'course', 'play', 'banter'] : [];
+  return Promise.all([...new Set([...names, 'core', 'bag'])].map(load));
+}
 
 /* ------------------------------------------------------------------ choosing */
 const P = p => env.rnd() < p;
@@ -45,17 +58,18 @@ function pick(...pools) {
   used.set(hit.id, t); hit.clips.key = hit.id; return hit.clips;
 }
 const first = (...sets) => { for (const s of sets) { if (!s) continue; const u = pick(...[].concat(s)); if (u) return u; } return null; };
+const any = (p, alt) => OWN.includes(st.course) ? pick(here(p)) : first([here(p)], [alt]); // a course with no lines of its own uses the shared ones
 const near = (v, list, tol) => { const b = list.reduce((a, x) => Math.abs(x - v) < Math.abs(a - v) ? x : a); return Math.abs(b - v) <= tol ? b : null; };
 const secs = l => l.reduce((s, c) => s + c[2] + .25, 0);
 
 /* ------------------------------------------------------------------ what to say for each event: returns clips, or null for silence */
 const RANGE = ['practice', 'target', 'ctp', 'drive'], isRange = i => i.mode ? i.mode === 'range' || RANGE.includes(i.mode) : st.mode !== 'course', here = p => `${st.course}.${p}`, holes = i => i.holes || (st.course === 'pebble' ? 9 : 18), sub = i => RANGE.includes(i.mode) ? i.mode : null;
 const EV = {
-  welcome(i) { st.mode = i.mode === 'course' || i.course && !isRange(i) ? 'course' : 'range'; st.start = env.now(); st.n = 0; st.intro = null; st.last = null; st.six = 0; return st.mode === 'range' ? pick('welcome.range') : pick(here('welcome')); },
-  hole(i) { st.mode = 'course'; st.n = i.n; st.par = i.par; st.putts = 0; st.last = null; const g = st.course === 'gillespie';
+  welcome(i) { st.mode = i.mode === 'course' || !i.mode && i.course ? 'course' : 'range'; st.start = env.now(); st.n = 0; st.intro = null; st.last = st.set = null; st.six = 0; st.ob = st.wet = st.bunk = st.left = st.right = st.fair = 0; return st.mode === 'range' ? pick('welcome.range') : any('welcome', 'any.welcome'); },
+  hole(i) { st.mode = 'course'; st.n = i.n; st.par = i.par; st.putts = st.ob = 0; st.last = st.set = null; const g = st.course === 'gillespie';
     // the Greensboro Six are told whole, once a round, with no joke beside it; if a swing cuts it short it is told once more at the next tee
     st.still = false; if (g && i.n >= 2 && st.six < 2) { const u = pick(here('six')); if (u) { st.six++; st.still = true; u.solemn = () => { st.six = 2; }; used.delete(u.key); return u; } }
-    const u = pick(here('h' + i.n)); if (!g) return u; const v = pick(i.n > 9 && P(.35) ? here('again') : P(.65) && i.par && here('par' + i.par)); return [...(u || []), ...(v || [])]; },
+    const u = any('h' + i.n, 'hole.' + i.n); if (st.course === 'pebble') return u; const v = g && i.n > 9 && P(.35) ? pick(here('again')) : P(.65) && i.par ? pick(here('par' + i.par), 'tee.par' + i.par) : null; return [...(u || []), ...(v || [])]; },
   setup(i) {
     const range = isRange(i), m = sub(i), n = i.n || st.n, par = i.par || st.par, k = i.stroke, yd = i.yards, tee = i.lie === 'tee' || k === 1, full = BAG[i.club], lead = [], say = [];
     st.set = { yards: yd, lie: i.lie, stroke: k, club: i.club }; st.putts = 0;
@@ -78,16 +92,30 @@ const EV = {
     const number = yd >= 45 && yd < 235 && (!tee || drive3) ? pick('yd.' + Math.round(yd / 10) * 10) : null, a = number && P(.65) ? number : first(lead, ['settle']); if (a) say.push(...a);
     const fit = full && !tee && !short && yd <= full * 1.25 ? yd > full * 1.08 ? 'club.less*4' : yd < full * .8 && full > 110 ? 'club.more*3' : '' : '';
     const b = P(.7) && pick('club.' + i.club + (tee ? '' : '*1.5'), tee && 'num.' + i.club, fit, i.wind && 'wind.' + i.wind + '*1.5', i.rain && 'rain*.7');
-    if (b && secs(say) + secs(b) < 7) say.push(...b); return say;
+    if (b) { if (secs(say) + secs(b) < 7) say.push(...b); else if (P(.5)) { if (a) used.delete(a.key); return b; } else used.delete(b.key); } return say; // too long together: one of the two, and the other is kept for later
   },
   result(i) {
     let q = i.quality; const range = isRange(i), m = sub(i), s = st.set || {}, n = i.n || st.n, tp = i.toPin_m, tee = s.stroke === 1 || s.lie === 'tee', bad = q === 'poor' || i.water || i.ob || i.sand, after = st.last; st.last = bad ? 'bad' : q; st.set = null;
+    st.ob = i.ob ? (st.ob || 0) + 1 : 0;
     if (!range && tp === 0) return null; // holed: 'holeOut' follows and says so
+    if (!range && tee && st.par > 3) st.fair = i.lie === 'fairway' && !i.water && !i.ob ? (st.fair || 0) + 1 : 0; // fairways in a row from the tee
     if (q === 'great' && !range && i.lie === 'fairway' && !i.fireworks && P(.5)) q = 'good'; // the game calls every full, straight one great; the booth is harder to please
-    if (i.water) return first([!range && st.course === 'pebble' && n >= 3 && here('sea*3'), 'res.water']); if (i.ob) return first(['res.ob'], ['res.poor']);
-    if (i.sand || i.lie === 'sand') return s.lie === 'sand' ? pick('res.stillsand') : P(.85) ? pick('res.sand') : null;
+    if (i.ob) return first(st.ob >= 2 && st.ob <= 4 && 'again.ob.' + st.ob, 'res.ob', 'res.poor');
+    if (i.water) { const w = st.wet = (st.wet || 0) + 1; return first([w === 2 || w === 3 ? 'again.water.' + w : ''], [!range && st.course === 'pebble' && n >= 3 && here('sea*3'), 'res.water']); }
+    if (i.sand || i.lie === 'sand') { if (s.lie === 'sand') return pick('res.stillsand'); st.bunk = (st.bunk || 0) + 1; return st.bunk === 3 ? first(['again.sand'], ['res.sand']) : P(.85) ? pick('res.sand') : null; }
     if (i.trees && q !== 'great' && q !== 'good') return pick('res.trees');
+    if (!range && tee && st.par > 3 && st.fair === 3) { const u = pick('streak.fairway'); if (u) return u; }
     if (!range && st.course === 'pebble' && n === 8 && s.stroke === 2 && s.yards > 110 && ['green', 'fringe'].includes(i.lie)) { const u = pick(here('across')); if (u) return u; }
+    // Even a topped drive can finish on short grass and be rated "good" by the game.
+    // The caddie also calls a full drive on a long hole a layup. Judge it by the planned landing spot.
+    const meant = Math.min(BAG[i.club] || Infinity, s.yards ?? Infinity, i.plannedYards ?? Infinity);
+    const duff = Number.isFinite(meant) && meant >= 60 && i.yards < meant * .7 && !['green', 'fringe'].includes(i.lie);
+    if (duff && (tee || q === 'poor') && !i.partial && !i.fireworks && q !== 'great') {
+      st.last = 'bad';
+      const u = pick('res.duff');
+      if (u) return u;
+      q = 'poor';
+    }
     const say = [], close = tp != null && (!range || m === 'ctp' || m === 'target');
     if (q === 'great') {
       const big = i.club === 'D' && i.yards >= 225 && i.yards < 285 && P(.45) ? pick('went.' + Math.round(i.yards / 10) * 10) : null;
@@ -96,9 +124,10 @@ const EV = {
       if (u) say.push(...u); if (big && say.length < 2) say.push(...big); if (i.fireworks) { const f = P(say.length > 1 ? .4 : .8) && pick('fireworks'); if (f) say.push(...f); } return say;
     }
     if (i.fireworks) { const f = pick('fireworks'); if (f) return f; }
+    const off = Math.abs(i.side || 0) > 14 && (range ? tee : true), way = i.side > 0 ? 'right' : 'left'; if (off && q !== 'good') { st[way] = (st[way] || 0) + 1; if (st[way] === 3) { const u = pick('again.' + way); if (u) return u; } }
     if (!P({ good: range ? .5 : .8, ok: range ? .3 : .55, poor: range ? .5 : .75 }[q] || .5)) return null;
     if (q === 'good') return first([!range && tee && i.lie === 'fairway' && 'res.fairway*3', !range && i.lie === 'green' && (tp > 9 ? 'res.green.far*2' : 'res.green*2'), range && 'res.' + (m || 'practice') + '.good', 'res.good']);
-    const off = Math.abs(i.side || 0) > 14 && (range ? tee : true), want = !range && !tee || st.par === 3 && s.stroke === 1 ? (i.yards || 0) - (s.yards || i.yards || 0) : 0, miss = [off && 'res.' + (i.side > 0 ? 'right' : 'left') + '*2', s.yards <= BAG[i.club] * 1.1 && want < -14 && 'res.short*2', want > 14 && 'res.long*2'];
+    const want = !range && !tee || st.par === 3 && s.stroke === 1 ? (i.yards || 0) - (s.yards || i.yards || 0) : 0, miss = [off && 'res.' + way + '*2', s.yards <= BAG[i.club] * 1.1 && want < -14 && 'res.short*2', want > 14 && 'res.long*2'];
     if (q === 'poor') return first([m && 'res.' + m + '.poor*2', ...miss, 'res.poor']);
     return first([!range && i.lie === 'green' ? 'res.green' : '', !range && tee && i.lie === 'fairway' && 'res.fairway', ['rough', 'heavy'].includes(i.lie) && !range && 'res.rough*2', ...(i.lie === 'green' ? [] : miss), m && 'res.' + m + '.ok', 'res.ok']);
   },
@@ -111,7 +140,7 @@ const EV = {
     if (a) say.push(...a); if (b) say.push(...b); if (c && secs(say) < 5) say.push(...c); return say;
   },
   putt(i) {
-    const f = i.feet; st.putts = (st.putts || 0) + 1;
+    const f = i.feet; st.ob = 0; st.putts = (st.putts || 0) + 1;
     if (i.holed) return f >= 20 ? pick('in.long') : f >= 6 ? pick('in.mid') : null; // short ones are left to the score, which is read next
     if (i.lip) return first(['lip'], ['miss.' + i.missed]); if (st.putts >= 3) { const u = pick('miss.again'); if (u) return u; }
     return i.missed && P(.85) ? pick('miss.' + i.missed) : null;
@@ -122,10 +151,14 @@ const EV = {
     const pool = d <= -3 ? 'out.albatross' : d === -2 ? 'out.eagle' : d === -1 ? 'out.birdie' : d === 0 ? 'out.par' : d === 1 ? 'out.bogey' : d === 2 ? 'out.double' : 'out.worse';
     u = first([pool, here(pool.slice(4) + '.h' + n) + '*6'], [d <= -2 && 'out.eagle']); const c = chip && d < 3 ? pick('in.chip') : null; return c ? [...c, ...(u || [])] : u;
   },
-  card(i) { const t = i.toPar, h = i.holesPlayed; if (!h || h < 2 || h >= holes(i)) return null; if (h === 9) return [...(pick(t < -3 ? '' : 'par.' + Math.min(10, t)) || []), ...(pick(here('turn')) || [])]; if (t < -3 || !P(h % 3 ? .3 : .9)) return null; const u = pick('par.' + Math.min(10, t)); return u && [...u, ...(P(.5) && pick(t <= 1 && 'card.good') || [])]; },
+  card(i) { // the scorecard is on screen and nobody is swinging: the score now and then, and room for the two of them to talk
+    const t = i.toPar, h = i.holesPlayed, H = holes(i); if (!h || h >= H) return null; const score = () => t == null || t < -3 ? null : pick('par.' + Math.min(10, t));
+    if (h === 9) return [...(score() || []), ...(any('turn', 'any.turn') || [])];
+    const say = h > 1 && P(h % 3 ? .3 : .9) ? [...(score() || [])] : []; if (say.length && P(.5) && t <= 1) say.push(...(pick('card.good') || []));
+    const chat = !(st.course === 'gillespie' && st.six < 2) && P(.7) && secs(say) < 4 && pick(h >= H - 3 && 'banter.late*3', 'banter'), out = [...say, ...(chat || [])]; if (chat) out.retell = chat.key; return out; },
   end(i) {
     if (isRange(i)) return pick(i.best ? 'end.range.best' : 'end.range');
-    const t = i.toPar, u = t == null ? null : pick(here(st.course === 'gillespie' && st.n <= 9 ? 'end.nine' : t < 0 ? 'end.under' : t === 0 ? 'end.level' : t <= holes(i) ? 'end.good' : 'end.over')), s = t >= 1 && t <= 9 || t < -1 && t >= -3 ? pick('par.' + t) : null;
+    const t = i.toPar, k = st.course === 'gillespie' && st.n <= 9 ? 'end.nine' : t < 0 ? 'end.under' : t === 0 ? 'end.level' : t <= holes(i) ? 'end.good' : 'end.over', u = t == null ? null : any(k, 'any.' + k), s = t >= 1 && t <= 9 || t < -1 && t >= -3 ? pick('par.' + t) : null;
     return [...(u || []), ...(s || []), ...(i.best && pick('end.best') || []), ...(pick('bye', here('bye')) || [])];
   },
   idle() { return pick('idle', isRange({}) ? 'idle.range*2' : 'idle.course*2', !isRange({}) && (st.course !== 'pebble' || st.n >= 4) && here('idle*2')); } };
@@ -134,7 +167,8 @@ const LEAD = { result: 350, putt: 300, holeOut: 250, setup: 250, puttSetup: 350,
 
 /* ------------------------------------------------------------------ speaking */
 function caption(c) { if (api.onCaption) try { c ? api.onCaption(WHO[c[0]], c[1]) : api.onCaption(null, ''); } catch { } }
-function quiet(ms) { gen++; env.cancel(timer); queue = []; if (cur) { if (cur.stop) cur.stop(ms); const had = cur.said; cur = null; if (had) caption(null); } }
+const forget = j => { if (j.clips.retell) used.delete(j.clips.retell); }; // a chat cut short, or never begun, may be told again later
+function quiet(ms) { gen++; greeting = null; env.cancel(timer); queue.forEach(forget); queue = []; if (cur) { forget(cur); if (cur.stop) cur.stop(ms); const had = cur.said; cur = null; if (had) caption(null); } }
 // cur: {clips, i, prio, t (event time), stop, said}
 function run(job) {
   const g = ++gen; cur = job; job.next = null;
@@ -143,14 +177,14 @@ function run(job) {
     const step = async () => {
       if (g !== gen) return; const c = job.clips[i]; if (!c) return finish();
       try { buf = await (job.next || env.fetch(c)); } catch { i++; job.next = null; return step(); } // a clip that will not decode is skipped
-      if (g !== gen) return; if (!i && env.now() - job.t > job.late) return finish(); if (!env.can()) return quiet(0);
+      if (g !== gen) return; if (!job.said && env.now() - job.t > job.late) { forget(job); return finish(); } if (!env.can()) return quiet(0);
       job.next = job.clips[i + 1] ? env.fetch(job.clips[i + 1]) : null; job.said = true; caption(c);
       job.stop = env.play(buf, c, () => { if (g !== gen) return; job.stop = null; const d = job.clips[++i]; if (!d) return finish(); timer = env.later(step, d[0] === c[0] ? 130 + 120 * env.rnd() : 190 + 220 * env.rnd()); });
     };
     step();
   }, Math.max(0, job.t + job.lead - env.now()));
 }
-function finish() { if (cur && cur.clips.solemn && cur.said) cur.clips.solemn(); gen++; const had = cur && cur.said; cur = null; if (had) caption(null); const t = env.now(); while (queue.length) { const j = queue.shift(); if (t - j.t < j.late) { j.lead = 0; j.t = Math.max(j.t, t - j.late + 400); run(j); return; } } }
+function finish() { if (cur && cur.clips.solemn && cur.said) cur.clips.solemn(); gen++; const had = cur && cur.said; cur = null; if (had) caption(null); const t = env.now(); while (queue.length) { const j = queue.shift(); if (t - j.t < j.late) { j.lead = 0; j.t = Math.max(j.t, t - j.late + 400); run(j); return; } forget(j); } }
 
 const api = {
   onCaption: null, WHO, env, pools: pick,
@@ -164,15 +198,30 @@ const api = {
     const i = info || {}, t = env.now(); if (event === 'swing') { swinging = t; quiet(80); return false; } if (!EV[event]) return false; if (i.course) st.course = i.course; else if (event === 'welcome') st.course = null;
     if (event !== 'idle') swinging = 0;
     if (!on) { if (event === 'hole' || event === 'welcome') EV[event](i); return false; }
-    if (event === 'welcome' || event === 'hole') { // first visit to a course: its pack may still be on the way, so greet when it lands, if nothing else has happened
-      const range = event === 'welcome' && isRange({ mode: i.mode || (i.course ? 'course' : 'range') }), need = range ? 'range' : st.course, had = api.ready(need), g = gen; const p = preload(range ? 'range' : 'course'); if (!had && event === 'welcome') p.then(() => { if (api.ready(need) && g === gen && env.now() - t < 4000) api.say(event, i); });
+    if (event !== 'hole' || greeting?.course !== st.course) greeting = null;
+    if (event === 'welcome' || event === 'hole') {
+      const range = event === 'welcome' && isRange({ mode: i.mode || (i.course ? 'course' : 'range') });
+      const need = introPack(range ? 'range' : st.course);
+      preload(range ? 'range' : 'course');
+      // A flyover can begin before a first download finishes. Keep the hole with
+      // its greeting, but never announce it after a setup, a swing or a course change.
+      if (event === 'welcome' && !api.ready(need)) {
+        const pending = greeting = { course: st.course };
+        load(need).then(ready => {
+          if (greeting !== pending) return;
+          greeting = null;
+          if (!ready || env.now() - t >= 4000) return;
+          api.say('welcome', i);
+          if (pending.hole) api.say('hole', pending.hole);
+        });
+      } else if (event === 'hole' && greeting) greeting.hole = i;
     }
     if (event === 'idle' && (cur || swinging && t - swinging < 15e3)) return false;
     const prio = PRIO[event], follow = event === 'holeOut' || event === 'card' || event === 'end'; // these finish a thought already started, so they wait their turn a little longer
-    let clips = null; try { clips = EV[event](i); } catch { } const solemn = clips && clips.solemn; clips = (clips || []).filter(Boolean); clips.solemn = solemn; if (!clips.length || !env.may()) return false;
+    let clips = null; try { clips = EV[event](i); } catch { } const solemn = clips && clips.solemn, retell = clips && clips.retell; clips = (clips || []).filter(Boolean); clips.solemn = solemn; clips.retell = retell; if (!clips.length || !env.may()) { forget({ clips }); return false; }
     const job = { clips, prio, t, lead: LEAD[event], late: follow ? 7000 : LATE };
     if (cur) job.late = Math.max(job.late, st.n === 1 && i.stroke === 1 ? 20e3 : WAITS[event] || 0); // the first tee always gets its line
-    if (!cur) run(job); else if (follow || prio === cur.prio) { if (queue.length < 2) queue.push(job); } else if (prio > 2 && prio > cur.prio || cur.prio === 0) { quiet(110); run(job); } else if (queue.length < 2) queue.push(job); // before a shot nobody is cut off: wait, or let it go
+    if (!cur) run(job); else if (follow || prio === cur.prio) { if (queue.length < 2) queue.push(job); else forget(job); } else if (prio > 2 && prio > cur.prio || cur.prio === 0) { quiet(110); run(job); } else if (queue.length < 2) queue.push(job); else forget(job); // before a shot nobody is cut off: wait, or let it go
     return true;
   } };
 W.Commentary = api; if (typeof module !== 'undefined') module.exports = api;

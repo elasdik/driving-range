@@ -1,0 +1,10 @@
+{
+  "description": "An older American Southern man, a good-natured storyteller. Slow, deep, rich voice with a soft Carolina accent. Laid back, with a dry sense of humour.",
+  "text": "Well, I'll tell you what, this is a great golf course. You've got to find the fairway, you've got to pick the right club, and then you've got to make a putt or two.",
+  "seed": 67,
+  "model": "openbmb/VoxCPM2",
+  "up_text": "Oh man, did you see that? He hit that one a country mile! I'm telling you, folks, this is going to be a fun one today! Let's go!",
+  "up_style": "excited, upbeat and energetic, a lively sports commentator having the time of his life",
+  "up_seed": 700,
+  "source": "Synthetic voice designed with VoxCPM2 from the prompt in description."
+}

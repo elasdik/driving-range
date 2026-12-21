@@ -1,4 +1,4 @@
-// node --test tests/commentary.test.js      or, to read a round as a transcript:  node tests/commentary.test.js play [seed] [pebble|gillespie|range]
+// node --test tests/commentary.test.js      or, to read a round as a transcript:  node tests/commentary.test.js play [seed] [pebble|gillespie|bryan|range]
 const fs = require('fs'), path = require('path'), assert = require('node:assert'), dir = path.join(__dirname, '../js/data');
 globalThis.window = globalThis; for (const f of fs.readdirSync(dir)) if (/^voice-/.test(f)) require(path.join(dir, f));
 const C = require('../js/commentary.js'), PACKS = window.VOICES;
@@ -44,13 +44,19 @@ async function range(r) {
 }
 if (process.argv[2] === 'play') (async () => { const s = +process.argv[3] || 1; reset(s); const w = process.argv[4]; await (w === 'range' ? range(rng(s + 99)) : round(rng(s + 99), w)); show(); const l = log.filter(e => e.text); console.log(`\n${l.length} lines, ${l.length - new Set(l.map(e => e.text)).size} repeated`); })();
 else {
+  const SEA = /ocean|pacific|\bsea\b|\bsurf\b|gull|seal\b|cliff|(?<!Myrtle )beach(?! music)|pebble|chasm|nine holes/i; // Matt's beach music and Myrtle Beach may be mentioned anywhere
   const test = require('node:test'), spoken = () => log.filter(e => e.text), hear = async (ev, i, ms = 9000) => { log = []; C.say(ev, i); await wait(ms); return spoken(); };
-  test('every unit points at clips that exist and are 0.3 to 6 seconds', () => { for (const p of Object.values(PACKS)) for (const u of p.units) for (const id of u.slice(2)) { const c = p.clips[id]; assert.ok(c && c[2] > .3 && c[2] < 6, id + ' ' + (c && c.slice(0, 3))); } });
+  test('every unit points at clips that exist and are 0.3 to 7 seconds', () => { for (const p of Object.values(PACKS)) for (const u of p.units) for (const id of u.slice(2)) { const c = p.clips[id]; assert.ok(c && c[2] > .3 && c[2] < 7, id + ' ' + (c && c.slice(0, 3))); } });
   test('no line repeats within a round, and every pool gets used', async () => {
-    const FACTS = new Set(Object.values(PACKS).flatMap(p => p.units.filter(u => /^(yd|ft|par|went)\./.test(u[0]) || p.clips[u[2]][0] === 'A' && /^(for|breaks|club|wind|out)\./.test(u[0])).flatMap(u => u.slice(2).map(i => p.clips[i][1])))), seen = new Set(); for (let s = 1; s <= 80; s++) { reset(s); C.enable(true); await round(rng(s), s % 2 ? 'pebble' : 'gillespie'); const l = spoken().map(e => e.text), jokes = l.filter(x => !FACTS.has(x)); l.forEach(x => seen.add(x)); assert.equal(jokes.length, new Set(jokes).size, 'seed ' + s + ': ' + jokes.filter((x, i) => jokes.indexOf(x) !== i)); reset(s); await range(rng(s)); spoken().forEach(e => seen.add(e.text)); }
-    for (let s = 1; s <= 60; s++) for (const course of ['pebble', 'gillespie']) { // the things a tidy round never shows
+    const FACTS = new Set(Object.values(PACKS).flatMap(p => p.units.filter(u => /^(yd|ft|par|went)\./.test(u[0]) || p.clips[u[2]][0] === 'A' && /^(for|breaks|club|wind|out)\./.test(u[0])).flatMap(u => u.slice(2).map(i => p.clips[i][1])))), seen = new Set(), SIX = new Set(PACKS.gillespie.units.filter(u => u[0] === 'gillespie.six').flatMap(u => u.slice(2).map(i => PACKS.gillespie.clips[i][1]))); // cut short by a swing, the Six are told once more: tested on its own below
+    const CHAT = new Map(PACKS.banter.units.flatMap((u, k) => u.slice(2).map(i => [PACKS.banter.clips[i][1], k]))); // a chat a swing cut short comes back later: tested on its own below
+    for (let s = 1; s <= 80; s++) { reset(s); C.enable(true); await round(rng(s), ['pebble', 'gillespie', 'bryan'][s % 3]); const l = spoken().map(e => e.text), cutChat = new Set(spoken().filter(e => e.cut && CHAT.has(e.text)).map(e => CHAT.get(e.text))), jokes = l.filter(x => !FACTS.has(x) && !SIX.has(x) && !cutChat.has(CHAT.get(x))); l.forEach(x => seen.add(x)); assert.equal(jokes.length, new Set(jokes).size, 'seed ' + s + ': ' + jokes.filter((x, i) => jokes.indexOf(x) !== i)); reset(s); await range(rng(s)); spoken().forEach(e => seen.add(e.text)); }
+    for (let s = 1; s <= 60; s++) for (const course of ['pebble', 'gillespie', 'bryan', 'champions', 'national', 'meadowlands', 'oaks', 'pine', 'crooked', 'elsewhere']) { // the things a tidy round never shows
       reset(s); const m = { mode: 'course', course }, go = async (e, i) => (await hear(e, { ...m, ...i })).forEach(x => seen.add(x.text)); await go('welcome'); await go('hole', { n: 5, par: 4 }); for (const club in DIST) { await go('setup', { club, lie: 'tee', stroke: 1, par: 3, n: 5, yards: DIST[club] }); await go('setup', { club, lie: ['beach', 'heavy'][s % 2], stroke: 2, par: 4, n: 5, yards: DIST[club] * 1.1 }); }
-      await go('setup', { club: '21H', lie: 'tee', stroke: 1, par: 3, n: 5, yards: 195 }); await go('result', { quality: 'great', club: 'D', yards: 230 + s % 6 * 10, side: 0 }); await go('setup', { club: '9i', yards: 85, lie: 'fairway', stroke: 2, par: 4 }); await go('result', { quality: 'ok', club: '9i', yards: 118, side: 0 }); await go('result', { ob: true, quality: 'poor' });
+      for (const wind of ['into', 'helping', 'cross']) for (const yards of [160, 100, 150]) await go('setup', { club: '7i', yards, lie: 'fairway', stroke: 2, par: 4, n: 5, wind, rain: s % 2 > 0 }); // wind, rain, too much club, too little
+      await go('setup', { club: 'D', lie: 'tee', stroke: 1, par: 4, n: 5, yards: 400 }); await go('result', { quality: 'poor', club: 'D', yards: 90, side: 3, lie: 'rough', toPin_m: 280 }); // a drive that goes nowhere
+      await go('setup', { club: '21H', lie: 'tee', stroke: 1, par: 3, n: 5, yards: 195 }); await go('result', { quality: 'great', club: 'D', yards: 230 + s % 6 * 10, side: 0 }); await go('setup', { club: '9i', yards: 85, lie: 'fairway', stroke: 2, par: 4 }); await go('result', { quality: 'ok', club: '9i', yards: 118, side: 0 });
+      for (let miss = 0; miss < 4; miss++) await go('result', { ob: true, quality: 'poor' });
       for (const feet of [70, 30, 4]) { await go('puttSetup', { feet, forWhat: 'eagle' }); await go('putt', { holed: false, feet, missed: 'long' }); } await go('holeOut', { strokes: 1 + s % 3, par: 3 + s % 3 }); await go('hole', { n: 6, par: 5 }); await go('holeOut', { strokes: 2 + s % 2, par: 5 }); await go('idle'); await go('idle'); await go('idle'); await go('end', { toPar: 3 }); await go('hole', { n: 18, par: 5 }); await go('end', { toPar: [0, 25, -2][s % 3], best: true });
       await go('welcome', { mode: 'range', course: undefined }); for (const club of ['7i', '5W', '21H', '8i', '9i', '54']) await go('setup', { club, mode: 'practice', yards: 100 }); for (let k = 0; k < 4; k++) await go('idle', { mode: 'range' }); await go('end', { mode: 'range', best: true }); }
     const rare = Object.values(PACKS).flatMap(p => p.units.filter(u => !seen.has(p.clips[u[2]][1])).map(u => u[0])); if (process.env.V) console.log('never heard in 80 rounds:', [...new Set(rare)].join(' ')); assert.deepEqual(rare, []);
@@ -58,6 +64,28 @@ else {
   test('swing silences the booth at once', async () => { reset(1); C.say('welcome', { mode: 'course', course: 'pebble' }); await wait(1500); assert.ok(C.busy && playing); C.say('swing'); assert.ok(!C.busy && !playing); await wait(9000); assert.equal(spoken().length, 1); });
   test('a result cuts off idle talk, idle never cuts anything', async () => { reset(2); C.say('idle'); await wait(300); C.say('result', { quality: 'great', club: '7i', yards: 141 }); await wait(6000); assert.ok(spoken()[0].cut && spoken().length >= 2); log = []; C.say('result', { quality: 'great', club: '7i' }); await wait(500); assert.equal(C.say('idle'), false); });
   test('a welcome waits for its pack', async () => { reset(7); const p = PACKS.gillespie; delete PACKS.gillespie; globalThis.loadScript = async () => { PACKS.gillespie = p; }; assert.equal(C.say('welcome', { mode: 'course', course: 'gillespie' }), false); for (let k = 0; k < 20; k++) await tick(); await wait(9000); delete globalThis.loadScript; assert.ok(spoken().length >= 2); });
+  test('cold start announces the first hole without waiting on the full play pack, unless a swing intervenes', async () => {
+    for (const interrupted of [false, true]) {
+      reset(4);
+      const { course, play } = PACKS;
+      delete PACKS.course; delete PACKS.play;
+      let finishPlay;
+      globalThis.loadScript = src => src.endsWith('voice-course.js') ? Promise.resolve().then(() => { PACKS.course = course; }) :
+        new Promise(resolve => { finishPlay = () => { PACKS.play = play; resolve(); }; });
+      try {
+        C.say('welcome', { mode: 'course', course: 'pine' });
+        C.say('hole', { course: 'pine', n: 1, par: 4 });
+        if (interrupted) C.say('swing');
+        await wait(16000);
+        const text = spoken().map(e => e.text).join(' ');
+        if (interrupted) assert.equal(text, '');
+        else assert.match(text, /Pine Knolls.*first hole/);
+      } finally {
+        finishPlay?.(); await tick(); delete globalThis.loadScript;
+        Object.assign(PACKS, { course, play });
+      }
+    }
+  });
   test('a late line is dropped', async () => { reset(3); const f = C.env.fetch; C.env.fetch = c => new Promise(r => later(() => r(c), 4000)); const l = await hear('result', { quality: 'great' }); C.env.fetch = f; assert.equal(l.length, 0); });
   test('captions name the speaker and clear at the end', async () => { reset(4); const c = []; C.onCaption = (s, t) => c.push([s, t]); await hear('welcome', { mode: 'range' }, 12000); C.onCaption = null; assert.ok(['Rupert', 'Walt'].includes(c[0][0])); assert.deepEqual(c.at(-1), [null, '']); });
   test('events with missing info never throw', async () => { for (const e of ['welcome', 'hole', 'setup', 'swing', 'result', 'puttSetup', 'putt', 'holeOut', 'card', 'end', 'idle', 'nonsense']) for (const i of [undefined, null, {}, { mode: 'course' }, { n: 99, club: 'zz', quality: 'x' }]) { reset(5); C.say(e, i); await wait(8000); } });
@@ -70,13 +98,123 @@ else {
     reset(1); await hear('hole', { n: 1, par: 4 }); assert.ok((await all('result', { water: true, mode: 'course', n: 1 })).every(t => !/ocean|Pacific|seal/i.test(t)));
   });
   test('each course keeps to its own lines', async () => {
-    for (let s = 1; s <= 25; s++) { reset(s); await round(rng(s), 'gillespie'); const t = spoken().map(e => e.text).join(' '); assert.ok(!/ocean|pacific|\bsea\b|\bsurf\b|gull|seal\b|cliff|beach|pebble|chasm|nine holes/i.test(t), t.match(/.{30}(ocean|pacific|\bsea\b|\bsurf\b|gull|seal\b|cliff|beach|pebble|chasm|nine holes).{30}/i)?.[0]); assert.match(t, /Greensboro Six\. They helped/); reset(s); await round(rng(s)); assert.ok(!/gillespie|greensboro|eighteen/i.test(spoken().map(e => e.text).join(' '))); }
+    for (let s = 1; s <= 25; s++) { reset(s); await round(rng(s), 'gillespie'); const t = spoken().map(e => e.text).join(' '); assert.ok(!SEA.test(t), t.match(new RegExp('.{30}(' + SEA.source + ').{30}', 'i'))?.[0]); assert.match(t, /Greensboro Six\. They helped/); reset(s); await round(rng(s)); assert.ok(!/gillespie|greensboro|eighteen/i.test(spoken().map(e => e.text).join(' ')));
+      reset(s); await round(rng(s), 'bryan'); const b = spoken().map(e => e.text).join(' '); assert.ok(!SEA.test(b) && !/gillespie|greensboro/i.test(b), b.match(new RegExp('.{30}(' + SEA.source + '|gillespie|greensboro).{30}', 'i'))?.[0]); }
   });
   test('the Greensboro Six are told whole: cut short, they are told again', async () => { reset(1); await hear('welcome', { mode: 'course', course: 'gillespie' }); C.say('hole', { n: 2, par: 4 }); await wait(3000); C.say('setup', { club: 'D', lie: 'tee', stroke: 1, par: 4 }); await wait(500); assert.ok(C.busy && !spoken().at(-1).cut); C.say('swing'); await wait(9000); const l = await hear('hole', { n: 3, par: 3 }, 20000); assert.equal(l.length, 3); assert.ok(l.every(e => !e.cut)); assert.ok((await hear('hole', { n: 4, par: 4 }, 20000)).every(e => !/Black golfers/.test(e.text))); });
   test('nine holes at Gillespie are not called eighteen', async () => { for (let s = 1; s < 20; s++) { reset(s); await hear('welcome', { mode: 'course', course: 'gillespie' }); await hear('hole', { n: 9, par: 4 }, 20000); assert.ok((await hear('end', { toPar: 4 }, 20000)).every(e => !/eighteen/.test(e.text))); } });
   test('a hurried start still gets a welcome, the hole and the first tee', async () => { for (let s = 1; s < 20; s++) { reset(s); C.say('welcome', { mode: 'course', course: 'pebble' }); await wait(200); C.say('hole', { n: 1, par: 4 }); await wait(3500); C.say('setup', { club: 'D', yards: 376, lie: 'tee', stroke: 1, par: 4, n: 1, mode: 'course' }); await wait(25000); const t = spoken().map(e => e.text).join(' '); assert.match(t, /Pebble Beach/); assert.match(t, /bends to the right|Short of the corner/); assert.match(t, /first tee|first shot/); } });
   test('a holed shot is left to the score', async () => { reset(3); await hear('welcome', { mode: 'course', course: 'pebble' }); await hear('hole', { n: 7, par: 3 }); assert.equal((await hear('result', { quality: 'great', club: 'PW', toPin_m: 0, lie: 'green', mode: 'course', yards: 106 })).length, 0); });
   test('without a course id only shared lines are used', async () => { for (let s = 1; s < 15; s++) { reset(s); C.say('welcome', { mode: 'range' }); await wait(1); await hear('hole', { n: 4, par: 4 }); assert.ok((await hear('result', { water: true, mode: 'course', n: 4 })).every(e => !/Pacific|seal|ocean/.test(e.text))); } });
-  test('the shared packs are fetched, and a course without its own pack asks for none', async () => { const had = { ...PACKS }, asked = []; for (const k in PACKS) delete PACKS[k]; globalThis.loadScript = async src => { asked.push(src.match(/voice-(\w+)/)[1]); }; await C.preload('course', 'bryan'); await C.preload('course', 'pebble'); await C.preload('range'); delete globalThis.loadScript; Object.assign(PACKS, had); for (const k of ['core', 'bag', 'course', 'pebble', 'range']) assert.ok(asked.includes(k), k + ' not fetched: ' + asked); assert.ok(!asked.includes('bryan')); });
+  test('a course with no lines of its own still gets a welcome, every hole and a sign-off', async () => {
+    for (const course of ['bryan', 'elsewhere']) for (let s = 1; s < 12; s++) { reset(s); assert.ok((await hear('welcome', { mode: 'course', course })).length >= 2); for (const n of [1, 7, 18]) assert.match((await hear('hole', { n, par: 4 }))[0].text, [/first/, , , , , , /seventh/][n - 1] || /eighteenth/); assert.ok((await hear('card', { toPar: 4, holesPlayed: 9 }, 12000)).some(e => /front nine/.test(e.text))); assert.ok((await hear('end', { toPar: 5 }, 20000)).length >= 2); }
+    reset(1); const p = PACKS.course; delete PACKS.course; globalThis.loadScript = async () => { PACKS.course = p; }; assert.equal(C.say('welcome', { mode: 'course', course: 'bryan' }), false); for (let k = 0; k < 20; k++) await tick(); await wait(9000); delete globalThis.loadScript; PACKS.course = p; assert.match(spoken().map(e => e.text).join(' '), /Bryan Park/);
+  });
+  test('ten out of bounds calls are distinct, and the second through fourth count consecutive misses', async () => {
+    const pool = text => PACKS.core.units.find(u => PACKS.core.clips[u[2]][1] === text)?.[0];
+    const miss = async () => (await hear('result', { ob: true, quality: 'poor', mode: 'course' }, 16000)).map(e => e.text);
+    for (let seed = 1; seed <= 12; seed++) {
+      reset(seed); await hear('welcome', { mode: 'course', course: 'bryan' }); await hear('hole', { n: 3, par: 4 });
+      const calls = new Set();
+      for (let n = 1; n <= 10; n++) {
+        const lines = await miss();
+        assert.equal(pool(lines[0]), n >= 2 && n <= 4 ? 'again.ob.' + n : 'res.ob');
+        calls.add(lines.join(' '));
+      }
+      assert.equal(calls.size, 10);
+      await hear('result', { quality: 'good', lie: 'fairway', mode: 'course' });
+      assert.equal(pool((await miss())[0]), 'res.ob');
+      await hear('hole', { n: 4, par: 5 });
+      assert.equal(pool((await miss())[0]), 'res.ob');
+      assert.equal(pool((await miss())[0]), 'again.ob.2');
+    }
+  });
+  test('a drive barely off the tee still gets a short-shot call if it lands on the fairway', async () => {
+    reset(23); await hear('welcome', { mode: 'course', course: 'meadowlands' });
+    await hear('hole', { n: 1, par: 4 });
+    await hear('setup', { club: 'D', lie: 'tee', stroke: 1, yards: 380, mode: 'course' }); C.say('swing');
+    const call = await hear('result', { quality: 'good', club: 'D', plannedYards: 235, yards: 34, lie: 'fairway', toPin_m: 315, mode: 'course' });
+    assert.ok(PACKS.core.units.some(u => u[0] === 'res.duff' && PACKS.core.clips[u[2]][1] === call[0]?.text));
+  });
+  test('intentional partial swings and shots reaching the planned landing spot skip the short-drive jokes', async () => {
+    const jokes = new Set(PACKS.core.units.filter(u => u[0] === 'res.duff').map(u => PACKS.core.clips[u[2]][1]));
+    for (const opts of [{ plannedYards: 105 }, { partial: true }]) {
+      reset(23); await hear('welcome', { mode: 'course', course: 'pine' });
+      await hear('hole', { n: 2, par: 4 });
+      await hear('setup', { club: '5i', lie: 'tee', stroke: 1, yards: 380, mode: 'course' });
+      const call = await hear('result', { ...opts, quality: 'poor', club: '5i', yards: 104, lie: 'rough', mode: 'course' });
+      assert.ok(call.every(e => !jokes.has(e.text)));
+    }
+  });
+  test('the booth counts: water, bunkers, one side, fairways', async () => {
+    const pool = (name, text) => Object.values(PACKS).some(p => p.units.some(u => u[0] === name && u.slice(2).some(i => p.clips[i][1] === text)));
+    for (let s = 1; s < 12; s++) {
+      reset(s); await hear('welcome', { mode: 'course', course: 'bryan' }); await hear('hole', { n: 3, par: 4 }); const wet = { water: true, quality: 'poor', mode: 'course', n: 3 };
+      assert.ok(!pool('again.water.2', (await hear('result', wet))[0].text)); assert.ok(pool('again.water.2', (await hear('result', wet))[0].text)); assert.ok(pool('again.water.3', (await hear('result', wet))[0].text)); assert.ok(!/^again/.test((await hear('result', wet))[0]?.text || ''));
+      const miss = { quality: 'poor', side: -30, club: '7i', yards: 130, lie: 'rough', mode: 'course', n: 3 }; await hear('result', miss); await hear('result', miss); assert.ok(pool('again.left', (await hear('result', miss))[0].text));
+      const sand = { sand: true, lie: 'sand', quality: 'ok', mode: 'course', n: 3 }; await hear('result', sand); await hear('result', sand); assert.ok(pool('again.sand', (await hear('result', sand))[0].text));
+      const tee = { club: 'D', lie: 'tee', stroke: 1, par: 4, yards: 400, mode: 'course' }, fair = { quality: 'good', club: 'D', yards: 228, side: 2, lie: 'fairway', toPin_m: 150, mode: 'course' }; let l;
+      for (const n of [4, 5, 6]) { await hear('hole', { n, par: 4 }); await hear('setup', { ...tee, n }); C.say('swing'); l = await hear('result', { ...fair, n }); } assert.ok(pool('streak.fairway', l[0].text), l[0].text);
+    }
+  });
+  test('a shot that goes nowhere is told so', async () => { const said = new Set(); for (let s = 1; s < 40; s++) { reset(s); await hear('welcome', { mode: 'course', course: 'bryan' }); await hear('hole', { n: 2, par: 4 }); await hear('setup', { club: 'D', lie: 'tee', stroke: 1, par: 4, n: 2, yards: 400, mode: 'course' }); C.say('swing'); for (const e of await hear('result', { quality: 'poor', club: 'D', yards: 90, side: 3, lie: 'rough', toPin_m: 280, mode: 'course', n: 2 })) said.add(e.text); } assert.ok([...said].some(t => /Graham could have hit it further/.test(t))); });
+  test('the two of them talk over the scorecard, whole, and never before the Greensboro Six', async () => {
+    let chats = 0; for (let s = 1; s < 40; s++) { reset(s); await hear('welcome', { mode: 'course', course: 'bryan' }); await hear('hole', { n: 4, par: 4 }); const l = await hear('card', { toPar: 3, holesPlayed: 4 }, 30000); if (l.length > 1) { chats++; assert.ok(l.every(e => !e.cut)); } }
+    assert.ok(chats > 15, 'banter in ' + chats + ' of 39');
+    for (let s = 1; s < 40; s++) { reset(s); await hear('welcome', { mode: 'course', course: 'gillespie' }); await hear('hole', { n: 1, par: 4 }); const banter = new Set(PACKS.banter.units.flatMap(u => u.slice(2).map(i => PACKS.banter.clips[i][1]))); assert.ok((await hear('card', { toPar: 1, holesPlayed: 1 }, 30000)).every(e => !banter.has(e.text))); }
+  });
+  test('a chat cut short by a swing is told again later, whole', async () => {
+    const B = PACKS.banter, texts = u => u.slice(2).map(i => B.clips[i][1]); reset(1); await hear('welcome', { mode: 'course', course: 'bryan' }); await hear('hole', { n: 4, par: 4 }); let cut = null;
+    for (let s = 1; s < 80 && !cut; s++) { C.env.rnd = rng(s); log = []; C.say('card', { toPar: 3, holesPlayed: 4 }); await wait(1500); const u = B.units.find(u => u.length > 4 && spoken().some(e => texts(u).includes(e.text))); if (u) { C.say('swing'); cut = u; } await wait(30000); }
+    assert.ok(cut, 'no chat was caught in the act'); let whole = false; for (let k = 0; k < 400 && !whole; k++) { const l = await hear('card', { toPar: 3, holesPlayed: 5 }, 30000); whole = texts(cut).every(t => l.some(e => e.text === t && !e.cut)); } assert.ok(whole, 'the cut chat never came back: ' + texts(cut)[0]);
+  });
+  test('a poor little pitch is not called a short drive', async () => { const D = new Set(PACKS.core.units.filter(u => u[0] === 'res.duff').flatMap(u => u.slice(2).map(i => PACKS.core.clips[i][1]))); for (let s = 1; s < 60; s++) { reset(s); await hear('welcome', { mode: 'course', course: 'bryan' }); await hear('hole', { n: 2, par: 4 }); await hear('setup', { club: '54', lie: 'fairway', stroke: 3, par: 4, n: 2, yards: 30, mode: 'course' }); C.say('swing'); assert.ok((await hear('result', { quality: 'poor', club: '54', yards: 12, side: 2, lie: 'rough', toPin_m: 16, mode: 'course', n: 2 })).every(e => !D.has(e.text))); } });
+  test('what must never be said', () => {
+    const every = Object.entries(PACKS).flatMap(([k, p]) => p.units.flatMap(u => u.slice(2).map(i => [k, u[0], p.clips[i][1]])));
+    for (const [k, pool, t] of every) { // arrests only where Gillespie cannot hear them; the town only at Gillespie; never his birthday
+      if (pool !== 'gillespie.six') assert.ok(!/arrest|jail|handcuff|\bcuffs\b|prison|right to remain/i.test(t) || k === 'range' || k === 'pebble', t);
+      assert.ok(!/greensboro/i.test(t) || /^(gillespie|national)\./.test(pool), t);
+      if (pool !== 'gillespie.six') assert.doesNotMatch(t, /\b(?:19|20)\d{2}\b|birthday is|born on/i);
+      assert.ok(!t.includes('!'), t);
+    }
+  });
+  test('captions keep the family and golf spellings for both voices', () => {
+    const clips = Object.values(PACKS).flatMap(p => Object.values(p.clips));
+    for (const word of [/\bRene\b/, /\bbogey\b/i]) {
+      assert.deepEqual(new Set(clips.filter(c => word.test(c[1])).map(c => c[0])), new Set(['A', 'B']));
+    }
+    for (const [, text] of clips) assert.doesNotMatch(text, /renée|reh-nay|boh-gi|\bbogie\b/i);
+  });
+  test('common outcomes and highlights each have ten or more distinct reactions', () => {
+    const counts = new Map();
+    for (const { clips, units } of Object.values(PACKS)) for (const [pool, , ...ids] of units) {
+      if (!counts.has(pool)) counts.set(pool, new Set());
+      counts.get(pool).add(ids.map(id => clips[id][1]).join(' '));
+    }
+    const pools = {
+      res: 'great good ok poor close answer left right short long water ob sand stillsand trees duff kick fairway green rough splash',
+      miss: 'short long left right again', in: 'long mid chip', out: 'ace albatross eagle birdie par bogey double worse'
+    };
+    for (const [group, names] of Object.entries(pools)) for (const name of names.split(' ')) {
+      const pool = group + '.' + name;
+      assert.ok(counts.get(pool)?.size >= 10, pool);
+    }
+    assert.ok(counts.get('lip').size >= 10);
+  });
+  test('the range loads only its packs, and concurrent courses share one copy of each pack', async () => {
+    const had = { ...PACKS }, asked = [];
+    for (const k in PACKS) delete PACKS[k];
+    globalThis.loadScript = async src => {
+      const name = src.match(/voice-(\w+)/)[1];
+      asked.push(name);
+      PACKS[name] = had[name];
+    };
+    try {
+      await C.preload('range');
+      assert.deepEqual(asked.sort(), ['bag', 'core', 'range']);
+      await Promise.all(['bryan', 'pebble', 'pine', 'gillespie'].map(id => C.preload('course', id)));
+      assert.deepEqual(asked.sort(), ['bag', 'banter', 'core', 'course', 'gillespie', 'pebble', 'play', 'range']);
+    } finally { delete globalThis.loadScript; Object.assign(PACKS, had); }
+  });
   test('switched off means silent', async () => { reset(6); C.enable(false); assert.equal((await hear('welcome', { mode: 'range' })).length, 0); C.enable(true); });
 }

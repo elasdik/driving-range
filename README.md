@@ -22,7 +22,7 @@ Each course saves one solo round and one group round separately in your browser.
 
 Club distances are carry (how far the ball flies), in yards: driver 230, 5 wood 205, 21° hybrid 195, 24° hybrid 185, 5 iron 170, 6 iron 150, 7 iron 140, 8 iron 130, 9 iron 115, pitching wedge 100, 50° wedge 90, 54° wedge 70. They are set in `CARRY` in `js/physics.js`.
 
-Two commentators talk you round. Meadowlands and Bryan Park use the shared golf commentary. Turn the voices off in Settings.
+**Commentary.** Rupert and Walt welcome Matt to all nine courses, react to his shots and trade stories over the scorecard. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
 
 ## Controls
 
@@ -63,6 +63,14 @@ Every tree is grown, dressed with real leaf shapes and rendered in Blender 5.2 L
 3. `python tools/trees/pack_trees.py <sources> <bake> js/data`
 
 `<sources>` holds `leaf/LeafSet0xx/` (the 2K JPG sets 010, 014, 016, 018, 023 and 024 from ambientCG) and `bark/<name>_{diff,nor}.jpg` (1K, from Poly Haven: bark_brown_02, trident_maple_bark, jolcham_oak_bark_01, pine_bark, chinese_cedar_bark, palm_tree_bark).
+
+## Changing the commentary
+
+Edit `tools/commentary_lines.py`. The `SAY` dictionary controls pronunciation while keeping the original spelling on screen. To inspect the spoken script without recording, run `python tools/build_voices.py <cache-folder> text`.
+
+Run `python tools/build_voices.py <cache-folder>` to rebuild the eight voice packs. Reuse a cache folder outside the game so that only changed lines need recording. The builder batches new lines on the GPU, checks their delivery with Whisper and masters the audio while the next batch records. Use `--batch-size 4` to reduce GPU memory use or `--serial` for the stock generator. See the builder header for recording dependencies. Check flagged takes in `report.json` in the cache folder. The game plays the finished audio offline.
+
+Run `node tests/commentary.test.js play 9 pine` to read a sample round at Pine Knolls. Run `python tests/test_voices.py` in the recording environment to check pronunciation rules, take selection and caching. With Chrome and Playwright installed, `node tests/voices.test.cjs` hits a short shot, checks the Graham joke, decodes every clip and tests muting.
 
 ## Checks
 
