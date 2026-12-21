@@ -144,8 +144,9 @@ function patch(id, cloth) {
 }
 const stitched = () => new THREE.MeshPhysicalMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8, roughness: .55, sheen: .4, sheenRoughness: .4, bumpScale: 1.2, side: THREE.FrontSide });
 /** the triangles of a garment round a spot on its front, with the mark laid flat over them. at: { x, y, w } in metres, rest pose */
+const originalPosition = g => g.attributes.position.rest || g.attributes.position;
 function decal(matt, host, id, cloth, at) {
-  const m = patch(id, cloth), h = at.w / m.ratio, g0 = host.geometry, P = g0.attributes.position, N = g0.attributes.normal, I = host.full, idx = [], pad = .02; const near = i => Math.abs(P.getX(i) - at.x) < at.w / 2 + pad && Math.abs(P.getY(i) - at.y) < h / 2 + pad && P.getZ(i) > (at.z ?? .02) && N.getZ(i) > .15; for (let t = 0; t < I.length; t += 3) if (near(I[t]) && near(I[t + 1]) && near(I[t + 2])) idx.push(I[t], I[t + 1], I[t + 2]);
+  const m = patch(id, cloth), h = at.w / m.ratio, g0 = host.geometry, P = originalPosition(g0), N = g0.attributes.normal, I = host.full, idx = [], pad = .02; const near = i => Math.abs(P.getX(i) - at.x) < at.w / 2 + pad && Math.abs(P.getY(i) - at.y) < h / 2 + pad && P.getZ(i) > (at.z ?? .02) && N.getZ(i) > .15; for (let t = 0; t < I.length; t += 3) if (near(I[t]) && near(I[t + 1]) && near(I[t + 2])) idx.push(I[t], I[t + 1], I[t + 2]);
   const uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = (P.getX(i) - at.x) / at.w + .5; uv[i * 2 + 1] = (P.getY(i) - at.y) / h + .5; } const g = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'skinIndex', 'skinWeight']) if (g0.attributes[a]) g.setAttribute(a, g0.attributes[a]); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
   const mat = stitched(); mat.map = m.map; mat.bumpMap = m.bump; let o; if (host.isSkinnedMesh) { o = new THREE.SkinnedMesh(g, mat); o.bind(matt.mesh.skin.skeleton, new THREE.Matrix4()); matt.group.add(o); } else { o = new THREE.Mesh(g, mat); host.add(o); } o.name = 'wear-mark'; o.morphNames = []; o.frustumCulled = false; o.receiveShadow = true; o.renderOrder = 1; return o;
 }
@@ -205,6 +206,28 @@ function hat(matt, kind) {
 }
 /** Hair under a hat: strands that never come out below it are left out, the rest are pressed flat where it covers them and spring back below its edge. null = as it grows */
 function comb(matt, h) {
+  if (matt.style) {
+    // Press short hair under a hat, keeping the long ends free below the band.
+    const g = matt.style.geometry, p = g.attributes.position;
+    if (g.combed === h || (!g.combed && !h)) return;
+    g.combed = h;
+    const original = g.loose ??= p.array.slice();
+    p.array.set(original);
+    if (h) {
+      const S = skull(matt), v = V();
+      for (let j = 0; j < original.length; j += 3) {
+        v.fromArray(original, j).sub(S.o).applyQuaternion(S.inv);
+        const z = v.z - S.zc, th = Math.atan2(v.x, z), line = h.line - h.low(th);
+        if (v.y < line - .07 || v.y >= h.open) continue;
+        if (h.open > S.H) v.y = Math.min(v.y, S.H);
+        const limit = Math.max(.001, h.inside(th, Math.max(line, v.y))) + Math.max(0, line - v.y) * .65;
+        const t = Math.min(1, limit / Math.max(.001, Math.hypot(v.x, z)));
+        v.set(v.x * t, v.y, z * t + S.zc).applyQuaternion(S.q).add(S.o).toArray(p.array, j);
+      }
+    }
+    p.needsUpdate = true;
+    return;
+  }
   const m = matt.mesh.hair, g = m.geometry, own = m.own ??= { p: g.attributes.position, i: g.index, n: g.drawRange.count }; if (!h) { g.setAttribute('position', own.p); g.setIndex(own.i); return; } if (h.hair) { g.setAttribute('position', h.hair.p); g.setIndex(h.hair.i); return; }
   const S = skull(matt), src = own.p.array, p = src.slice(), [n, seg] = window.MATT_DATA.geo.hair.strands, K = (seg + 1) * 2, I = own.i.array.slice(), v = V(), per = seg * 6;
   for (let s = 0; s < n; s++) {
@@ -220,7 +243,7 @@ function own(matt) {
   return matt.own ??= (() => {
     const o = { shirt: matt.mats.shirt, shorts: matt.mats.shorts, shoes: matt.mats.shoes, glove: matt.mats.glove, tint: matt.mats.shirt.color.clone(), gl: matt.mats.glove.color.clone() }, t = matt.textures, R = matt.R;
     // the stitched monogram is part of the shirt picture: a recoloured or re-lettered shirt samples plain cloth from beside it instead
-    const g = matt.mesh.shirt.geometry, P = g.attributes.position, U = g.attributes.uv, I = g.index.array, spot = { x: .0829, y: R('spine01').y + .0707 }, box = [9, 9, -9, -9]; for (let i = 0; i < P.count; i++) if (P.getZ(i) > .05 && Math.hypot(P.getX(i) - spot.x, P.getY(i) - spot.y) < .030) { box[0] = Math.min(box[0], U.getX(i)); box[1] = Math.min(box[1], U.getY(i)); box[2] = Math.max(box[2], U.getX(i)); box[3] = Math.max(box[3], U.getY(i)); } o.spot = spot;
+    const g = matt.mesh.shirt.geometry, P = originalPosition(g), U = g.attributes.uv, I = g.index.array, spot = { x: .0829, y: R('spine01').y + .0707 }, box = [9, 9, -9, -9]; for (let i = 0; i < P.count; i++) if (P.getZ(i) > .05 && Math.hypot(P.getX(i) - spot.x, P.getY(i) - spot.y) < .030) { box[0] = Math.min(box[0], U.getX(i)); box[1] = Math.min(box[1], U.getY(i)); box[2] = Math.max(box[2], U.getX(i)); box[3] = Math.max(box[3], U.getY(i)); } o.spot = spot;
     const plain = m => { const b = new THREE.Vector4(...box); m.onBeforeCompile = s => { s.uniforms.monoB = { value: b }; s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform vec4 monoB;').replace('#include <map_fragment>', 'vec2 mq = min( vMapUv - monoB.xy, monoB.zw - vMapUv ) / ( monoB.zw - monoB.xy ); float mk = smoothstep( 0., .12, min( mq.x, mq.y ) ); diffuseColor *= mix( texture2D( map, vMapUv ), textureLod( map, vMapUv + vec2( 0., ( monoB.w - monoB.y ) * 1.1 ), 3. ), mk );'); }; m.customProgramCacheKey = () => 'mattPlain1'; return m; };
     o.A = plain(o.shirt.clone()); o.B = plain(o.shirt.clone()); o.legs = o.shorts.clone(); o.legs.map = t.shirt; o.legs.sheen = .2; o.legs.sheenColor.set(0xffffff); // the shirt picture has the same folds for the legs, in plain white
     // the collar is its own piece of the pattern
@@ -232,7 +255,7 @@ function own(matt) {
 /* ------------------------------------------------------------------ getting dressed */
 /** draws only the triangles for which keep(corner) says yes at every corner; null = all */
 function only(m, keep) {
-  const a = m.whole ??= m.geometry.index; if (!keep) { if (m.geometry.index !== a) m.geometry.setIndex(a); return; } const P = m.geometry.attributes.position, ok = new Uint8Array(P.count), v = V(); for (let i = 0; i < P.count; i++) ok[i] = keep(v.fromBufferAttribute(P, i), i) ? 1 : 0;
+  const a = m.whole ??= m.geometry.index; if (!keep) { if (m.geometry.index !== a) m.geometry.setIndex(a); return; } const P = originalPosition(m.geometry), ok = new Uint8Array(P.count), v = V(); for (let i = 0; i < P.count; i++) ok[i] = keep(v.fromBufferAttribute(P, i), i) ? 1 : 0;
   const I = a.array, out = []; for (let t = 0; t < I.length; t += 3) if (ok[I[t]] && ok[I[t + 1]] && ok[I[t + 2]]) out.push(I[t], I[t + 1], I[t + 2]); m.geometry.setIndex(new THREE.BufferAttribute(I.constructor.from(out), 1));
 }
 /** share of the way from shoulder to wrist */
@@ -240,7 +263,15 @@ function armAt(matt) { const R = matt.R, J = Object.fromEntries([...'LR'].map(s 
 const weightOf = (matt, m, re) => { const at = new Set(matt.rest.map((b, i) => re.test(b.name) ? i : -1).filter(i => i >= 0)), j = m.geometry.attributes.skinIndex.array, w = m.geometry.attributes.skinWeight.array; return i => { let s = 0; for (let k = 0; k < 4; k++) if (at.has(j[i * 4 + k])) s += w[i * 4 + k]; return s / 255; }; };
 let worn = null;
 /** Puts an outfit on him. The pieces that need js/data/wardrobe.js must be loaded (Wardrobe.fetch). prep(mesh) may compile what is new first */
+function fitNeck(matt) {
+  const { neck, inset } = matt.collar || {};
+  only(matt.alt?.face || matt.mesh.face, neck ? p => p.y > neck[1] + neck[0] * p.z + inset : null);
+}
 async function wear(matt, outfit, prep) {
+  try { await putOn(matt, outfit, prep); }
+  finally { Golf.avatars.fit(matt); }
+}
+async function putOn(matt, outfit, prep) {
   const o = whole(outfit), my = wear.n = (wear.n || 0) + 1, M = matt.mesh; if (!worn && classic(o)) return; const w = own(matt), top = o.jacket.k !== 'none' ? garment(matt, o.jacket.k) : null, shirt = o.shirt.k !== 'polo' ? garment(matt, o.shirt.k) : null, legs = o.legs.k !== 'shorts' ? garment(matt, o.legs.k) : null, h = o.hat.k !== 'none' ? hat(matt, o.hat.k) : null, used = [top, shirt, legs].filter(Boolean), full = top && top.id !== 'vest', arm = armAt(matt);
   await Promise.all(used.flatMap(g => g.ready)); const logos = []; for (const m of wear.marks || []) logos.push(m);
   // colours
@@ -250,7 +281,14 @@ async function wear(matt, outfit, prep) {
   if (h && o.hat.l !== 'none') { const c = o.hat[h.front.spot.cloth || 'c'], d = mark(h.front, o.hat.l, c, { x: 0, y: h.front.at.y, w: h.front.spot.w[o.hat.l], z: 0 }); d.hat = true; }
   if (top && o.jacket.l !== 'none') mark(top.main, o.jacket.l, o.jacket.c, { ...chest, y: chest.y + .004, w: size[o.jacket.l] });
   if (!top && o.shirt.l !== 'none' && !(o.shirt.k === 'polo' && o.shirt.l === 'mono' && lum(o.shirt.c) > .5)) { const host = shirt ? shirt.main : M.shirt, big = o.shirt.k === 'tee' && o.shirt.l !== 'mono'; host.full ??= M.shirt.geometry.index.array; mark(host, o.shirt.l, o.shirt.c, big ? { x: 0, y: chest.y - .012, w: { state: .235, pack: .25, block: .13, wolf: .165, title: .22 }[o.shirt.l] } : { ...chest, w: size[o.shirt.l] }); }
-  if (prep) await prep([...fresh, ...used.flatMap(g => g.meshes), ...(h ? h.g.children : [])]); const drop = l => l.forEach(m => { m.parent?.remove(m); m.geometry.dispose(); m.material.dispose(); }); if (my !== wear.n) return drop(fresh);
+  if (prep) await prep([...fresh, ...used.flatMap(g => g.meshes), ...(h ? h.g.children : [])]); const drop = l => l.forEach(m => {
+    m.parent?.remove(m);
+    // A badge owns only its UVs and index. Freeing the shirt's shared buffers
+    // here leaves its vertex array bound to the previous player's body.
+    for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) m.geometry.deleteAttribute(k);
+    m.geometry.dispose();
+    m.material.dispose();
+  }); if (my !== wear.n) return drop(fresh);
   drop(logos); wear.marks = fresh; fresh.forEach(m => { m.visible = true; });
   for (const k in cache) if (cache[k].meshes) for (const m of cache[k].meshes) m.visible = used.includes(cache[k]) && !(full && cache[k] === shirt); for (const k of ['cap', 'visor', 'bucket', 'beanie']) if (cache['hat' + k]) cache['hat' + k].g.visible = cache['hat' + k] === h; comb(matt, h);
   // his own shirt, shorts, shoes and glove
@@ -260,8 +298,9 @@ async function wear(matt, outfit, prep) {
   const sh = o.shoes.c === WHITE && o.shoes.d === INK; M.shoes.material = sh ? w.shoes : w.C; w.C.userData.u.main.value.set(o.shoes.c); w.C.userData.u.second.value.set(o.shoes.d); w.glove.color.copy(w.gl).multiply(COL(o.glove.c));
   // nothing covered is drawn, so nothing can come through
   const end = Math.max(full ? top.end : 0, shirt ? shirt.end : 0), hemY = Math.min(top ? top.hem : 9, shirt ? shirt.hem : 9), under = hemY < 9 ? hemY + (top ? .080 : .052) : 9, aw = weightOf(matt, M.skin, /^(shoulder01|upperarm|lowerarm|wrist|finger)/), lw = weightOf(matt, M.skin, /^(pelvis|upperleg|lowerleg|foot|toe)/), hw = weightOf(matt, M.skin, /^(neck03|head|jaw)/), cut = end || legs;
-  only(M.skin, cut ? (p, i) => lw(i) > .5 ? !legs : !end ? true : aw(i) > .5 ? arm(p) > end - .035 : hw(i) > .5 : null); // under a closed top only the hands, bare legs and the lining of his mouth are left
-  { const k = (top || shirt)?.neck; if (M.face) only(M.face, k ? p => p.y > k[1] + k[0] * p.z + (!top && o.shirt.k === 'tee' ? .003 : .016) : null); } // his chest, under a closed neck
+  only(M.skin, cut || matt.alt ? (p, i) => matt.alt && p.y > 1.62 ? false : lw(i) > .5 ? !legs : !end ? true : aw(i) > .5 ? arm(p) > end - .035 : hw(i) > .5 : null); // under a closed top only the hands, bare legs and the lining of his mouth are left
+  matt.collar = { neck: (top || shirt)?.neck, inset: !top && o.shirt.k === 'tee' ? .003 : .016 };
+  fitNeck(matt);
   if (legs) only(M.shoes, p => p.y < .118); else only(M.shoes, null);
   for (const m of legs ? legs.meshes : [M.shorts]) only(m, under < 9 ? p => p.y < under : null);
   if (top && !full) { for (const m of shirt ? shirt.meshes : [M.shirt]) { const on = weightOf(matt, m, /^(shoulder01|upperarm|lowerarm|wrist)/), sleeve = (p, i) => on(i) > .42 && arm(p) > -.07; if (m === M.shirt) { const g = m.geometry; g.clearGroups(); m.whole = null; g.setIndex(w.index); m.material = w.A; only(m, sleeve); } else only(m, sleeve); } } else if (shirt) for (const m of shirt.meshes) only(m, null);
@@ -281,13 +320,87 @@ const css = `#panel.mirror{width:100vw;height:100dvh;max-width:none;max-height:n
 @media(max-width:700px),(max-height:520px){.wear nav{flex-wrap:nowrap}}@media(orientation:portrait),(max-height:520px){.wear .glass small{left:10px;transform:none}}@media(orientation:portrait){.wear{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,54%)}.wear .rail{padding:12px 16px 0;gap:10px;border-radius:10px 10px 0 0}#panelBody .wear h2{font-size:28px}.wear nav,.wear .opts,#panelBody .wear footer{margin:0 -16px;padding-left:16px;padding-right:16px}#panelBody .wear footer{padding-top:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}}
 @media(orientation:portrait) and (max-height:600px){.wear .rail{grid-template-rows:auto minmax(0,1fr) auto;padding-top:8px;gap:6px}.wear .rail h2,.wear .fine{display:none}.wear .glass small{bottom:6px;font-size:13px;padding:2px 10px}#panelBody .wear footer{padding-top:6px;padding-bottom:max(6px,env(safe-area-inset-bottom))}}
 @media(max-height:520px) and (orientation:landscape){.wear{grid-template-columns:minmax(0,1fr) minmax(280px,54vw)}.wear .rail{padding:8px 14px 0;gap:6px;grid-template-rows:auto minmax(0,1fr) auto}.wear .rail h2{display:none}.wear nav,.wear .opts,#panelBody .wear footer{margin:0 -14px;padding-left:14px;padding-right:14px}.wear nav button{padding:0 9px}#panelBody .wear footer{padding-top:6px;padding-bottom:6px}}`;
-const VIEW = { looks: [.93, 2.16], hat: [1.66, .50], shirt: [1.27, .92], jacket: [1.27, .92], legs: [.62, 1.36], shoes: [.12, .56], glove: [.88, .62] }; // middle height and how much height to show, metres
+const VIEW = { body: [.94, 2.10], face: [1.728, .40], hair: [1.676, .55], looks: [.93, 2.16], hat: [1.66, .50], shirt: [1.27, .92], jacket: [1.27, .92], legs: [.62, 1.36], shoes: [.12, .56], glove: [.88, .62] }; // middle height and how much height to show, metres
 let mirror = null;
 /** g: { open(html), matt, save, store, sound, prep }. Opens the panel and returns what to do when it closes */
-function show(g) {
+function openMirror(g, TABS, tab, title, footer) {
   if (!cache.css) { cache.css = 1; document.head.append(Object.assign(document.createElement('style'), { textContent: css })); }
-  let tab = 'looks', o = whole(g.save.outfit), busy = 0; const TABS = [['looks', 'Outfits'], ...Object.keys(KINDS).map(k => [k, KINDS[k].name])]; g.open(`<div class="wear"><div class="glass" tabindex="0" role="img" aria-label="Matt in his outfit. Drag or use the arrow keys to turn him."><small>Drag to turn him</small></div><div class="rail"><h2>Wardrobe</h2><nav aria-label="Clothes">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}">${n}</button>`).join('')}</nav><div class="opts"></div><footer><button type="button" class="go" data-act="close">Done</button><button type="button" data-reset>Classic look</button></footer></div></div>`);
-  const dlg = document.getElementById('panel'), box = dlg.querySelector('.wear'), glass = box.querySelector('.glass'), opts = box.querySelector('.opts'); dlg.classList.add('mirror'); document.body.classList.add('dressing'); mirror = { turn: 0, glass, tab: 'looks', want: 0 };
+  g.open(`<div class="wear"><div class="glass" tabindex="0" role="img" aria-label="Golfer preview. Drag or use the arrow keys to turn."><small>Drag to turn</small></div><div class="rail"><h2>${title}</h2><nav aria-label="${title}">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}">${n}</button>`).join('')}</nav><div class="opts"></div><footer>${footer}</footer></div></div>`);
+  const dlg = document.getElementById('panel'), box = dlg.querySelector('.wear'), glass = box.querySelector('.glass'); dlg.classList.add('mirror'); document.body.classList.add('dressing'); mirror = { turn: 0, glass, tab, want: 0 };
+  const spin = a => { mirror.want += a; glass.classList.add('turned'); }; let x0 = null; glass.onpointerdown = e => { glass.setPointerCapture(e.pointerId); x0 = e.clientX; }; glass.onpointermove = e => { if (x0 == null) return; spin((e.clientX - x0) * .011); x0 = e.clientX; }; glass.onpointerup = glass.onpointercancel = () => { x0 = null; }; glass.onkeydown = e => { const k = { ArrowLeft: -.3, ArrowRight: .3 }[e.key]; if (k) { e.preventDefault(); spin(k); } };
+  return () => { dlg.classList.remove('mirror'); document.body.classList.remove('dressing'); mirror = null; };
+}
+
+/** The profile editor uses the same live camera, touch gestures and wardrobe as play. */
+function appearance(g) {
+  const tabs = [['body', 'Body'], ['face', 'Face'], ['hair', 'Hair']];
+  const hide = openMirror(g, tabs, 'body', 'Appearance', '<button class="go" data-save-look>Save</button><button data-reset-look>Reset</button><button data-act="profileBack">Cancel</button>');
+  const box = document.querySelector('.wear'), opts = box.querySelector('.opts'), save = box.querySelector('[data-save-look]');
+  box.querySelector('h2').textContent = g.name;
+  const glass = box.querySelector('.glass');
+  glass.setAttribute('aria-label', 'Preview of ' + g.name + '. Drag or use the arrow keys to turn.');
+  glass.querySelector('small').textContent = 'Drag to turn';
+  box.classList.add('appearance');
+  let pick = Players.appearance(g.current), tab = 'body', revision = 0, styled = false;
+  function choices(key, title) {
+    const list = Object.entries(Players.looks[key]).filter(([v]) => v !== 'matt' || pick.body === 'male');
+    return `<div><h3>${title}</h3><div class="ways ${key}">${list.map(([v, label]) =>
+      `<button data-field="${key}" data-pick="${v}" aria-pressed="${pick[key] === v}">${key === 'color' ? `<i style="background:${Golf.avatars.colors[v]}"></i>` : ''}${label}</button>`).join('')}</div></div>`;
+  }
+  function draw() {
+    mirror.tab = tab;
+    for (const b of box.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+    opts.innerHTML = tab === 'body' ? choices('body', 'Body type') + choices('build', 'Build')
+      : tab === 'face' ? choices('face', 'Face') : choices('hair', 'Hairstyle') + (pick.hair === 'none' ? '' : choices('color', 'Hair color'));
+  }
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  box.querySelector('footer').append(status);
+  async function preview() {
+    const id = ++revision;
+    save.disabled = true;
+    status.textContent = '';
+    const timer = setTimeout(() => { if (revision === id) status.textContent = 'Loading…'; }, 200);
+    try {
+      await Golf.avatars.prepare(g.matt, pick);
+      if (revision !== id) return;
+      const oldFace = g.matt.alt;
+      Golf.avatars.apply(g.matt, pick);
+      if (g.matt.alt !== oldFace) fitNeck(g.matt);
+      comb(g.matt, null);
+      save.disabled = false;
+      status.textContent = '';
+    } catch {
+      if (revision === id) status.textContent = 'Couldn’t load. Tap the option to retry.';
+    } finally { clearTimeout(timer); }
+  }
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    if ('saveLook' in d) return g.saveLook(pick);
+    if (d.tab) { tab = d.tab; draw(); opts.scrollTop = 0; return; }
+    if ('resetLook' in d) { pick = Players.appearance(); styled = false; }
+    else if (d.pick) {
+      pick[d.field] = d.pick;
+      if (d.field === 'hair' || d.field === 'color') styled = true;
+      if (pick.body === 'female' && pick.face === 'matt') {
+        pick.face = 'classic';
+        if (!styled && pick.hair === 'swept' && pick.color === 'silver') { pick.hair = 'ponytail01'; pick.color = 'brown'; }
+      }
+    } else return;
+    const scroll = opts.scrollTop;
+    draw(); opts.scrollTop = scroll;
+    if (d.pick) opts.querySelector('[data-pick="' + d.pick + '"]')?.focus({ preventScroll: true });
+    preview();
+  });
+  draw();
+  return () => { revision++; hide(); };
+}
+function show(g) {
+  let tab = 'looks', o = whole(g.save.outfit), busy = 0; const TABS = [['looks', 'Outfits'], ...Object.keys(KINDS).map(k => [k, KINDS[k].name])];
+  const hide = openMirror(g, TABS, 'looks', 'Wardrobe', '<button type="button" class="go" data-act="close">Done</button><button type="button" data-reset>Classic look</button>');
+  const box = document.querySelector('.wear'), opts = box.querySelector('.opts');
   const btn = (attr, v, name, on, extra = '') => `<button type="button" data-${attr}="${v}" aria-pressed="${on}"${extra}>${name}</button>`, colours = (key, title, v) => `<div><h3>${title}</h3><div class="cols" data-key="${key}">${SWATCH.map(([n, c]) => btn('col', c, '', c === v, ` style="--c:${c}" aria-label="${n}" title="${n}"`)).join('')}<label title="Any color"${SWATCH.some(s => s[1] === v) ? '' : ' aria-pressed="true"'}>Any color<input type="color" value="${v}" aria-label="${title}: any color"></label></div></div>`;
   function draw() {
     box.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab)); mirror.tab = tab; const keep = opts.scrollTop, K = KINDS[tab], p = o[tab];
@@ -299,13 +412,12 @@ function show(g) {
   const set = (k, v) => { const p = o[tab]; if (k === 'c' && (p.d === p.c)) p.d = v; p[k] = v; draw(); put(); }; // the second colour follows the first until it is chosen itself
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.tab) { tab = d.tab; draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } else if (d.look) { o = whole(LOOKS[d.look][1]); draw(); put(); } else if ('reset' in d) { o = whole(null); draw(); put(); } else if (d.style) set('k', d.style); else if (d.logo) set('l', d.logo); else if (d.col) set(b.closest('[data-key]').dataset.key, d.col); });
   box.addEventListener('input', e => { if (e.target.type !== 'color') return; e.stopPropagation(); const key = e.target.closest('[data-key]').dataset.key, p = o[tab], v = e.target.value; if (key === 'c' && p.d === p.c) p.d = v; p[key] = v; clearTimeout(show.t); show.t = setTimeout(put, 60); }); box.addEventListener('change', e => { if (e.target.type === 'color') { e.stopPropagation(); draw(); } });
-  const spin = a => { mirror.want += a; glass.classList.add('turned'); }; let x0 = null; glass.onpointerdown = e => { glass.setPointerCapture(e.pointerId); x0 = e.clientX; }; glass.onpointermove = e => { if (x0 == null) return; spin((e.clientX - x0) * .011); x0 = e.clientX; }; glass.onpointerup = glass.onpointercancel = () => { x0 = null; }; glass.onkeydown = e => { const k = { ArrowLeft: -.3, ArrowRight: .3 }[e.key]; if (k) { e.preventDefault(); spin(k); } };
   draw(); fetchFor(LOOKS[3][1]).catch(() => { }); // the clothes come in while he looks at the ready-made outfits
-  return () => { dlg.classList.remove('mirror'); document.body.classList.remove('dressing'); mirror = null; };
+  return hide;
 }
 /** where the camera stands so that he fills the glass, not the part under the choices. Returns [position, target, field of view] or null */
 function camera(teeH) {
-  if (!mirror) return null; const r = mirror.glass.getBoundingClientRect(), W = innerWidth, H = innerHeight, f = 24, [mid, tall] = VIEW[mirror.tab], share = clamp(r.height / H, .1, 1), wide = clamp(r.width / r.height, .2, 4), show = Math.max(tall, { looks: .95, shirt: .86, jacket: .86, legs: .75, glove: .5, shoes: .56, hat: .36 }[mirror.tab] / wide), full = show / share, d = full / 2 / Math.tan(f * rad / 2), nx = (r.left + r.width / 2) / W * 2 - 1, ny = 1 - (r.top + r.height / 2) / H * 2, dx = -nx * full / 2 * W / H, dy = -ny * full / 2;
+  if (!mirror) return null; const r = mirror.glass.getBoundingClientRect(), W = innerWidth, H = innerHeight, f = 24, [mid, tall] = VIEW[mirror.tab], share = clamp(r.height / H, .1, 1), wide = clamp(r.width / r.height, .2, 4), show = Math.max(tall, { body: .95, face: .34, hair: .48, looks: .95, shirt: .86, jacket: .86, legs: .75, glove: .5, shoes: .56, hat: .36 }[mirror.tab] / wide), full = show / share, d = full / 2 / Math.tan(f * rad / 2), nx = (r.left + r.width / 2) / W * 2 - 1, ny = 1 - (r.top + r.height / 2) / H * 2, dx = -nx * full / 2 * W / H, dy = -ny * full / 2;
   return [V(dx, teeH + mid + dy + d * .045, d), V(dx, teeH + mid + dy, 0), f];
 }
 /** how far he has been turned */
@@ -314,5 +426,5 @@ function turn(dt) { if (!mirror) return 0; mirror.turn += (mirror.want - mirror.
 function look(v) { if (!mirror) return; const k = 1 - smooth(Math.abs(Math.atan2(v.x, v.z)), 50 * rad, 95 * rad); v.lerp(V(0, 1.62, 3), 1 - k); }
 /** a gloved hand to look at while the glove is being chosen */
 function after(matt) { if (mirror?.tab === 'glove') { matt.mesh.glove.visible = true; matt.mesh.bare.visible = false; } }
-window.Wardrobe = { wear, fetch: fetchFor, show, camera, turn, look, after, whole, classic, needs, LOOKS, KINDS, get worn() { return worn; }, get open() { return !!mirror; } };
+window.Wardrobe = { wear, fetch: fetchFor, show, appearance, camera, turn, look, after, whole, classic, needs, LOOKS, KINDS, get worn() { return worn; }, get open() { return !!mirror; } };
 })();

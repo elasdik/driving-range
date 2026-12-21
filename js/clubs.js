@@ -88,11 +88,31 @@ a => {
   face(a.cells.iron, '#a9aeb2', .5, 0, -26, 25, 12, 3.45, b => (b - 27) / .42 - 22); face(a.cells.wedge, '#9b9a97', .54, 0, -28, 40, 15, 3.3, b => (b - 27) / .42 - 22);
   { const [x, y, w, h] = a.cells.wood, k = w / 120, X = m => x + w / 2 + m * k, Y = m => y + h / 2 - m * k; a.pen('#8f959a', .36, 1).fill(x, y, w, h); a.grain([x, y, w, h], .012, .08, .05, 9); for (let i = -4; i <= 4; i++) for (const s of [-1, 1]) { a.pen('#e9ebec', .5, 0, .3); a.line(2.2, [X(s * 19), Y(i * 4.2)], [X(s * (41 - Math.abs(i) * 1.6)), Y(i * 4.2)]); } }
   { const [x, y, w, h] = a.cells.mill; a.pen('#b9bdc0', .3, 1).fill(x, y, w, h); a.both(g => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); }); for (let i = -40; i < 560; i += 4.6) { a.pen('#a3a8ab', .42, 1, .30); a.both(g => { g.lineWidth = 1.5; g.beginPath(); g.arc(x + i - 90, y + h / 2, 130, -1, 1); g.stroke(); }); a.pen('#c9cdd0', .26, 1, .66); a.both(g => { g.lineWidth = 1; g.beginPath(); g.arc(x + i + 93, y + h / 2, 130, 2.14, 4.14); g.stroke(); }); } a.both(g => g.restore()); }
-  { const [x, y, w, h] = a.cells.grip; a.pen('#17191b', .85).fill(x, y, w, h); a.grain([x, y, w, h], .3, .1, .15); for (let i = 0; i < 60; i++) for (let j = 0; j < 12; j++) { a.pen('#0c0d0e', .95, 0, .2).fill(x + 14 + i * 8 + (j % 2) * 4, y + j * 8 + 2, 3.4, 3.4); } a.pen('#17191b', .8).fill(x + 60, y + 34, 150, 28); a.pen('#e6e6e2', .6).text('TITLEIST', x + 135, y + 48, 20, 130); a.pen('#b5121b', .6).fill(x + 494, y, 5, h); a.pen('#e6e6e2', .6).fill(x + 501, y, 3, h); }
-  { const [x, y, w, h] = a.cells.pgrip; a.pen('#1a1c1e', .8).fill(x, y, w, h); a.grain([x, y, w, h], .22, .1, .12); for (let i = 0; i < 84; i++) a.pen('#0d0e0f', .92, 0, .25).line(1.6, [x + 20 + i * 5.6, y + 18], [x + 20 + i * 5.6 + 6, y + 78]); a.pen('#b5121b', .55).fill(x, y, 12, h).fill(x + 500, y, 6, h); }
+  { const [x, y, w, h] = a.cells.grip; a.pen('#17191b', .85).fill(x, y, w, h); a.grain([x, y, w, h], .3, .1, .15); for (let i = 0; i < 60; i++) for (let j = 0; j < 12; j++) { a.pen('#0c0d0e', .95, 0, .2).fill(x + 14 + i * 8 + (j % 2) * 4, y + j * 8 + 2, 3.4, 3.4); } a.pen('#e6e6e2', .6).fill(x + 501, y, 3, h); }
+  { const [x, y, w, h] = a.cells.pgrip; a.pen('#1a1c1e', .8).fill(x, y, w, h); a.grain([x, y, w, h], .22, .1, .12); for (let i = 0; i < 84; i++) a.pen('#0d0e0f', .92, 0, .25).line(1.6, [x + 20 + i * 5.6, y + 18], [x + 20 + i * 5.6 + 6, y + 78]); }
   a.pen('#c0c4c8', .24, 1).fill(...a.cells.brush); a.grain(a.cells.brush, .035, .10, .05, 14); a.pen('#a8a6a2', .4, 1).fill(...a.cells.raw); a.grain(a.cells.raw, .05, .14, .07, 11);
   const on = (n, bg, fg, s, px, w) => { const [x, y, cw, h] = a.cells[n]; a.pen(...bg).fill(x, y, cw, h); a.pen(...fg).text(s, x + cw / 2, y + h / 2, px, w); }, cut = ['#1b1d1f', .6, .3, .15], sat = ['#c0c4c8', .24, 1], rawP = ['#a8a6a2', .4, 1], dark = ['#25282c', .3, .85], pale = ['#eceeee', .45, 0, .6];
-  on('title', ['#dfe2e4', .10, 1], cut, 'TITLEIST', 31, 230); on('ap2', ['#33373c', .42, .3], ['#e9ebec', .3, .9, .7], 'AP2', 50, 130); on('newport', ['#b4b9bd', .30, 1], cut, 'NEWPORT', 31, 230); on('titleB', dark, pale, 'TITLEIST', 38, 236); on('titleR', rawP, cut, 'TITLEIST', 31, 230);
+  // The heads, grips and clubs in the bag share one atlas. Only redraw the
+  // nameplates and trim when changing brands.
+  a.brand = set => {
+    if (a.set === set) return;
+    a.set = set;
+    const brand = set.name.toUpperCase();
+    a.pen(set.accent, .4).fill(...a.cells.red);
+    const [x, y] = a.cells.grip;
+    a.pen('#17191b', .8).fill(x + 60, y + 34, 150, 28);
+    a.pen('#e6e6e2', .6).text(brand, x + 135, y + 48, 20, 130);
+    a.pen(set.accent, .6).fill(x + 494, y, 5, 96);
+    const [px, py] = a.cells.pgrip;
+    a.pen(set.accent, .55).fill(px, py, 12, 96).fill(px + 500, py, 6, 96);
+    on('title', ['#dfe2e4', .10, 1], cut, brand, 31, 230);
+    on('ap2', ['#33373c', .42, .3], ['#e9ebec', .3, .9, .7], set.iron.toUpperCase(), 46, 130);
+    on('newport', ['#b4b9bd', .30, 1], cut, set.stamp.toUpperCase(), 31, 230);
+    on('titleB', dark, pale, brand, 38, 236);
+    on('titleR', rawP, cut, brand, 31, 230);
+    if (a.mat) a.mat.map.needsUpdate = a.mat.bumpMap.needsUpdate = true;
+  };
+  a.brand(Players.clubSets.titleist);
   for (const k in NUM) { const w = /^(D|5W|21H|24H)$/.test(k), z = /^5[04]$/.test(k); on('n' + k, w ? dark : z ? rawP : sat, w ? pale : cut, NUM[k] + (w || z ? '°' : ''), NUM[k].length > 3 ? 22 : NUM[k].length > 1 ? 32 : 46, 60); }
 }, 2.2);
 

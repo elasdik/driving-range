@@ -22,7 +22,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
     });
     await p.goto(process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.html')).href);
     await p.waitForFunction(()=>window.GAME && window.Commentary?.ready('range') && !document.body.classList.contains('loading'), null, {timeout:120000});
-    await p.click('[data-mode=practice]');
+    await p.click('[data-open=practice]'); await p.click('[data-mode=practice]');
     await p.waitForFunction(()=>window.starts.length>0, null,{timeout:15000});
     // Drive the normal meter at low power. Fix only the booth's random choice
     // so we can check the delivery of both halves of the Graham joke.

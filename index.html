@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -28,13 +28,13 @@
 <section id="title" hidden>
   <div class="inner">
     <h1>Matt Lojko’s <br>Driving Range</h1>
-    <nav id="play"></nav>
-    <nav id="modes"></nav>
+    <nav aria-label="Main menu" class="mainActions">
+      <div id="play"></div>
+      <button data-open="practice"><b>Practice</b><span>Range &amp; challenges</span></button>
+      <button data-open="players"><b>Players</b><span>Wardrobe, gear &amp; controls</span></button>
+    </nav>
     <div class="row">
-      <button class="quiet" data-open="players">Players</button>
       <button class="quiet" data-open="scores">Scores</button>
-      <button class="quiet" data-open="bag">My bag</button>
-      <button class="quiet" data-open="wear">Wardrobe</button>
       <button class="quiet" data-open="settings">Settings</button>
       <button class="quiet" data-open="help">How to play</button>
       <button class="quiet" data-open="feedback">Feedback</button>
@@ -109,6 +109,6 @@
 
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=22"></script>
+<script src="js/boot.js?v=23"></script>
 </body>
 </html>

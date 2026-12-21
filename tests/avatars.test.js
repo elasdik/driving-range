@@ -1,0 +1,68 @@
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path');
+const Players = require('../js/players.js'), Scores = require('../js/scores.js'), Phys = require('../js/physics.js');
+
+test('old profiles retain stats, standard clubs and appearance without accepting asset paths', () => {
+  const roster = Players.roster(() => ({ getItem: () => JSON.stringify([{ name: 'Alex', stats: { shots: 123 } }]) }), Scores, {});
+  const p = roster.find('Alex');
+  assert.equal(p.stats.shots, 123);
+  assert.deepEqual(p.equipment, { clubs: 'titleist', bag: 'tour', ball: 'prov1' });
+  assert.deepEqual(Players.equipment({ clubs: '__proto__', bag: 'invalid', ball: 123 }), p.equipment);
+  assert.deepEqual(Players.appearance({ hair: '../other', color: 'toString', face: ['oval'] }), p.appearance);
+  assert.equal(Players.appearance({ body: 'female', face: 'matt' }).face, 'classic');
+  assert.equal(Players.controls({ mouseSensitivity: 0 }).mouseSensitivity, 0);
+  assert.equal(Players.controls({ mouseSensitivity: 300 }).mouseSensitivity, 200);
+  assert.equal(Players.controls({ mouseSensitivity: 'invalid' }).mouseSensitivity, 100);
+});
+
+test('every appearance option has a skinned model and a WebP texture', () => {
+  const names = [];
+  for (const body of Object.keys(Players.looks.body)) {
+    for (const face of Object.keys(Players.looks.face)) if (face !== 'matt') names.push(body + '-' + face);
+  }
+  names.push(...Object.keys(Players.looks.hair).filter(k => !['swept', 'none'].includes(k)));
+  for (const name of names) {
+    const file = fs.readFileSync(path.join(__dirname, '../js/data/avatars', name + '.js'), 'utf8').trim();
+    const start = 'Golf.avatars.register("' + name + '",';
+    assert.ok(file.startsWith(start) && file.endsWith(');'));
+    const part = JSON.parse(file.slice(start.length, -2));
+    assert.match(part.texture, /^data:image\/webp;base64,/);
+    assert.deepEqual(Object.keys(part.geo).sort(), name.includes('-') ? ['brows', 'eyes', 'face', 'lashes'] : ['hair']);
+    for (const mesh of Object.values(part.geo)) {
+      const bytes = data => Buffer.byteLength(data, 'base64');
+      const vertices = bytes(mesh.p[1]) / 6;
+      assert.ok(Number.isInteger(vertices) && vertices > 3);
+      assert.equal(bytes(mesh.j), 4 * vertices);
+      assert.equal(bytes(mesh.w), 4 * vertices);
+      assert.equal(bytes(mesh.uv), 4 * vertices);
+      assert.equal(bytes(mesh.i) % 6, 0);
+    }
+  }
+});
+
+test('each player keeps their own equipment, look and control settings', () => {
+  let data;
+  const restore = () => Players.roster(() => ({ setItem(k, s) { data = s; }, getItem() { return data; } }), Scores, {});
+  const r = restore(), p = r.add('Alex');
+  p.appearance = Players.appearance({ body: 'female', face: 'strong', hair: 'short02' });
+  p.equipment = { clubs: 'callaway', bag: 'orange', ball: 'chrome' };
+  p.controls = Players.controls({ mouseSensitivity: 65, assist: 'easy', units: 'm', follow: false });
+  assert.ok(r.persist());
+  const saved = restore();
+  assert.deepEqual(saved.find('Alex'), p);
+  assert.deepEqual(saved.matt.equipment, Players.equipment());
+  assert.equal(saved.matt.controls.mouseSensitivity, 100);
+});
+
+test('standard gear preserves launch physics and all gear combinations produce finite shots', () => {
+  const hit = (clubs = 'titleist', ball = 'prov1', toe = 0) =>
+    Phys.launch('7i', { toe, gear: Players.tuning({ clubs, ball }) });
+  assert.deepEqual(hit(), Phys.launch('7i', {}));
+  assert.ok(hit('callaway', 'prov1', .7).ballSpeed > hit('titleist', 'prov1', .7).ballSpeed);
+  assert.ok(hit('taylormade').launch > hit().launch);
+  assert.ok(hit('titleist', 'prov1x').spin > hit().spin);
+  for (const clubs of Object.keys(Players.clubSets)) for (const ball of Object.keys(Players.balls)) {
+    const shot = Phys.simulate(hit(clubs, ball));
+    assert.ok(shot.carry > 120 && shot.carry < 190);
+  }
+});

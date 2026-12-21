@@ -5,28 +5,45 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rad = Math.PI / 1
 const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p;
 
 const COVER = { D: ['1', 1], '5W': ['5', .82], '21H': ['21°', .70], '24H': ['24°', .70] };
+let selected = { clubs: 'titleist', bag: 'tour', ball: 'prov1' }, owner = 'Matt Lojko';
 let kit = null; const atlas = () => kit ??= new Golf.Atlas(1024, {
   wrap: [0, 32, 1024, 416], cD: [0, 448, 256, 192], c5W: [256, 448, 256, 192], c21H: [512, 448, 256, 192], c24H: [768, 448, 256, 192],
   side: [0, 640, 160, 384], ball: [160, 640, 256, 224], front: [416, 640, 160, 160], name: [576, 640, 256, 80], knit: [576, 720, 128, 128], cPT: [704, 720, 128, 128], towel: [832, 640, 128, 256], strap: [160, 960, 512, 64], cuff: [160, 864, 512, 96] },
 { black: ['#131416', .62, 0], rubber: ['#0f1011', .85, 0], red: ['#b5121b', .5, 0], white: ['#e6e5e0', .55, 0], alloy: ['#1c1e21', .34, .7], steel: ['#c9cdd0', .22, 1], hole: ['#050505', 1, 0], cloth: ['#1a1b1e', .92, 0] },
 a => {
-  const W = '#e4e3de', K = '#16171a', RED = '#b5121b', C = a.cells, zip = (...p) => { a.pen('#050506', .5, 0, .3).line(6, ...p); a.pen('#6d7276', .35, .8, .7).line(1.6, ...p); }, stitch = (col, ...p) => { a.both(g => g.setLineDash([5, 3])); a.pen(col, .8, 0, .72).line(1.4, ...p); a.both(g => g.setLineDash([])); };
-  const cloth = (c, col, rough = .72) => { a.pen(col, rough).fill(...c); a.grain(c, .05, .06, .05, 2); const [x, y, w, h] = c; for (let i = 6; i < w; i += 6) a.both(g => { g.globalAlpha = .10; }).pen('#000', .8, 0, .2).fill(x + i, y, 1, h); for (let j = 6; j < h; j += 6) a.fill(x, y + j, w, 1); a.both(g => { g.globalAlpha = 1; }); };
-  { // body, wrapped round once: u 0 and 1 at the front, .5 at the straps
-    const [x, y, w, h] = C.wrap; cloth(C.wrap, W); const U = u => x + u * w; for (const [u0, u1] of [[0, .085], [.36, .64], [.915, 1]]) { cloth([U(u0) | 0, y, (u1 - u0) * w | 0, h], K); }
-    for (const u of [.085, .36, .64, .915]) { a.pen(RED, .5, 0, .8).fill(U(u) - 3, y, 6, h); stitch('#8a8a86', [U(u) - 9, y], [U(u) - 9, y + h]); stitch('#8a8a86', [U(u) + 9, y], [U(u) + 9, y + h]); } a.pen(K, .6).fill(x, y + h - 26, w, 26); a.pen(RED, .5, 0, .8).fill(x, y + h - 31, w, 5); }
-  { const [x, y, w, h] = C.side; cloth(C.side, W); a.pen(K, .7).fill(x, y + h - 74, w, 74); a.pen(RED, .5, 0, .75).fill(x, y + h - 80, w, 6); a.pen('#101113', .55, 0, .68).text('TITLEIST', x + w * .56, y + (h - 80) / 2 + 4, 66, h - 120, -Math.PI / 2); zip([x + 22, y + h - 92], [x + 22, y + 34], [x + 40, y + 16], [x + w - 16, y + 16]); stitch('#9a9a95', [x + 7, y + 4], [x + 7, y + h - 4]); stitch('#9a9a95', [x + w - 7, y + 4], [x + w - 7, y + h - 4]); }
-  { const [x, y, w, h] = C.ball; cloth(C.ball, K); zip([x + 26, y + h - 40], [x + 26, y + 40], [x + 44, y + 24], [x + w - 44, y + 24], [x + w - 26, y + 40], [x + w - 26, y + h - 40]); a.pen(W, .5, 0, .7).text('TITLEIST', x + w / 2, y + h * .52, 40, 176); a.pen(RED, .5, 0, .7).fill(x + 50, y + h * .68, w - 100, 5); }
-  { const [x, y, w, h] = C.front; cloth(C.front, K); zip([x + 22, y + 26], [x + w - 22, y + 26]); a.pen(RED, .5, 0, .7).fill(x, y + h - 20, w, 8); stitch('#77777a', [x + 10, y + 12], [x + w - 10, y + 12]); }
-  { const [x, y, w, h] = C.name; a.pen(K, .55).fill(x, y, w, h); a.pen(RED, .5, 0, .6).fill(x, y, w, 4).fill(x, y + h - 4, w, 4); a.pen('#f1f0ea', .6, 0, .75).text('Matt Lojko', x + w / 2, y + h / 2, 44, w - 26); }
-  { const [x, y, w, h] = C.knit; a.pen('#0f1012', .95, 0, .2).fill(x, y, w, h); for (let i = 0; i < 16; i++) for (let j = 0; j < 22; j++) { const X = x + i * 8 + 4, Y = y + j * 6, c = j % 22 < 4 ? W : j % 22 < 6 ? RED : '#1c1d20'; a.pen(c, .95, 0, .75).line(2.4, [X - 3, Y], [X, Y + 4], [X + 3, Y]); } }
-  { const [x, y, w, h] = C.towel; a.pen('#ecebe6', .97).fill(x, y, w, h); a.grain(C.towel, .5, .02, .10); a.pen(RED, .95, 0, .45).fill(x, y + h - 46, w, 10); a.pen(K, .95, 0, .45).fill(x, y + h - 32, w, 5).fill(x, y + h - 56, w, 5); a.pen(K, .95, 0, .4).text('TITLEIST', x + w / 2, y + h - 82, 24, w - 20); }
-  { const [x, y, w, h] = C.strap; cloth(C.strap, K, .85); for (const j of [8, h - 9]) stitch('#8f8f8c', [x, y + j], [x + w, y + j]); a.pen(RED, .5, 0, .7).fill(x + 150, y, 5, h).fill(x + 356, y, 5, h); }
-  { const [x, y, w, h] = C.cuff; a.pen('#17181b', .5).fill(x, y, w, h); a.grain(C.cuff, .05, .08, .05); a.pen(RED, .5, 0, .7).fill(x, y + h - 9, w, 6); for (const u of [.25, .75]) a.pen('#eceae4', .5, 0, .65).text('TITLEIST', x + u * w, y + h * .44, 38, 170); }
-  for (const id in COVER) { // leather: black, a white band with the number, red piping
-    const c = C['c' + id], [x, y, w, h] = c; a.pen('#151619', .46).fill(...c); a.grain(c, .10, .10, .06); a.pen('#ebe9e3', .5).fill(x, y + 62, w, 84); a.grain([x, y + 62, w, 84], .08, .08, .03); a.pen(RED, .45, 0, .7).fill(x, y + 55, w, 8).fill(x, y + 145, w, 8); for (const j of [50, 158]) stitch('#c9c8c2', [x, y + j], [x + w, y + j]);
-    for (const u of [0, .5, 1]) a.pen('#0d0e10', .5, 0, .3).fill(x + u * w - 1, y, 2, h); for (const u of [.25, .75]) a.pen('#131416', .5, 0, .62).text(COVER[id][0], x + u * w, y + 105, id === 'D' || id === '5W' ? 84 : 62, 104); }
-  { const [x, y, w, h] = C.cPT; a.pen('#151619', .46).fill(x, y, w, h); a.grain(C.cPT, .10, .10, .06); a.pen('#ebe9e3', .5, 0, .6).text('NEWPORT', x + w / 2, y + h * .5, 25, w - 22); a.pen(RED, .45, 0, .7).fill(x, y + h * .72, w, 5); stitch('#c9c8c2', [x + 4, y + 8], [x + w - 4, y + 8]); }
+  a.nameplate = () => {
+    const [, , base, piping] = Players.bagStyles[selected.bag], [x, y, w, h] = a.cells.name;
+    a.pen(base, .55).fill(x, y, w, h);
+    a.pen(piping, .5, 0, .6).fill(x, y, w, 4).fill(x, y + h - 4, w, 4);
+    a.pen('#f1f0ea', .6, 0, .75).text(owner, x + w / 2, y + h / 2, 44, w - 26);
+    if (a.mat) a.mat.map.needsUpdate = a.mat.bumpMap.needsUpdate = true;
+  };
+  a.paint = () => {
+    const [, W, K, RED] = Players.bagStyles[selected.bag], set = Players.clubSets[selected.clubs];
+    const brand = set.name.toUpperCase(), label = new THREE.Color(W).getHSL({}).l > .32 ? '#101113' : '#faf9f5';
+    a.pen(RED, .5).fill(...a.cells.red);
+    a.pen(W, .55).fill(...a.cells.white);
+    a.pen(K, .62).fill(...a.cells.black);
+    const C = a.cells, zip = (...p) => { a.pen('#050506', .5, 0, .3).line(6, ...p); a.pen('#6d7276', .35, .8, .7).line(1.6, ...p); }, stitch = (col, ...p) => { a.both(g => g.setLineDash([5, 3])); a.pen(col, .8, 0, .72).line(1.4, ...p); a.both(g => g.setLineDash([])); };
+    const cloth = (c, col, rough = .72) => { a.pen(col, rough).fill(...c); a.grain(c, .05, .06, .05, 2); const [x, y, w, h] = c; for (let i = 6; i < w; i += 6) a.both(g => { g.globalAlpha = .10; }).pen('#000', .8, 0, .2).fill(x + i, y, 1, h); for (let j = 6; j < h; j += 6) a.fill(x, y + j, w, 1); a.both(g => { g.globalAlpha = 1; }); };
+    { // body, wrapped round once: u 0 and 1 at the front, .5 at the straps
+      const [x, y, w, h] = C.wrap; cloth(C.wrap, W); const U = u => x + u * w; for (const [u0, u1] of [[0, .085], [.36, .64], [.915, 1]]) { cloth([U(u0) | 0, y, (u1 - u0) * w | 0, h], K); }
+      for (const u of [.085, .36, .64, .915]) { a.pen(RED, .5, 0, .8).fill(U(u) - 3, y, 6, h); stitch('#8a8a86', [U(u) - 9, y], [U(u) - 9, y + h]); stitch('#8a8a86', [U(u) + 9, y], [U(u) + 9, y + h]); } a.pen(K, .6).fill(x, y + h - 26, w, 26); a.pen(RED, .5, 0, .8).fill(x, y + h - 31, w, 5); }
+    { const [x, y, w, h] = C.side; cloth(C.side, W); a.pen(K, .7).fill(x, y + h - 74, w, 74); a.pen(RED, .5, 0, .75).fill(x, y + h - 80, w, 6); a.pen(label, .55, 0, .68).text(brand, x + w * .56, y + (h - 80) / 2 + 4, 66, h - 120, -Math.PI / 2); zip([x + 22, y + h - 92], [x + 22, y + 34], [x + 40, y + 16], [x + w - 16, y + 16]); stitch('#9a9a95', [x + 7, y + 4], [x + 7, y + h - 4]); stitch('#9a9a95', [x + w - 7, y + 4], [x + w - 7, y + h - 4]); }
+    { const [x, y, w, h] = C.ball; cloth(C.ball, K); zip([x + 26, y + h - 40], [x + 26, y + 40], [x + 44, y + 24], [x + w - 44, y + 24], [x + w - 26, y + 40], [x + w - 26, y + h - 40]); a.pen('#f7f7f2', .5, 0, .7).text(brand, x + w / 2, y + h * .52, 40, 176); a.pen(RED, .5, 0, .7).fill(x + 50, y + h * .68, w - 100, 5); }
+    { const [x, y, w, h] = C.front; cloth(C.front, K); zip([x + 22, y + 26], [x + w - 22, y + 26]); a.pen(RED, .5, 0, .7).fill(x, y + h - 20, w, 8); stitch('#77777a', [x + 10, y + 12], [x + w - 10, y + 12]); }
+    a.nameplate();
+    { const [x, y, w, h] = C.knit; a.pen('#0f1012', .95, 0, .2).fill(x, y, w, h); for (let i = 0; i < 16; i++) for (let j = 0; j < 22; j++) { const X = x + i * 8 + 4, Y = y + j * 6, c = j % 22 < 4 ? W : j % 22 < 6 ? RED : '#1c1d20'; a.pen(c, .95, 0, .75).line(2.4, [X - 3, Y], [X, Y + 4], [X + 3, Y]); } }
+    { const [x, y, w, h] = C.towel; a.pen('#ecebe6', .97).fill(x, y, w, h); a.grain(C.towel, .5, .02, .10); a.pen(RED, .95, 0, .45).fill(x, y + h - 46, w, 10); a.pen(K, .95, 0, .45).fill(x, y + h - 32, w, 5).fill(x, y + h - 56, w, 5); a.pen(K, .95, 0, .4).text(brand, x + w / 2, y + h - 82, 24, w - 20); }
+    { const [x, y, w, h] = C.strap; cloth(C.strap, K, .85); for (const j of [8, h - 9]) stitch('#8f8f8c', [x, y + j], [x + w, y + j]); a.pen(RED, .5, 0, .7).fill(x + 150, y, 5, h).fill(x + 356, y, 5, h); }
+    { const [x, y, w, h] = C.cuff; a.pen('#17181b', .5).fill(x, y, w, h); a.grain(C.cuff, .05, .08, .05); a.pen(RED, .5, 0, .7).fill(x, y + h - 9, w, 6); for (const u of [.25, .75]) a.pen('#eceae4', .5, 0, .65).text(brand, x + u * w, y + h * .44, 38, 170); }
+    for (const id in COVER) { // leather: black, a white band with the number, red piping
+      const c = C['c' + id], [x, y, w, h] = c; a.pen(K, .46).fill(...c); a.grain(c, .10, .10, .06); a.pen('#ebe9e3', .5).fill(x, y + 62, w, 84); a.grain([x, y + 62, w, 84], .08, .08, .03); a.pen(RED, .45, 0, .7).fill(x, y + 55, w, 8).fill(x, y + 145, w, 8); for (const j of [50, 158]) stitch('#c9c8c2', [x, y + j], [x + w, y + j]);
+      for (const u of [0, .5, 1]) a.pen('#0d0e10', .5, 0, .3).fill(x + u * w - 1, y, 2, h); for (const u of [.25, .75]) a.pen('#131416', .5, 0, .62).text(COVER[id][0], x + u * w, y + 105, id === 'D' || id === '5W' ? 84 : 62, 104); }
+    { const [x, y, w, h] = C.cPT; a.pen(K, .46).fill(x, y, w, h); a.grain(C.cPT, .10, .10, .06); a.pen('#ebe9e3', .5, 0, .6).text(set.stamp.toUpperCase(), x + w / 2, y + h * .5, 25, w - 22); a.pen(RED, .45, 0, .7).fill(x, y + h * .72, w, 5); stitch('#c9c8c2', [x + 4, y + 8], [x + w - 4, y + 8]); }
+    if (a.mat) a.mat.map.needsUpdate = a.mat.bumpMap.needsUpdate = true;
+  };
+  a.paint();
 }, 1.6);
 
 /** the bag leans towards +x on its two legs; the foot of it stays flat. Built upright, then bent over. */
@@ -137,14 +154,58 @@ function follow(o) {
   bag.visible = !!spot; if (!spot) return; const { x, z, yaw } = spot, y = site.height(x, z), c = Math.cos(yaw), s = Math.sin(yaw), g = o.title ? { p: V(0, at.y, 0), r: .10 } : { p: matt.group.position, r: matt.group.rotation.y };
   bag.position.set(x, y, z).sub(g.p).applyAxisAngle(UP, -g.r); bag.rotation.y = yaw - g.r; bag.settle((u, w) => site.height(x + u * c + w * s, z - u * s + w * c) - y);
 }
-/** Draw only when the view changes. Reuse the game's renderer and environment, even on phones. */
-const gallery = [
-  ['Bag', 'Titleist stand bag', '13 clubs with matching headcovers'],
-  ['Covers', 'Titleist headcovers', 'Driver, 5 wood, hybrids and putter'],
-  ['Irons', 'Titleist AP2', '5 iron through pitching wedge', '7i'],
-  ['Putter', 'Scotty Cameron Newport', 'Blade putter', 'PT']
-];
-function inspect(canvas, renderer, environment) {
+// Each ball has its own alignment stripe, model and number. The white base
+// lets the player's identifying color show through on the course.
+const markings = new Map();
+function ballMap(id) {
+  if (markings.has(id)) return markings.get(id);
+  const ball = Players.balls[id], canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 256;
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 256);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const x of [128, 384]) {
+    g.fillStyle = '#1a2025'; g.font = 'italic 700 19px Georgia';
+    g.fillText(ball.brand, x, 110, 104);
+    g.fillStyle = ball.ink; g.font = '700 17px Arial';
+    g.fillText('1', x, 132);
+    g.font = 'bold 10px Arial';
+    const text = ball.name.toUpperCase();
+    g.fillText(text, x, 155);
+    const gap = g.measureText(text).width / 2 + 5;
+    for (const side of [-1, 1]) {
+      g.fillRect(x + side * gap, 154, side * (65 - gap), 2);
+      g.beginPath(); g.moveTo(x + side * 68, 155);
+      g.lineTo(x + side * 59, 151); g.lineTo(x + side * 59, 159); g.fill();
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  markings.set(id, map);
+  return map;
+}
+function equip(gear, name) {
+  const repaint = selected.clubs !== gear.clubs || selected.bag !== gear.bag;
+  const newOwner = owner !== name;
+  selected = { ...gear };
+  owner = name;
+  Golf.clubAtlas().brand(Players.clubSets[gear.clubs]);
+  if (repaint && kit) kit.paint();
+  else if (newOwner && kit) kit.nameplate();
+}
+function gallery() {
+  const set = Players.clubSets[selected.clubs], ball = Players.balls[selected.ball];
+  return [
+    ['Bag', set.name + ' stand bag', Players.bagStyles[selected.bag][0] + ' · Matching headcovers'],
+    ['Covers', set.name + ' headcovers', 'Driver, 5 wood, hybrids and putter'],
+    ['Irons', set.name + ' ' + set.iron, set.feel, '7i'],
+    ['Putter', set.putter, 'Blade putter', 'PT'],
+    ['Ball', ball.brand + ' ' + ball.name, ball.feel]
+  ];
+}
+/** Draw only when the view changes, using the game renderer and lighting. */
+function inspect(canvas, renderer, environment, ballMaterial) {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(29, 2, .004, 12);
   const lamp = new THREE.DirectionalLight(0xfff2db, 2.25), light = new THREE.HemisphereLight(0xfffcf1, 0xbdb6a0, .95);
   scene.add(lamp, light); scene.environment = environment; scene.environmentIntensity = .7;
@@ -155,9 +216,9 @@ function inspect(canvas, renderer, environment) {
   let index, item, angle, frame, drag;
   const draw = () => {
     frame = 0;
-    const close = index === 1, club = index > 1;
-    const target = club ? V(.004, .026, -.01) : close ? V(.34, 1.04, 0) : V(.17, .62, 0);
-    const d = club ? .185 : close ? 1.03 : 2.73, dy = club ? (index === 2 ? .042 : .082) : close ? .34 : .45;
+    const close = index === 1, ball = index === 4, club = index === 2 || index === 3;
+    const target = ball ? V() : club ? V(.004, .026, -.01) : close ? V(.34, 1.04, 0) : V(.17, .62, 0);
+    const d = ball ? .108 : club ? .185 : close ? 1.03 : 2.73, dy = ball ? .006 : club ? (index === 2 ? .042 : .082) : close ? .34 : .45;
     const x = Math.sin(angle), z = Math.cos(angle);
     cam.position.set(target.x + d*x, target.y + dy, target.z + d*z); cam.lookAt(target);
     lamp.position.set(x*3-z*3, 4, z*3+x*3);
@@ -172,12 +233,17 @@ function inspect(canvas, renderer, environment) {
   function remove() {
     if (!item) return;
     scene.remove(item);
-    if (index > 1) item.children[0].geometry.dispose();
+    if (index === 4) { item.geometry.dispose(); item.material.dispose(); }
+    else if (index > 1) item.children[0].geometry.dispose();
   }
   function show(i) {
     remove(); index = i;
-    const [, name, detail, id] = gallery[i];
-    if (id) {
+    const [, name, detail, id] = gallery()[i];
+    if (i === 4) {
+      const material = ballMaterial.clone();
+      material.map = ballMap(selected.ball);
+      item = new THREE.Mesh(new THREE.SphereGeometry(.02135, 64, 48), material);
+    } else if (id) {
       const c = Golf.CLUBS.find(c => c.id === id), l = c.lie * rad;
       const m = new THREE.Matrix4().makeBasis(V(-Math.cos(l),0,-Math.sin(l)), V(-Math.sin(l),0,Math.cos(l)), V(0,1)).invert();
       item = Golf.buildClub(c); item.applyMatrix4(m);
@@ -191,7 +257,7 @@ function inspect(canvas, renderer, environment) {
     const label = canvas.parentElement.querySelector('figcaption');
     label.firstElementChild.textContent = name; label.lastElementChild.textContent = detail;
     canvas.setAttribute('aria-label', name + '. Drag or use the arrow keys to rotate.');
-    angle = [3.65, 3.5, 3.37, 2.92][i]; turn(0);
+    angle = [3.65, 3.5, 3.37, 2.92, 0][i]; turn(0);
   }
   buttons.forEach((b,i) => { b.onclick = () => show(i); });
   canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); drag = e.clientX; };
@@ -199,9 +265,9 @@ function inspect(canvas, renderer, environment) {
   canvas.onpointermove = e => { if (drag != null) { turn((drag-e.clientX)*.016); drag = e.clientX; } };
   canvas.onkeydown = e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); turn(e.key === 'ArrowRight' ? .25 : -.25); } };
   show(0);
-  return () => { cancelAnimationFrame(frame); remove(); rt.dispose(); };
+  return { show, dispose() { cancelAnimationFrame(frame); remove(); rt.dispose(); } };
 }
-const display = '<figure class="gear"><nav aria-label="Equipment">' + gallery.map(([label]) => '<button type="button">'+label+'</button>').join('') +
-  '</nav><canvas id="gearView" tabindex="0" width="840" height="420"></canvas><figcaption><b></b><span></span></figcaption><small>Drag to rotate</small></figure>';
-window.Bag = { build, follow, display, inspect, get group() { return bag; }, get spot() { return spot; } };
+function display() { return '<figure class="gear"><nav aria-label="Equipment">' + gallery().map(([label]) => '<button type="button">'+label+'</button>').join('') +
+  '</nav><canvas id="gearView" tabindex="0" width="840" height="420"></canvas><figcaption><b></b><span></span></figcaption><small>Drag to rotate</small></figure>'; }
+window.Bag = { build, follow, get display() { return display(); }, inspect, equip, ballMap, get group() { return bag; }, get spot() { return spot; } };
 })();

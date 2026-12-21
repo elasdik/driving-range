@@ -168,8 +168,13 @@ function launch(id, o) {
   const L = LIE[o.lie] || LIE.fairway, long = Math.max(0, Math.min(1, (48 - sl) / 33)), rnd = o.rng && L[4] ? k => (o.rng() + o.rng() - 1) * L[4] * k : () => 0; let lieV = 1 - (L[0] + (L[1] - L[0]) * long) * (1 + rnd(.8)), lieS = L[2] * (1 + rnd(.35));
   if ((o.lie === 'rough' || o.lie === 'ob') && o.rng && sl > 24 && o.rng() < .15) { lieV = 1.01; lieS = .5; } // flier: grass between face and ball, hardly any spin
   const splash = o.lie === 'sand' ? (1 - long) * Math.max(0, Math.min(1, (.85 - (o.power ?? 1)) / .45)) : 0; lieV *= 1 - .38 * splash; // a soft swing with a wedge from a bunker takes sand: high, short, and it needs a bigger swing
-  const loss = (1 - .085 * toe * toe) * (wood ? 1 - .05 * hi * hi : (1 - .30 * fat ** 1.4) * (1 - .07 * thin * thin)), ball = cs * sm * loss * lieV, slow = 1 - Math.min(power, 1);
+  const gear = o.gear;
+  const loss = (1 - .085 * toe * toe * (gear?.miss ?? 1)) * (wood ? 1 - .05 * hi * hi : (1 - .30 * fat ** 1.4) * (1 - .07 * thin * thin)), ball = cs * sm * loss * lieV, slow = 1 - Math.min(power, 1);
   let la = la0 + (1 - pace) * (wood ? 12 : 8) + slow * (wood ? 5 : 3) + ht * (wood ? 2.6 : 3.4) + (wood ? hi * 1.9 : -thin * 8 + fat * 1.5) + L[3] + 13 * splash + rnd(2), spin = sp0 * Math.pow(pace * power, .85) * (1 + ht * (wood ? .10 : .07)) * (wood ? 1 - hi * .17 : (1 - .35 * fat) * (1 - .18 * thin)) * lieS * COND.spin;
+  if (gear) {
+    la += gear.launch + (!wood && sl < 50 ? gear.lift : 0);
+    spin *= 1 + (gear.spin - 1) * (1 - .55 * long);
+  }
   la = Math.max(2, la); const face = o.face || 0, path = o.path || 0, kf = wood ? .85 : .76, dir = (o.aim || 0) + face * kf + path * (1 - kf) + (wood ? toe * .9 : 0) + rnd(2.5);
   let axis = Math.atan(Math.sin((face - path) * rad) / Math.sin((sl + ht * 2) * rad)) / rad; if (wood) axis -= toe * 9; axis = Math.max(-55, Math.min(55, axis)); // gear effect
   return { clubSpeed: cs, ballSpeed: ball, launch: la, spin, axis, dir, smash: ball / cs, face, path, attack };

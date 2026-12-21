@@ -43,6 +43,74 @@ function outfits(profiles, picks = []) {
   }
   return looks;
 }
+// Persist only known keys. A saved appearance can never name an arbitrary asset.
+const looks = {
+  body: { male: 'Male', female: 'Female' },
+  build: { regular: 'Regular', lean: 'Lean', athletic: 'Athletic', broad: 'Broad' },
+  face: { matt: 'Matt Lojko', classic: 'Classic', oval: 'Oval', strong: 'Defined', mature: 'Mature' },
+  hair: { swept: 'Side part', short01: 'Brushed up', short02: 'Tousled', short03: 'Side fringe', short04: 'Cropped',
+    afro01: 'Curls', bob01: 'Wavy bob', bob02: 'Straight bob', ponytail01: 'Ponytail', braid01: 'Braid', none: 'Bald' },
+  color: { silver: 'Silver', black: 'Black', brown: 'Dark brown', chestnut: 'Chestnut', blond: 'Blond', copper: 'Copper', gray: 'Gray' }
+};
+function appearance(data) {
+  const out = {};
+  for (const [field, choices] of Object.entries(looks)) {
+    const key = data?.[field];
+    out[field] = typeof key === 'string' && Object.hasOwn(choices, key) ? key : Object.keys(choices)[0];
+  }
+  if (out.body === 'female' && out.face === 'matt') out.face = 'classic';
+  return out;
+}
+// Stable keys keep existing profiles readable. Launch and spin adjustments are
+// deliberately small game settings, not manufacturer launch monitor data.
+const clubSets = {
+  titleist: { name: 'Titleist', iron: 'AP2', putter: 'Scotty Cameron Newport', stamp: 'Newport', accent: '#b5121b', feel: 'Balanced flight', miss: 1, lift: 0 },
+  callaway: { name: 'Callaway', iron: 'Apex Ai200', putter: 'Odyssey Ai-ONE #1', stamp: 'Ai-ONE', accent: '#167c79', feel: 'Less speed lost on off-center hits', miss: .84, lift: 0 },
+  taylormade: { name: 'TaylorMade', iron: 'P·790', putter: 'TP Soto', stamp: 'Soto', accent: '#257bbc', feel: 'Slightly higher iron shots', miss: 1, lift: .65 }
+};
+const bagStyles = {
+  tour: ['Tour white', '#e4e3de', '#16171a', '#b5121b'],
+  black: ['Black', '#1d2025', '#080a0c', '#a6acb5'],
+  orange: ['Orange', '#f37724', '#162132', '#ffdab3'],
+  navy: ['Navy', '#182f55', '#10182c', '#cb9741'],
+  pine: ['Pine', '#126046', '#102b23', '#e4c691'],
+  red: ['Red', '#b82135', '#231b24', '#f4f1eb'],
+  sky: ['Sky', '#80c2eb', '#162e50', '#e8ece9'],
+  sand: ['Sand', '#d3b890', '#48392e', '#992e22'],
+  plum: ['Plum', '#613c77', '#2d1f3a', '#eda9d4'],
+  carbon: ['Carbon', '#50585f', '#171c20', '#c9f049']
+};
+const balls = {
+  prov1: { brand: 'Titleist', name: 'Pro V1', feel: 'Mid flight', launch: 0, spin: 1, ink: '#19232a' },
+  prov1x: { brand: 'Titleist', name: 'Pro V1x', feel: 'High flight, added spin', launch: .7, spin: 1.035, ink: '#b82127' },
+  chrome: { brand: 'Callaway', name: 'Chrome Tour', feel: 'Mid flight, a little less spin', launch: .1, spin: .975, ink: '#126046' },
+  tp5: { brand: 'TaylorMade', name: 'TP5', feel: 'More spin around the green', launch: .2, spin: 1.05, ink: '#19376a' },
+  tp5x: { brand: 'TaylorMade', name: 'TP5x', feel: 'High flight, lower spin', launch: .5, spin: .955, ink: '#872133' }
+};
+function equipment(data) {
+  const validKey = (choices, key, fallback) => typeof key === 'string' && Object.hasOwn(choices, key) ? key : fallback;
+  return {
+    clubs: validKey(clubSets, data?.clubs, 'titleist'),
+    bag: validKey(bagStyles, data?.bag, 'tour'),
+    ball: validKey(balls, data?.ball, 'prov1')
+  };
+}
+function tuning(gear) {
+  const set = clubSets[gear.clubs], ball = balls[gear.ball];
+  return { miss: set.miss, lift: set.lift, launch: ball.launch, spin: ball.spin };
+}
+// Only these choices follow a golfer. Course conditions and device settings
+// stay shared when the next player takes over.
+function controls(input) {
+  const sensitivity = input?.mouseSensitivity;
+  return {
+    mouseSensitivity: Number.isFinite(sensitivity) ? Math.min(200, Math.max(0, sensitivity)) : 100,
+    reach: [.9, 1, 1.1].includes(input?.reach) ? input.reach : 1,
+    assist: ['easy', 'normal', 'pro'].includes(input?.assist) ? input.assist : 'normal',
+    units: input?.units === 'm' ? 'm' : 'yd',
+    follow: input?.follow !== false
+  };
+}
 function roster(storage, scores, main) {
   const list = [], find = name => list.find(p => scores.key(p.name) === scores.key(name));
   const persist = () => {
@@ -53,7 +121,8 @@ function roster(storage, scores, main) {
     if (!name || find(name)) return find(name);
     const color = valid(data.color) ? data.color : list.length % colors.length;
     const outfit = Object.hasOwn(data, 'outfit') ? data.outfit : { shirt: { c: shirts[color], l: 'none' } };
-    const p = { name, color, outfit, omit: Array.isArray(data.omit) ? data.omit.filter(k => !required(k)) : [],
+    const p = { name, color, outfit, appearance: appearance(data.appearance), equipment: equipment(data.equipment),
+      controls: controls(data.controls || main), omit: Array.isArray(data.omit) ? data.omit.filter(k => !required(k)) : [],
       stats: { shots: 0, putts: 0, longest: 0, clubs: {}, ...data.stats } };
     list.push(p); return p;
   }
@@ -77,6 +146,6 @@ function roster(storage, scores, main) {
   }), picks);
   return { add, find, list, persist, matt, clothing, hit, forRound };
 }
-const api = { roster, colors, distinct, required, KEY, outfits, top };
+const api = { controls, equipment, tuning, clubSets, bagStyles, balls, appearance, looks, roster, colors, distinct, required, KEY, outfits, top };
 if (typeof module !== 'undefined') module.exports = api; else root.Players = api;
 })(globalThis);

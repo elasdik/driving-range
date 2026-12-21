@@ -40,14 +40,14 @@ const assert = require('node:assert/strict'), { pathToFileURL } = require('node:
     await ready(); console.log('Phone layout ready in', Date.now() - start, 'ms');
     assert.ok(!requests.some(url => /data\/(course-|season-)/.test(url)), 'courses and seasons load on demand');
     await check('mobile-title');
-    await tap('#title [data-open=bag]');
+    await tap('#title [data-open=players]'); await tap('[data-profile="0"]'); await tap('[data-act=profileGear]');
     for (const [i, name] of ['Titleist stand bag', 'Titleist headcovers', 'Titleist AP2', 'Scotty Cameron Newport'].entries()) {
       await p.locator('.gear button').nth(i).tap();
       assert.equal(await p.textContent('.gear figcaption b'), name);
       assert.equal(await p.locator('.gear [aria-pressed=true]').count(), 1);
       await check('mobile-gear' + i);
     }
-    await tap('#panel [data-act=close]');
+    await tap('#panel [data-act=profileBack]'); await tap('#panel [data-act=close]');
     await tap('#play button');
     await tap('#courses [value=meadowlands]');
     await p.waitForSelector('.tees [value=black]');

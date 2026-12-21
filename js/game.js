@@ -7,7 +7,8 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283
 /** the season outside today, by the calendar */
 const nowSeason = (d = new Date()) => { const n = (d.getMonth() + 1) * 100 + d.getDate(); return n < 320 || n > 1220 ? 'winter' : n < 621 ? 'spring' : n < 922 ? 'summer' : 'fall'; };
 const KEY = 'lojko-range-v1', ROUNDS = 'lojko-rounds-v1', DEF = { v: 2, time: 'afternoon', weather: 'sunny', season: nowSeason(), seasonPick: false, leaves: .7, litter: .4, wet: 0, wetPick: false, wind: 'light', windDir: 'change', reach: 1, mouseSensitivity: 100, assist: 'normal', asked: false, swings: 0, good: 0, units: 'yd', quality: 'auto', volume: .8, talk: true, follow: true, course: 'pebble', nine: false, tees: {}, bests: {}, bag: {}, outfit: null };
-const save = (() => { try { const was = JSON.parse(localStorage.getItem(KEY) || '{"v":2}'), s = { ...DEF, ...was }; delete s.pace; if (!Number.isFinite(s.mouseSensitivity)) s.mouseSensitivity = DEF.mouseSensitivity; s.mouseSensitivity = clamp(s.mouseSensitivity, 0, 200); if (!(was.v >= 2)) Object.assign(s, { v: 2, time: DEF.time, weather: DEF.weather, seasonPick: false }); if (!s.seasonPick) s.season = DEF.season; /* follows the calendar until he picks another one */ if (s.wind === 'off') s.wind = 'calm'; s.bag = Object.fromEntries(Object.entries(s.bag).filter(([id]) => CLUBS.some(c => c.id === id))); return s; } catch { return { ...DEF }; } })(), store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
+let homeControls = null;
+const save = (() => { try { const was = JSON.parse(localStorage.getItem(KEY) || '{"v":2}'), s = { ...DEF, ...was }; delete s.pace; if (!Number.isFinite(s.mouseSensitivity)) s.mouseSensitivity = DEF.mouseSensitivity; s.mouseSensitivity = clamp(s.mouseSensitivity, 0, 200); if (!(was.v >= 2)) Object.assign(s, { v: 2, time: DEF.time, weather: DEF.weather, seasonPick: false }); if (!s.seasonPick) s.season = DEF.season; /* follows the calendar until he picks another one */ if (s.wind === 'off') s.wind = 'calm'; s.bag = Object.fromEntries(Object.entries(s.bag).filter(([id]) => CLUBS.some(c => c.id === id))); return s; } catch { return { ...DEF }; } })(), store = () => { try { localStorage.setItem(KEY, JSON.stringify(homeControls ? { ...save, ...homeControls } : save)); } catch { } };
 const rounds = (() => { try { return JSON.parse(localStorage.getItem(ROUNDS) || '{}'); } catch { return {}; } })(), storeRounds = () => { try { localStorage.setItem(ROUNDS, JSON.stringify(rounds)); } catch { } };
 const U = { d: yd => save.units === 'm' ? yd * YD : yd, u: () => save.units === 'm' ? 'm' : 'yd', n: yd => Math.round(U.d(yd)), yd: yd => `${U.n(yd)} ${U.u()}`, close: m => { if (save.units === 'm') return m.toFixed(2) + ' m'; const i = Math.round(m * 39.3701); return `${i / 12 | 0}' ${i % 12}"`; },
   green: m => save.units === 'm' ? m.toFixed(m < 10 ? 1 : 0) + ' m' : m < 3.05 ? U.close(m) : Math.round(m / .3048) + ' ft' }; // distances on and around a green
@@ -20,7 +21,7 @@ const WIN = { easy: { W: .20, dead: .20, pow: 1.5, snap: .05, fill: 1.35, line: 
 
 const MODES = {
   practice: { name: 'Practice', text: 'Any club, any target, no pressure.', balls: Infinity },
-  target: { name: 'Target challenge', text: '10 balls. Hit the lit green; closer is worth more.', balls: 10, best: b => b == null ? '' : b + ' pts' },
+  target: { name: 'Target challenge', text: '10 balls. Aim for the center of the lit green.', balls: 10, best: b => b == null ? '' : b + ' pts' },
   ctp: { name: 'Closest to the pin', text: '5 balls at the 165 flag. Beat the field, win the envelope.', balls: 5, best: b => b == null ? '' : U.close(b) },
   drive: { name: 'Long drive', text: '6 balls. Only drives inside the 50-yard grid count.', balls: 6, best: b => b == null ? '' : U.n(b) + ' ' + U.u() } };
 const WINDS = { calm: 0, light: 2.2, breezy: 5, strong: 8.5 }, WDIR = { into: [0, 1], help: [0, -1], left: [1, 0], right: [-1, 0] };
@@ -52,8 +53,13 @@ window.startGame = async progress => {
   Golf.texMax = level === 'low' || level === 'bare' ? 1280 : Infinity; // small tiers decode the big maps at half size: less to upload and keep
   // the range is built and its shaders compile while Matt and the textures are still downloading (js/boot.js)
   await alive(); Season.current = save.season; Season.leaves = { trees: save.leaves, ground: save.litter }; let W = new World(R, Q), site = W.site; const rangeW = W, stage = new THREE.Group(); W.scene.add(stage); progress(.2); W.skyFor(Weather.look(save.time, save.weather, 0, false).sky).catch(() => { }); const early = precompile(W.scene).then(() => prerender(W.scene));
-  const dressing = save.outfit && loadScript('js/wardrobe.js').then(() => Wardrobe.fetch(save.outfit)).catch(e => console.warn(e)); // only when he saved other clothes than his classic ones (js/wardrobe.js)
-  await Boot.load('js/data/matt.js'); const matt = new Golfer(); stage.add(matt.group); if (dressing) { await dressing; await window.Wardrobe?.wear(matt, save.outfit).catch(e => console.warn(e)); } progress(.35); const early2 = Promise.all([early, precompile(W.scene)]).then(() => prerender(W.scene)); await Promise.all([matt.ready(), early, early2]); progress(.5); // stage: everything that moves with the player from one place to the next
+  const roster = Players.roster(() => localStorage, Scores, save);
+  const dressing = save.outfit && Boot.load('js/wardrobe.js').then(() => Wardrobe.fetch(save.outfit)).catch(e => console.warn(e)); // only when he saved other clothes than his classic ones (js/wardrobe.js)
+  Golf.avatars.prefetch(roster.matt.appearance).catch(() => { });
+  await Boot.load('js/data/matt.js'); const matt = new Golfer(); stage.add(matt.group);
+  await Golf.avatars.prepare(matt, roster.matt.appearance).catch(e => console.warn(e));
+  Golf.avatars.apply(matt, roster.matt.appearance);
+  if (dressing) { await dressing; await window.Wardrobe?.wear(matt, save.outfit).catch(e => console.warn(e)); } progress(.35); const early2 = Promise.all([early, precompile(W.scene)]).then(() => prerender(W.scene)); await Promise.all([matt.ready(), early, early2]); progress(.5); // stage: everything that moves with the player from one place to the next
   const cam = new THREE.PerspectiveCamera(38, 1, .05, 6000), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.msaa }), comp = new THREE.EffectComposer(R, rt), pass = new THREE.RenderPass(W.scene, cam); comp.addPass(pass);
   /* depth-based pass on high and medium, straight after the scene and before bloom: ambient occlusion and short sun contact shadows (half size, blurred along depth so they never speckle),
      light shafts round a low sun (quarter size), and a sun-tinted haze that thickens with distance. One pass object; its small targets are its own. */
@@ -144,7 +150,55 @@ window.startGame = async progress => {
   const onCourse = () => S.mode === 'course', putting = () => S.club.id === 'PT', clubOf = id => CLUBS.find(c => c.id === id), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), heading = (a, b) => Math.atan2(b.x - a.x, a.z - b.z) / rad, turn = d => ((d + 540) % 360) - 180;
   const head = a => V(Math.sin(a * rad), 0, -Math.cos(a * rad)), carry = {}, total = {}, std = {}; // yards each club flies (the number he knows it by), and where it stops after rolling, in today's conditions
   const wetness = () => clamp(save.wet + (save.weather === 'rain' && !save.wetPick ? 1 : 0), -1, 2);
-  function conditions() { Phys.setConditions({ wet: wetness(), rain: save.weather === 'rain' }); for (const c of CLUBS) if (c.id !== 'PT') { std[c.id] = Phys.launch(c.id, { pace: save.reach }); const r = Phys.simulate(std[c.id]); carry[c.id] = r.carry; total[c.id] = r.total; } }
+  // Keep the physical ball color separate from its flight model. Switching
+  // turns also switches carry tables, including the values used by the caddie.
+  let golfer = roster.matt, equipment = roster.matt.equipment, ballFlight = Players.tuning(equipment);
+  function equip(p) {
+    // Keep Matt’s settings in the main save even if another player
+    // refreshes the page or changes a shared setting.
+    const oldReach = save.reach;
+    if (p !== golfer) {
+      if (golfer === roster.matt) homeControls = Players.controls(save);
+      Object.assign(save, p === roster.matt ? homeControls : p.controls);
+      if (p === roster.matt) homeControls = null;
+      golfer = p;
+    }
+    const changed = equipment.ball !== p.equipment.ball || equipment.clubs !== p.equipment.clubs;
+    equipment = p.equipment;
+    ballFlight = Players.tuning(equipment);
+    Bag.equip(equipment, p.name);
+    ballM.material.map = Bag.ballMap(equipment.ball);
+    ballM.material.name = Players.balls[equipment.ball].name;
+    if (changed || save.reach !== oldReach) {
+      conditions();
+      S.needClub = null;
+    }
+  }
+  const clubName = (c, gear = equipment) => c.id === 'PT' ? Players.clubSets[gear.clubs].stamp + ' putter' : c.name;
+  const distances = new Map();
+  function conditions() {
+    const wet = wetness(), rain = save.weather === 'rain';
+    Phys.setConditions({ wet, rain });
+    // A turn change shouldn't simulate the whole bag again. Wind is handled
+    // by the shot planner, separately from these still-air reference distances.
+    const key = [wet, rain, save.reach, equipment.clubs, equipment.ball].join('/');
+    let table = distances.get(key);
+    if (!table) {
+      table = [];
+      for (const c of CLUBS) if (c.id !== 'PT') {
+        const launch = Phys.launch(c.id, { pace: save.reach, gear: ballFlight });
+        const { carry, total } = Phys.simulate(launch);
+        table.push({ id: c.id, launch, carry, total });
+      }
+      if (distances.size >= 8) distances.delete(distances.keys().next().value);
+      distances.set(key, table);
+    }
+    for (const row of table) {
+      std[row.id] = row.launch;
+      carry[row.id] = row.carry;
+      total[row.id] = row.total;
+    }
+  }
   const newWind = () => { const k = WINDS[save.wind] ?? 2.2, d = WDIR[save.windDir], a = (d ? Math.atan2(d[1], d[0]) : Math.random() * 6.28) + (d ? (Math.random() - .5) * .4 : 0), s = k * (d ? .85 + Math.random() * .3 : .45 + Math.random() * .9); S.wind = Phys.v3(Math.cos(a) * s, 0, Math.sin(a) * s); };
   const pinPos = i => W.pins[i].pos, dist2pin = () => flat(S.at, S.pin);
   const say = (a, b = '', ms = 2600) => { const c = $('call'); c.innerHTML = esc(a) + (b ? `<small>${esc(b)}</small>` : ''); c.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => c.classList.remove('on'), ms); };
@@ -183,7 +237,7 @@ window.startGame = async progress => {
   function need() {
     S.needAim = S.aim; S.needClub = S.club; S.need = null; const asPlanned = S.layup && S.aim === S.base && S.club === S.planned && S.lie !== 'sand'; const el = $('mNeed'); el.style.display = 'none';
     if (putting()) { const r = S.read; S.need = (save.assist === 'pro' || !r || !window.Greens?.pace ? Math.min(S.goalD + .25, S.goalD * 1.5 + .05) : Math.abs(turn(S.aim - r.line)) < .01 ? r.linePace : Greens.pace(site, S.at, S.pin, S.aim)) / S.range; }
-    else if (asPlanned) S.need = 1; else if (S.goal) { const p = Phys.need(S.club.id, site, S.at, S.aim, S.goalD, { pace: save.reach, height: S.height, lie: S.lie, wind: windOn() }); S.need = p && p <= S.scale * 1.12 ? p / S.scale : null; }
+    else if (asPlanned) S.need = 1; else if (S.goal) { const p = Phys.need(S.club.id, site, S.at, S.aim, S.goalD, { pace: save.reach, gear: ballFlight, height: S.height, lie: S.lie, wind: windOn() }); S.need = p && p <= S.scale * 1.12 ? p / S.scale : null; }
     if (S.need && save.assist !== 'pro') el.style.cssText = `display:block;left:${14 + Math.min(S.need, 1.12) * 72}%`; zone(S.need ?? 1); drawGuide();
   }
   function ready() {
@@ -203,49 +257,60 @@ window.startGame = async progress => {
     const p = S.goal = pinPos(S.target); S.goalD = dist2(p); S.aim = heading(S.at, p); S.club = shortest(S.goalD, S.aim) || clubOf('D');
   }
   /** the shortest club that gets there with a full swing */
-  function shortest(d, aim, ok = () => true) { for (let i = CLUBS.length - 1; i >= 0; i--) { const c = CLUBS[i]; if (c.id === 'PT' || !inBag(c) || !ok(c) || total[c.id] * YD * 1.35 < d) continue; const p = Phys.need(c.id, site, S.at, aim, d, { pace: save.reach, lie: S.lie, max: 1, wind: windOn() }); if (p) { shortest.p = p; return c; } } return null; }
+  function shortest(d, aim, ok = () => true) { for (let i = CLUBS.length - 1; i >= 0; i--) { const c = CLUBS[i]; if (c.id === 'PT' || !inBag(c) || !ok(c) || total[c.id] * YD * 1.35 < d) continue; const p = Phys.need(c.id, site, S.at, aim, d, { pace: save.reach, gear: ballFlight, lie: S.lie, max: 1, wind: windOn() }); if (p) { shortest.p = p; return c; } } return null; }
   function begin(mode) {
     Sound.start(); S.mode = mode; S.balls = MODES[mode].balls; S.shots = []; S.score = 0; S.streak = 0; S.aim = 0; S.shape = S.height = 0; S.hole = null; S.stroke = 0; last = null; document.body.classList.remove('course', 'putting'); W.grid.visible = mode === 'drive'; if (mode === 'ctp') W.setPin(3, Range.pin(3, 2 + Math.random() * 5 | 0)); if (mode === 'drive') S.club = clubOf('D'); else if (mode === 'practice') S.club = clubOf('7i'); $('title').hidden = true; $('hud').hidden = false; newWind(); clearMonitor(); talk('welcome', { mode: 'range' }); ready(); canvas.focus({ preventScroll: true });
     if (mode === 'ctp') say('165 yards, number 6', `Best of the field: ${U.close(FIELD[0][1])}`, 3200); if (mode === 'target') say('Hit the lit green', 'Closer to the flag scores more', 3000); if (mode === 'drive') say('Keep it in the grid', '50 yards wide, longest one counts', 3000);
   }
   function title() {
     clearPartners(); ballM.material.color.copy(W.ballMat.color);
-    if (window.Wardrobe && onCourse()) dress(roster.matt);
+    if (onCourse() || golfer !== roster.matt) dress(roster.matt);
+    equip(roster.matt);
     $('turnBadge').hidden = true; histories = []; S.state = 'title'; S.mode = 'practice'; S.fw = S.celebrate = false; sky.stop(); window.Commentary?.stop?.(); syncCommentator(); if (W !== rangeW) { const old = W; enter(rangeW); old.dispose(); if (W.season.key !== save.season) W.setSeason(save.season); else W.setLeaves(); setSky(); } Sound.scene?.('range'); Sound.surf?.(0); S.at.set(0, site.height(0, 0), 0); ball = null; S.hole = S.pin = null; grid?.hide();
     $('title').hidden = false; $('hud').hidden = true; W.ring(0, false); W.grid.visible = false; tn = 0; tg.setDrawRange(0, 0); guide.visible = false; ballM.visible = false; W.peg.visible = false; document.body.classList.remove('flying', 'course', 'putting', 'cheer'); snapCam = true; matt.group.visible = true; matt.setFooting?.(0, 0);
-    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play the course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '171 holes across the Carolinas and Pebble Beach.'}</span></button>`;
-    $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}"><b>${m.name}</b>${m.best ? `<em>${m.best(save.bests[k])}</em>` : ''}<span>${m.text}</span></button>`).join(''); S.club = clubOf('7i'); matt.setClub(S.club); bag(true);
+    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play a course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '171 holes across the Carolinas and Pebble Beach.'}</span></button>`;
+    S.club = clubOf('7i'); matt.setClub(S.club); bag(true);
   }
 
   /* ---------------------------------------------------------------- a round of golf */
   let grid = null, round = null, info = null; // round: what is saved; info: the course's entry in Course.list
   const courseKit = () => kit ??= Promise.all([
     ...['course', 'greens', 'holemap', 'scorecard', 'multiplayer'].map(f => loadScript(`js/${f}.js`)),
-    loadScript('js/data/guest-lines.js', true).catch(() => { }) // optional, guests stay quiet without it
+    Boot.load('js/data/guest-lines.js').catch(() => { }) // optional, guests stay quiet without it
   ]).then(() => {
     document.head.append(Object.assign(document.createElement('style'), { textContent: Scorecard.css || '' }));
     grid = new Greens.Grid(stage);
   }).catch(e => { kit = null; throw e; });
-  const roster = Players.roster(() => localStorage, Scores, save);
   const coursePlayer = () => roster.find(round?.players?.[seat]?.name || round?.solo) || roster.matt;
   const inBag = c => !onCourse() || !coursePlayer().omit.includes(c.id);
   const ink = (i = seat) => palette[i] || '#fafaf6';
   let seat = 0, histories = [], palette = [];
   function syncCommentator() {
     const players = onCourse() && round?.players;
-    if (!players) return window.Commentary?.setPlayer?.(null);
+    if (!players) {
+      const p = onCourse() ? coursePlayer() : golfer;
+      return window.Commentary?.setPlayer?.(p === roster.matt ? null : 0, p === roster.matt);
+    }
     const name = Scores.tidy(players[seat]?.name);
     // The score book already maps plain "Matt" to Matt Lojko.
     window.Commentary?.setPlayer?.(seat, name === Scores.MATT || /^Matt Loyko$/i.test(name));
   }
   async function loadClothes() {
+    // Prepare the whole group before the first shot so a turn never waits on a download.
+    const profiles = round.players?.map(p => roster.find(p.name)) || [coursePlayer()];
     const outfits = round.outfits || [roster.clothing(coursePlayer())];
+    for (const p of profiles) if (p) R.initTexture(Bag.ballMap(p.equipment.ball));
+    const looks = profiles.map(p => Golf.avatars.prepare(matt, p?.appearance).catch(e => console.warn(e)));
+    await Promise.all([loadOutfits(outfits), ...looks]);
+  }
+  async function loadOutfits(outfits) {
     if (!outfits.some(Boolean)) return;
-    if (!window.Wardrobe) await loadScript('js/wardrobe.js');
+    if (!window.Wardrobe) await Boot.load('js/wardrobe.js');
     const heavy = outfits.find(Wardrobe.needs);
     if (heavy) await Wardrobe.fetch(heavy);
   }
   function dress(profile, outfit = roster.clothing(profile)) {
+    Golf.avatars.apply(matt, profile.appearance, !!window.Wardrobe);
     if (window.Wardrobe) return Wardrobe.wear(matt, outfit).catch(e => console.warn(e));
   }
   function positions() {
@@ -398,7 +463,7 @@ window.startGame = async progress => {
     const saved = rounds[Multiplayer.slot(c.id)];
     const going = (r ? `<button class="go" data-act="continue">Continue on hole ${r.n}${r.scores.some(v => v != null) ? ', ' + Scorecard.vs(r.scores, courseOf(r).holes) : ''}</button>` : '') +
       (saved ? `<button class="go" data-act="resumeGroup">Continue ${saved.players.length} players on hole ${saved.n}<small>${saved.players.map(p => esc(p.name)).join(' · ')} · ${orderText(saved.order)}</small></button>` : '');
-    open(`<h2>Play the course</h2>${playerOptions()}${going ? `<div id="continueRounds"><b>Saved at ${esc(c.short || c.name)}</b>${going}</div>` : ''}${L.length > 1 ? `<fieldset class="pick" id="courses"><legend>Which course?</legend>${L.map(x => `<label><input type="radio" name="course" value="${x.id}" ${x === c ? 'checked' : ''}><b>${esc(x.short || x.name)}</b><span>${x.holes.length} holes, par ${par(x.holes)}${x.place ? '. ' + esc(small ? x.place.split(',')[0] : x.place) : ''}</span>${book.tag(x.id)}</label>`).join('')}</fieldset>` : `<p>${esc(c.name)}. ${c.holes.length} holes at their real size and shape, par ${par(c.holes)}. ${book.best(c.id)}</p>`}
+    open(`<h2>Play a course</h2>${playerOptions()}${going ? `<div id="continueRounds"><b>Saved at ${esc(c.short || c.name)}</b>${going}</div>` : ''}${L.length > 1 ? `<fieldset class="pick" id="courses"><legend>Which course?</legend>${L.map(x => `<label><input type="radio" name="course" value="${x.id}" ${x === c ? 'checked' : ''}><b>${esc(x.short || x.name)}</b><span>${x.holes.length} holes, par ${par(x.holes)}${x.place ? '. ' + esc(small ? x.place.split(',')[0] : x.place) : ''}</span>${book.tag(x.id)}</label>`).join('')}</fieldset>` : `<p>${esc(c.name)}. ${c.holes.length} holes at their real size and shape, par ${par(c.holes)}. ${book.best(c.id)}</p>`}
       <fieldset class="pick tees"><legend>Which tees?</legend>${keys.map(([k, n]) => `<label><input type="radio" name="tee" value="${k}" ${k === tee ? 'checked' : ''}><i class="sc-tee sc-${k}"></i><b>${esc(n)}</b><span>${U.n(len(k)).toLocaleString('en-US')} ${U.u()}</span></label>`).join('')}</fieldset>
       <div class="set">${long ? sel('s_nine', 'Holes', '', [[false, `All ${c.holes.length}`], [true, 'Front nine only']], save.nine) : ''}${conditionRows()}</div><footer><button class="${going ? '' : 'go'}" data-act="start">${going ? 'Start a new round' : 'Start'}</button><button data-act="close">Back</button></footer>`);
     colorNames();
@@ -442,6 +507,7 @@ window.startGame = async progress => {
     const my = loadHole.id = (loadHole.id || 0) + 1, step = p => { bar.style.width = p * 100 + '%'; };
     try {
       await nextTick(); const [s] = await Promise.all([Course.load(round.id, h.n), World.courseTextures?.().catch(() => { }), loadClothes().catch(e => console.warn(e))]); await Season.load(save.season, s.region); if (my !== loadHole.id) return;
+      equip(coursePlayer());
       ballM.material.color.set(ink()); await dress(coursePlayer(), round.outfits?.[seat]); step(.25); await nextTick();
       const w = new World(R, Q, s); step(.4); await Promise.all([w.ready(), w.setSky({ time: save.time, weather: save.weather, wet: wetness() })]); const old = W; enter(w); if (old !== rangeW) old.dispose(); Sound.scene(s.sea === false ? 'park' : 'course'); step(.5); await nextTick();
       const p = s.pin((round.day + h.n) % s.hole.pins.length); S.pin = w.pins?.[0]?.pos || p; if (w.pins?.[0] && w.setPin) { w.setPin(0, p); S.pin = p; } const t = s.hole.tees[round.tee]; S.at.set(t[0], s.height(t[0], t[1]), t[1]); S.lie = 'tee';
@@ -475,6 +541,7 @@ window.startGame = async progress => {
     const badge = $('turnBadge');
     badge.innerHTML = `<b style="background:${ink()}">${round.order === 'scramble' ? 'Team ' + Multiplayer.team(seat) + ' · ' : ''}P${seat + 1}</b><span>${esc(active().name)}</span>`;
     badge.setAttribute('aria-label', `Player ${seat + 1}, ${active().name}. View all scorecards`);
+    equip(coursePlayer());
     dress(coursePlayer(), round.outfits?.[seat]);
     $('call').replaceChildren();
     ready(); showBalls();
@@ -496,7 +563,7 @@ window.startGame = async progress => {
   const inside = (p, m = 0) => p.x > site.X0 + m && p.x < site.X0 + site.W - m && p.z > site.Z0 + m && p.z < site.Z0 + site.D - m;
   /** one clean shot in today's wind (calm on Unforgiving) over the real ground and through the trees: where does it end? */
   function preview(c, power, aim) {
-    const { v, w } = Phys.vectors(Phys.launch(c.id, { pace: save.reach, power, aim, lie: S.lie })), b = new Phys.Ball({ x: S.at.x, y: S.at.y + .03, z: S.at.z }, v, w, site, windOn()); let wood = false;
+    const { v, w } = Phys.vectors(Phys.launch(c.id, { pace: save.reach, gear: ballFlight, power, aim, lie: S.lie })), b = new Phys.Ball({ x: S.at.x, y: S.at.y + .03, z: S.at.z }, v, w, site, windOn()); let wood = false;
     for (let t = 0; t < 20 && (b.state === 'air' || b.state === 'roll'); t += .033) { const p0 = b.p; b.step(.033); if (b.state === 'air' && obsP?.hit(p0, b, .033)) wood = true; if (!inside(b.p)) return { x: b.p.x, z: b.p.z, type: 'water', wood }; }
     return { x: b.p.x, z: b.p.z, type: b.state === 'water' ? 'water' : lieOf(b.p.x, b.p.z), wood };
   }
@@ -506,14 +573,14 @@ window.startGame = async progress => {
     const D = dist2pin(), at = S.at, loft = c => c.loft || 0; S.shape = S.height = 0; S.read = null; S.goal = S.pin; S.goalD = D; S.aim = S.base = heading(at, S.pin); S.layup = false; S.scale = 1; S.dry = { x: at.x, z: at.z }; const isGreen = S.lie === 'green' || (S.lie === 'fringe' && D < 12); S.windAim = false; setGreen(isGreen); if (isGreen) { S.club = clubOf('PT'); if (save.assist === 'easy' && S.read) S.aim = S.read.line; return; } // Forgiving: the caddie lines the putt up
     const ok = c => c.id !== 'PT' && (S.lie === 'tee' || loft(c) >= { sand: 30, heavy: 28, rough: 21, path: 24 }[S.lie] || (!(S.lie in { sand: 1, heavy: 1, rough: 1, path: 1 }) && c.id !== 'D'));
     const c = shortest(D, S.aim, ok) || null; let p = shortest.p, t = c && preview(c, p, S.aim); if (D < 30) { S.club = clubOf('54'); return setScale(D); }
-    if (c && windOn() && Math.hypot(S.wind.x, S.wind.z) > .45) { const h = head(S.base); for (let i = 0; i < 2; i++) { const side = (t.x - at.x) * -h.z + (t.z - at.z) * h.x; S.aim = turn(S.aim - Math.atan2(side, D) / rad); p = Phys.need(c.id, site, at, S.aim, D, { pace: save.reach, lie: S.lie, max: 1.05, wind: windOn() }) || p; t = preview(c, p, S.aim); } S.base = S.aim; S.windAim = true; } // aim off for a crosswind
+    if (c && windOn() && Math.hypot(S.wind.x, S.wind.z) > .45) { const h = head(S.base); for (let i = 0; i < 2; i++) { const side = (t.x - at.x) * -h.z + (t.z - at.z) * h.x; S.aim = turn(S.aim - Math.atan2(side, D) / rad); p = Phys.need(c.id, site, at, S.aim, D, { pace: save.reach, gear: ballFlight, lie: S.lie, max: 1.05, wind: windOn() }) || p; t = preview(c, p, S.aim); } S.base = S.aim; S.windAim = true; } // aim off for a crosswind
     if (c && !t.wood && (t.type !== 'water' || D < 130) && flat(t, S.pin) < Math.max(25, D * .3)) { S.club = c; return setScale(D); }
     let best = null; const fits = CLUBS.filter(x => inBag(x) && ok(x) && total[x.id] * YD < D + 15), bag = fits.length ? fits.slice(0, 6) : [clubOf('54')], left = remain(at);
     for (const x of bag) { const reach = Math.min(total[x.id] * YD, D); if (reach < D * .25 && bag.length > 1) continue; const q = along(Math.max(0, left - reach)), a0 = heading(at, q); for (const off of [0, -4, 4, -8, 8, -13, 13]) { const a = a0 + off, e = preview(x, 1, a), h = head(a), d = flat(at, e); let cost = remain(e) + (HAZARD[e.type] || 0) + (e.wood ? 90 : 0); for (const [l, f] of [[-.08, 0], [.08, 0], [-.14, -.03], [.14, -.03], [0, -.05], [0, -.10], [0, .06]]) cost += .28 * risk(e.x - h.z * d * l + h.x * d * f, e.z + h.x * d * l + h.z * d * f); if (!best || cost < best.cost) best = { cost, c: x, a, e, d }; } }
     if (!best) { S.club = c || clubOf('54'); return; } S.club = best.c; S.aim = S.base = turn(best.a); S.windAim = false; S.goal = { x: best.e.x, z: best.e.z }; S.goalD = best.d; S.layup = true; S.planned = best.c;
   }
   /** use as much of the club as the shot needs, so a short one still gets most of the meter */
-  function setScale(d) { const c = S.club; if (c.loft < 30) { S.scale = 1; return; } const p = Phys.need(c.id, site, S.at, S.aim, d, { pace: save.reach, lie: S.lie, wind: windOn() }) || .03; S.scale = p > .58 ? 1 : p > .28 ? SIZES.pitch : SIZES.chip; S.needClub = null; }
+  function setScale(d) { const c = S.club; if (c.loft < 30) { S.scale = 1; return; } const p = Phys.need(c.id, site, S.at, S.aim, d, { pace: save.reach, gear: ballFlight, lie: S.lie, wind: windOn() }) || .03; S.scale = p > .58 ? 1 : p > .28 ? SIZES.pitch : SIZES.chip; S.needClub = null; }
   function setGreen(on) { // putting view: flag out, slopes drawn, meter in feet
     document.body.classList.toggle('putting', on); W.flagOut?.(on); if (!on) { grid.hide(); return; } const D = dist2pin(), ft = D / FT; const m = save.units === 'm', q = m ? D : ft; S.range = ((m ? [1.2, 2, 4, 6, 8, 12, 20, 24, 36, 48] : [4, 8, 12, 20, 32, 40, 60, 80, 120, 160]).find(r => r >= q * 1.35) || (m ? 48 : 160)) * (m ? 1 : FT); S.read = Greens.read(site, S.at, S.pin, save.units); if (D > .45) grid.show(site, S.at, S.pin); else grid.hide();
     const n = save.units === 'm' ? S.range : S.range / FT, dp = n < 8 ? 1 : 0; $('feet').innerHTML = [.25, .5, .75, 1].map(k => `<span style="left:${14 + k * 72}%">${(n * k).toFixed((n * k) % 1 ? dp : 0)}${k === 1 ? (save.units === 'm' ? ' m' : ' ft') : ''}</span>`).join('');
@@ -638,7 +705,7 @@ window.startGame = async progress => {
     const k = ERR[save.assist]; if (putting()) return { dist: Math.max(.05, S.bar * S.range * (1 + gauss() * .025 * k) * lerp(.94, 1, speed)), face: err * 1.5 * k + line * .4 * k + gauss() * .22 * k, aim: S.aim, pure: Math.abs(err) < .1 };
     const over = S.scale < 1 ? 0 : Math.max(0, S.bar - 1), n = (.28 + over * 4) * k * (S.scale < 1 ? .7 : 1), shape = S.shape, a = Math.abs(err);
     const path = -shape * 3.4 + line * 4.5 * k + gauss() * .45 * n, face = -shape * 1.5 + err * 5.5 * k + line * 2.2 * k + gauss() * .42 * n;
-    return { power: Math.min(S.power, 1.08) * lerp(.72, 1, speed), pace: save.reach, face, path, toe: clamp(err * .55 * k + gauss() * .16 * n, -1, 1), high: clamp(gauss() * .20 * n - a * a * .65 * k * Math.sign(gauss()), -1, 1), height: S.height, aim: S.aim, lie: S.lie, rng: Math.random, pure: a < .10 && over < .03 && speed > .9 };
+    return { power: Math.min(S.power, 1.08) * lerp(.72, 1, speed), pace: save.reach, gear: ballFlight, face, path, toe: clamp(err * .55 * k + gauss() * .16 * n, -1, 1), high: clamp(gauss() * .20 * n - a * a * .65 * k * Math.sign(gauss()), -1, 1), height: S.height, aim: S.aim, lie: S.lie, rng: Math.random, pure: a < .10 && over < .03 && speed > .9 };
   }
   const win = () => WIN[save.assist] || WIN.normal, contact = () => .66 + win().W - .13; // contact moves with the window, so a late press has the whole window too
   /** meter: seconds off the strip (+ = late) -> -1..1, with a dead zone that counts as perfect */
@@ -678,7 +745,7 @@ window.startGame = async progress => {
     else {
       if (o.pure) { o.toe *= .3; o.high *= .3; } const L = Phys.launch(S.club.id, o), { v, w } = Phys.vectors(L); shot = { ...L, clubPath: L.path, club: S.club, o, pts: [], t: 0 }; ball = new Phys.Ball({ x: a.x, y: ballM.position.y, z: a.z }, v, w, site, S.wind);
       Sound.hit(type, clamp(L.ballSpeed / 130, .15, 1), clamp(L.smash / (std[S.club.id].smash || 1), .3, 1) ** 4); if (S.lie === 'sand') burst(V(a.x, a.y + .01, a.z), 40, [.75, .66, .50], 1.5, 2.8, .02, h); else if (type === 'iron' || type === 'wedge') burst(V(a.x + h.x * .06, a.y + .01, a.z + h.z * .06), S.scale < 1 ? 8 : 26, [.10, .13, .04], 1.2, 2.1 * S.scale, .014, h); else burst(V(a.x, a.y + .01, a.z), 7, [.14, .18, .06], .7, .9, .009, h); if (S.lie === 'tee' && matt.tee > .02) W.peg.rotation.set(.9, .4, 1.1);
-      $('shotClub').textContent = S.club.name; $('shotName').textContent = 'In the air';
+      $('shotClub').textContent = clubName(S.club); $('shotName').textContent = 'In the air';
     }
     ball.evN = 0; S.state = 'flight'; S.t = 0; tn = 0; tm.uniforms.a.value = putting() ? .35 : 1; trace(ball.p); swingNote(o); document.body.classList.add('flying'); document.body.classList.remove('dragging'); seatCaption(); guide.visible = false; navigator.vibrate?.(18); if (onCourse()) score();
   }
@@ -826,8 +893,8 @@ window.startGame = async progress => {
   };
   $('clubPrev').onclick = () => club(-1); $('clubNext').onclick = () => club(1); $('btnCam').onclick = () => { scope(false); camera(); }; { const b = $('btnRange'); b.onpointerdown = e => { b.setPointerCapture(e.pointerId); look(); }; b.onpointerup = unlook; b.onpointercancel = () => scope(false); b.oncontextmenu = e => e.preventDefault(); b.onclick = e => { if (e.detail === 0) look(); }; } $('btnMenu').onclick = () => menu(); $('btnSwing').onpointerdown = e => { e.preventDefault(); click3(); }; $('btnSwing').onclick = e => { if (e.detail === 0) click3(); }; $('btnLine').onclick = caddie; for (const [id, d] of [['aimL', -1], ['aimR', 1]]) { const b = $(id); b.onpointerdown = () => { S.hold = d; nudge(d); }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => { S.hold = 0; }; b.onclick = e => { if (e.detail === 0) nudge(d); }; }
   $('shape').onclick = e => { const b = e.target.closest('button'); if (!b || S.state !== 'address') return; if (b.dataset.shape) S.shape = +b.dataset.shape; else if (b.dataset.size) { S.scale = SIZES[b.dataset.size]; need(); } else { S.height = +b.dataset.height; need(); } Sound.click(); hud(); }; $('intro').onclick = teeOff;
-  $('modes').onclick = e => { const b = e.target.closest('button'); if (b) ask(() => begin(b.dataset.mode)); }; $('play').onclick = e => { const b = e.target.closest('button'); if (b) { Sound.start(); group = newGroup(); setup(); } }; $('title').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openPanel(b.dataset.open); });
-  $('clubNow').onclick = () => { if (S.state !== 'address') return; open(`<h2>Choose a club</h2><p>Distances are carry: how far the ball flies with a full swing, before it rolls.</p><div id="clubs">${CLUBS.filter(c => onCourse() ? inBag(c) : c.id !== 'PT').map(c => `<button data-club="${c.id}" class="${c === S.club ? 'on' : ''}"><b>${c.name}</b><span>${c.id === 'PT' ? 'For the green' : U.yd(carry[c.id]) + ' carry'}</span></button>`).join('')}</div>`); };
+  $('play').onclick = e => { const b = e.target.closest('button'); if (b) { Sound.start(); group = newGroup(); setup(); } }; $('title').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openPanel(b.dataset.open); });
+  $('clubNow').onclick = () => { if (S.state !== 'address') return; open(`<h2>Choose a club</h2><p>${Players.clubSets[equipment.clubs].name} · ${Players.balls[equipment.ball].brand} ${Players.balls[equipment.ball].name}</p><div id="clubs">${CLUBS.filter(c => onCourse() ? inBag(c) : c.id !== 'PT').map(c => `<button data-club="${c.id}" class="${c === S.club ? 'on' : ''}"><b>${clubName(c)}</b><span>${c.id === 'PT' ? 'For the green' : U.yd(carry[c.id]) + ' carry'}</span></button>`).join('')}</div>`); };
 
   /* ---------------------------------------------------------------- panels */
   const dlg = $('panel'), body = $('panelBody'); let locked = false;
@@ -922,20 +989,91 @@ window.startGame = async progress => {
     };
     update();
   }
+  function practice() {
+    const people = roster.list.map((p, i) => `<option value="${i}" ${p === roster.matt ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    const modes = Object.entries(MODES).map(([k, m]) =>
+      `<button data-mode="${k}"><b>${k === 'practice' ? 'Driving range' : m.name}</b>${m.best ? `<em>${m.best(save.bests[k])}</em>` : ''}<span>${m.text}</span></button>`).join('');
+    open(`<h2>Practice</h2><label class="practiceWho">Player <select id="practicePlayer">${people}</select></label>
+      <nav id="modes" aria-label="Practice modes">${modes}</nav>
+      <p id="practiceStatus" role="status" hidden></p><footer><button data-act="close">Back</button></footer>`);
+    $('modes').onclick = async e => {
+      const button = e.target.closest('[data-mode]');
+      if (!button || button.disabled) return;
+      const p = roster.list[+$('practicePlayer').value], mode = button.dataset.mode;
+      const status = $('practiceStatus'), controls = body.querySelectorAll('select, [data-mode]');
+      const current = () => dlg.open && button.isConnected && S.state === 'title';
+      if (p !== roster.matt) {
+        controls.forEach(c => c.disabled = true);
+        status.hidden = false;
+        status.textContent = 'Getting your clubs ready…';
+        try {
+          await Promise.all([loadOutfits([p.outfit]), Golf.avatars.prepare(matt, p.appearance),
+            Boot.load('js/data/guest-lines.js').catch(() => { })]);
+          if (!current()) return;
+        } catch {
+          status.textContent = 'Couldn’t load this golfer. Try again.';
+          controls.forEach(c => c.disabled = false);
+          return;
+        }
+      }
+      ask(() => {
+        close();
+        equip(p);
+        if (p !== roster.matt) dress(p);
+        ballM.material.color.set(Players.colors[p.color][1]);
+        syncCommentator();
+        begin(mode);
+      });
+    };
+  }
+  const controlRows = prefs => `${sel('s_reach', 'Swing distance', 'Sets how far every club goes', [[.9, 'Shorter'], [1, 'Standard'], [1.1, 'Longer']], prefs.reach)}<label for="s_mouseSensitivity">Mouse swing sensitivity <output id="s_mouseSensitivity_value" for="s_mouseSensitivity">${prefs.mouseSensitivity}%</output><small>Finish left to draw or hook, right to fade or slice. 0% turns off mouse curve. 100% is standard.</small></label><input id="s_mouseSensitivity" type="range" min="0" max="200" step="5" value="${prefs.mouseSensitivity}">${sel('s_assist', 'Forgiveness', 'Forgiving lines up putts and slows the meter. Unforgiving hides the target tick.', ASSIST.map(a => [a[0], a[1]]), prefs.assist)}${sel('s_units', 'Distances', '', [['yd', 'Yards'], ['m', 'Metres']], prefs.units)}${sel('s_follow', 'Ball camera', '', [[true, 'Follow the ball'], [false, 'Stay with golfer']], prefs.follow)}`;
+  function playerControls(p) {
+    const prefs = p === roster.matt ? save : p.controls;
+    open(`<h2 class="groupNote">Player settings · ${esc(p.name)}</h2><div class="set" data-personal>${controlRows(prefs)}</div>
+      <p id="controlError" role="alert" hidden>Couldn’t save on this device.</p>
+      <footer><button class="go" data-act="profileBack">Done</button></footer>`);
+  }
   const panels = {
-    feedback,
-    settings() { open(`<h2>Settings</h2><div class="set">${conditionRows()}<hr>${sel('s_reach', 'Swing distance', 'Sets how far every club goes', [[.9, 'Shorter'], [1, 'Matt’s own'], [1.1, 'Longer']], save.reach)}<label for="s_mouseSensitivity">Mouse swing sensitivity <output id="s_mouseSensitivity_value" for="s_mouseSensitivity">${save.mouseSensitivity}%</output><small>Finish left to draw or hook, right to fade or slice. 0% turns off mouse curve. 100% is standard.</small></label><input id="s_mouseSensitivity" type="range" min="0" max="200" step="5" value="${save.mouseSensitivity}">${sel('s_assist', 'Forgiveness', 'Forgiving: wide timing, slow meter, putts lined up. Unforgiving: tight timing, no tick', ASSIST.map(a => [a[0], a[1]]), save.assist)}${sel('s_units', 'Distances', '', [['yd', 'Yards'], ['m', 'Metres']], save.units)}${sel('s_follow', 'Ball camera', '', [[true, 'Follow the ball'], [false, 'Stay with Matt']], save.follow)}${sel('s_quality', 'Graphics', 'Changing this reloads the game', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], save.quality)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div>${done}`); },
-    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Choose Play the course, pick two to four players and enter their names. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p><p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and the tick allows for the slope along the line you are aiming. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} aims along the line that rolls in; on Forgiving the caddie lines every putt up for you.</p><p><b>Rangefinder.</b> ${touch ? 'Tap Rangefinder' : 'Press R'} to see the flag up close, with the distance and how far up or down it is. ${touch ? 'Tap' : 'Press it'} again to go back, or hold it to look only while you hold. ${touch ? 'Drag to look left and right, and pinch' : 'Move the mouse to look left and right, and use the wheel'} to zoom. The number is the distance to whatever is in the middle: the flag, a bunker, a tree. On the green it glides slowly in to the hole.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, make a birdie or hole one from off the green.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Rangefinder: tap it, or hold it to look. Mouse or ← → to look around, wheel or ↑ ↓ to zoom</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>F</dt><dd>Follow the ball, or stay with Matt</dd><dt>Esc</dt><dd>Menu</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University or Titleist.</p>${done}`); },
-    bag() { const r = CLUBS.filter(c => save.bag[c.id]?.n); open(`<h2>My bag</h2>${Bag.display}<p>${r.length ? 'Averages from every ball hit in practice.' : 'Hit some balls in practice and your averages for each club will build up here.'}</p>${r.length ? `<table><tr><th>Club</th><th>Balls</th><th>Avg carry</th><th>Best</th><th>Avg miss</th></tr>${r.map(c => { const b = save.bag[c.id]; return `<tr><td>${c.name}</td><td>${b.n}</td><td>${U.n(b.carry / b.n)}</td><td>${U.n(b.best)}</td><td>${U.n(b.off / b.n)}</td></tr>`; }).join('')}</table>` : ''}${done}`); hideGear = Bag.inspect($('gearView'), R, W.scene.environment); },
+    practice, feedback,
+    settings() { open(`<h2>Settings</h2><div class="set">${conditionRows()}<hr><b class="settingsOwner">Playing as ${esc(golfer.name)}</b>${controlRows(save)}${sel('s_quality', 'Graphics', 'Changing this reloads the game', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], save.quality)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div>${done}`); },
+    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p><p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and the tick allows for the slope along the line you are aiming. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} aims along the line that rolls in; on Forgiving the caddie lines every putt up for you.</p><p><b>Rangefinder.</b> ${touch ? 'Tap Rangefinder' : 'Press R'} to see the flag up close, with the distance and how far up or down it is. ${touch ? 'Tap' : 'Press it'} again to go back, or hold it to look only while you hold. ${touch ? 'Drag to look left and right, and pinch' : 'Move the mouse to look left and right, and use the wheel'} to zoom. The number is the distance to whatever is in the middle: the flag, a bunker, a tree. On the green it glides slowly in to the hole.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, make a birdie or hole one from off the green.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Rangefinder: tap it, or hold it to look. Mouse or ← → to look around, wheel or ↑ ↓ to zoom</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>F</dt><dd>Follow the ball, or stay with Matt</dd><dt>Esc</dt><dd>Menu</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University, Titleist, Callaway or TaylorMade.</p>${done}`); },
+    bag() { gearPanel(golfer); },
     holes() { const back = dialogOpen && locked, cut = !round.players && S.stroke && !S.over && round.scores[S.hole.n - 1] == null; open(`<h2>Choose a hole</h2><p>${esc(info.short || info.name)}. Play them in any order.${round.players ? ' Everyone moves together. Unfinished holes keep each player’s ball.' : ''}${cut ? ` Leaving hole ${S.hole.n} now drops ${S.stroke === 1 ? 'the stroke' : `the ${S.stroke} strokes`} you’ve played on it.` : ''}</p><div id="holes">${info.holes.map((h, i) => `<button data-hole="${h.n}" class="${h.n === S.hole.n ? 'on' : ''}"${h.n === S.hole.n ? ' aria-current="true"' : ''}><b>${h.n}</b>${round.players ? groupHoleMark(h.n) : round.scores[i] == null ? '' : `<em>${round.scores[i]}</em>`}<span>Par ${h.par}, ${U.n(h.yards[round.tee])} ${U.u()}</span></button>`).join('')}</div>${back ? '<footer><button data-act="card">Back</button></footer>' : done}`, back); },
     card() {
       if (round.players) return open(`<h2>Scorecards</h2><p>${orderText(round.order)} · ${esc(active().name)}’s turn. Totals count finished holes.</p>${playerCards()}${done}`);
       open(`<h2>Scorecard</h2><p>You’re ${standing()}.</p>${Scorecard.html({ course: info, scores: round.scores, putts: round.putts, tee: round.tee, units: save.units, hole: S.hole.n })}${done}`); } };
   const book = Scores.ui({ body, open, kit: courseKit, done, units: () => save.units }); panels.scores = book.show; // recorded rounds
   /** the wardrobe: compile gets new clothes onto the graphics card before he puts them on */
+  async function editAppearance(p, button) {
+    button.disabled = true;
+    const outfit = { ...roster.clothing(p), hat: { k: 'none' } };
+    try {
+      if (!window.Wardrobe) await Boot.load('js/wardrobe.js');
+      await Promise.all([Wardrobe.fetch(outfit), Golf.avatars.prepare(matt, p.appearance)]);
+      if (!dlg.open || !button.isConnected) return;
+      await dress(p, outfit);
+      if (!dlg.open || !button.isConnected) { dress(roster.matt); return; }
+      const hide = Wardrobe.appearance({ open, matt, name: p.name, current: p.appearance, saveLook: look => {
+        p.appearance = Players.appearance(look);
+        profilePage(p);
+        $('profileError').hidden = roster.persist();
+      } });
+      hideGear = () => { hide(); dress(roster.matt); };
+    } catch (e) {
+      console.warn(e);
+      button.disabled = false;
+      button.textContent = 'Appearance unavailable · Retry';
+    }
+  }
   async function wardrobe(profile = roster.matt, fromProfile = false, slot = null) {
-    try { if (!window.Wardrobe) await loadScript('js/wardrobe.js'); } catch { return open(`<h2>Wardrobe</h2><p>His clothes didn’t load. Check your connection and try again.</p>${done}`); }
-    if (fromProfile) { await Wardrobe.fetch(roster.clothing(profile)); await dress(profile); }
+    try { if (!window.Wardrobe) await Boot.load('js/wardrobe.js'); } catch { return open(`<h2>Wardrobe</h2><p>His clothes didn’t load. Check your connection and try again.</p>${done}`); }
+    if (fromProfile) {
+      const page = body.firstElementChild;
+      await Promise.all([Wardrobe.fetch(roster.clothing(profile)), Golf.avatars.prepare(matt, profile.appearance)]);
+      if (!dlg.open || !page?.isConnected || S.state !== 'title') return;
+      await dress(profile);
+      if (!dlg.open || !page.isConnected) { dress(roster.matt); return; }
+    }
     if (S.state !== 'title') return;
     const main = profile === roster.matt;
     const hide = Wardrobe.show({ open, matt, save: main ? save : profile, store: slot != null ? () => { group.looks[slot] = profile.outfit; } : main ? store : roster.persist, prep: list => { const old = R.getRenderTarget(); R.setRenderTarget(rt); const jobs = list.map(m => R.compileAsync(m, cam, W.scene)); R.setRenderTarget(old); return settle(Promise.all(jobs)); } });
@@ -953,23 +1091,84 @@ window.startGame = async progress => {
   function players() {
     const cards = Scores.book(() => localStorage).read().cards;
     for (const c of cards) if (!c.team) roster.add(c.who);
-    open(`<h2>Players</h2><p>Choose a player to edit their wardrobe, ball and clubs. Profiles stay in this browser.</p>
+    open(`<h2>Players</h2><p>Choose a player to change their golfer, wardrobe, equipment or swing settings. Profiles stay in this browser.</p>
       <form id="addPlayer"><input type="text" id="newPlayer" maxlength="24" placeholder="Player name" aria-label="New player name" required autocomplete="off"><button class="go">Add player</button></form>
       <div id="profiles">${roster.list.map((p, i) => `<button data-profile="${i}"><i class="ballChip" style="background:${Players.colors[p.color][1]}"></i><span>${esc(p.name)}</span><strong>›</strong></button>`).join('')}</div>${done}`);
   }
   panels.players = players;
+  function gearPanel(p, fromProfile = false) {
+    const pick = { ...p.equipment };
+    const options = (list, label) => Object.entries(list).map(([id, v]) => [id, label(v)]);
+    const sets = options(Players.clubSets, v => v.name + ' ' + v.iron);
+    const balls = options(Players.balls, v => v.brand + ' ' + v.name);
+    const swatches = Object.entries(Players.bagStyles).map(([id, [label, color, trim, line]]) =>
+      `<label><input type="radio" name="bagStyle" value="${id}" ${id === pick.bag ? 'checked' : ''}>
+        <span style="--bag:${color};--trim:${trim};--line:${line}"></span>${label}</label>`).join('');
+    const rows = CLUBS.filter(c => save.bag[c.id]?.n);
+    const averages = fromProfile ? '' : rows.length ? `<details class="bagStats"><summary>Practice averages</summary>
+      <table><tr><th>Club</th><th>Balls</th><th>Avg carry</th><th>Best</th><th>Avg miss</th></tr>${rows.map(c => {
+        const b = save.bag[c.id];
+        return `<tr><td>${c.name}</td><td>${b.n}</td><td>${U.n(b.carry / b.n)}</td><td>${U.n(b.best)}</td><td>${U.n(b.off / b.n)}</td></tr>`;
+      }).join('')}</table></details>` : '<p class="fine">Hit some balls in practice to build up your averages.</p>';
+    open(`<h2 class="groupNote">My bag · ${esc(p.name)}</h2>
+      <div class="equipment">${Bag.display}
+        <div class="gearSelect">
+          ${sel('setClubs', 'Club set', '', sets, pick.clubs)}
+          ${sel('setBall', 'Ball', '', balls, pick.ball)}
+        </div>
+        <fieldset class="bagStyles"><legend>Bag style · ${Object.keys(Players.bagStyles).length} colors</legend>${swatches}</fieldset>
+        <p id="gearFeel" class="fine" aria-live="polite"></p>
+      </div>${averages}
+      <p id="equipmentError" role="alert" hidden>Couldn’t save on this device. Try again or cancel.</p>
+      <footer><button class="go" id="saveGear">Save</button><button data-act="${fromProfile ? 'profileBack' : 'close'}">Cancel</button></footer>`);
+    Bag.equip(pick, p.name);
+    const preview = Bag.inspect($('gearView'), R, W.scene.environment, W.ballMat);
+    function describe() {
+      const set = Players.clubSets[pick.clubs], ball = Players.balls[pick.ball];
+      $('gearFeel').textContent = set.name + ' · ' + set.feel + '. ' + ball.name + ' · ' + ball.feel + '.';
+    }
+    describe();
+    body.querySelector('.equipment').onchange = e => {
+      const key = { setClubs: 'clubs', setBall: 'ball', bagStyle: 'bag' }[e.target.id || e.target.name];
+      if (!key) return;
+      pick[key] = e.target.value;
+      Bag.equip(pick, p.name);
+      preview.show({ bag: 0, clubs: 2, ball: 4 }[key]);
+      describe();
+    };
+    hideGear = () => {
+      preview.dispose();
+      equip(golfer);
+    };
+    $('saveGear').onclick = () => {
+      const prev = p.equipment;
+      p.equipment = Players.equipment(pick);
+      if (!roster.persist()) {
+        p.equipment = prev;
+        $('equipmentError').hidden = false;
+        return;
+      }
+      if (fromProfile) return profilePage(p);
+      equip(p);
+      if (S.state === 'address') { place(); hud(); }
+      close();
+    };
+  }
   function profilePage(p) {
     editing = p;
     const s = p.stats, cards = Scores.book(() => localStorage).read().cards.filter(c => !c.team && Scores.key(p.name) === Scores.key(c.who));
     const records = Scores.bests(cards).map(c => `<tr><td>${esc(c.name)}</td><td>${c.holes.length}</td><td>${Scores.score(c)}</td></tr>`).join('');
     const checks = CLUBS.map(c => {
       const row = s.clubs[c.id];
-      return `<label><input type="checkbox" data-include="${c.id}" ${p.omit.includes(c.id) ? '' : 'checked'} ${Players.required(c.id) ? 'disabled' : ''}>${esc(c.name)}${row ? `<small>${U.yd(row.carry / row.n)}</small>` : ''}</label>`;
+      return `<label><input type="checkbox" data-include="${c.id}" ${p.omit.includes(c.id) ? '' : 'checked'} ${Players.required(c.id) ? 'disabled' : ''}>${esc(clubName(c, p.equipment))}${row ? `<small>${U.yd(row.carry / row.n)}</small>` : ''}</label>`;
     }).join('');
     open(`<h2 class="groupNote">${esc(p.name)}</h2>
       <div class="playerStats"><div><b>${s.shots}</b>Course shots</div><div><b>${s.putts}</b>Putts</div><div><b>${s.longest ? U.yd(s.longest) : '–'}</b>Longest drive</div></div>
       <fieldset id="ballColors"><legend>Ball color</legend>${Players.colors.map(([name, color], i) => `<label title="${name}" style="--paint:${color}"><input type="radio" name="paint" value="${i}" aria-label="${name}" ${i === p.color ? 'checked' : ''}></label>`).join('')}</fieldset>
-      <button data-act="profileDress">Change outfit</button>
+      <button data-act="profileLook" class="playerLook"><b>Appearance</b><span>Body, face &amp; hair</span><strong>›</strong></button>
+      <button data-act="profileDress" class="playerLook"><b>Wardrobe</b><span>Clothing, shoes &amp; hats</span><strong>›</strong></button>
+      <button data-act="profileControls" class="playerLook"><b>Player settings</b><span>Mouse swing sensitivity, distance &amp; assists</span><strong>›</strong></button>
+      <button data-act="profileGear" class="playerLook"><b>My bag</b><span>${Players.clubSets[p.equipment.clubs].name} · ${Players.bagStyles[p.equipment.bag][0]} · ${Players.balls[p.equipment.ball].name}</span><strong>›</strong></button>
       <details class="personalBag"><summary>Clubs and average carry</summary><p class="fine">Choose the clubs available on the course. Everyone carries a 54° wedge and putter.</p><div>${checks}</div></details>
       <div><b>Personal bests</b>${records ? `<table><tr><th>Course</th><th>Holes</th><th>Score</th></tr>${records}</table>` : '<p class="fine">Record an individual scorecard to see your best rounds here.</p>'}</div>
       <p id="profileError" role="alert" hidden>Couldn’t save changes to this browser.</p>
@@ -1018,11 +1217,14 @@ window.startGame = async progress => {
     const b = e.target.closest('button'); if (!b) return; Sound.click(); if (b.dataset.assist) { save.assist = b.dataset.assist; save.asked = true; store(); close(); const n = ask.next; ask.next = null; n?.(); return; } if (b.dataset.club) { const c = clubOf(b.dataset.club); close(); pickClub(c); } if (b.dataset.open) openPanel(b.dataset.open);
     if (b.dataset.outfit != null) {
       const i = +b.dataset.outfit;
-      return wardrobe({ outfit: groupLooks()[i] }, true, i).catch(() => { b.textContent = 'Try again'; });
+      return wardrobe({ outfit: groupLooks()[i], appearance: roster.find(group.names[i])?.appearance }, true, i).catch(() => { b.textContent = 'Try again'; });
     }
     if (b.dataset.act === 'outfitBack') return setup();
     if (b.dataset.profile != null) return profilePage(roster.list[+b.dataset.profile]);
     if (b.dataset.act === 'profileBack') return profilePage(editing);
+    if (b.dataset.act === 'profileControls') return playerControls(editing);
+    if (b.dataset.act === 'profileGear') return gearPanel(editing, true);
+    if (b.dataset.act === 'profileLook') return editAppearance(editing, b);
     if (b.dataset.act === 'profileDress') return wardrobe(editing, true).catch(() => { b.textContent = 'Outfit unavailable. Try again'; });
     if (b.dataset.ball != null) {
       if (!Multiplayer.choose(round, S.hole.n, +b.dataset.ball)) return;
@@ -1062,8 +1264,30 @@ window.startGame = async progress => {
       return;
     }
     if (e.target.matches('#soloPlayer,input[name=players],input[name=order],input[data-player]')) return groupInput(e.target);
-    if (e.target.name === 'tee') { save.tees[save.course] = e.target.value; return store(); } if (e.target.name === 'course') return setup(e.target.value); const k = e.target.id.slice(2), v = e.target.value; if (!k || !(k in DEF)) return; save[k] = typeof DEF[k] === 'number' ? +v : typeof DEF[k] === 'boolean' ? v === 'true' : v; if (k === 'wet') save.wetPick = true; if (k === 'season') save.seasonPick = v !== nowSeason(); if (k === 'weather') { save.wetPick = false; const w = $('s_wet'); if (w) w.value = wetness(); } store();
-    if (k === 'mouseSensitivity') { $('s_mouseSensitivity_value').value = save[k] + '%'; return; }
+    if (e.target.name === 'tee') { save.tees[save.course] = e.target.value; return store(); }
+    if (e.target.name === 'course') return setup(e.target.value);
+    if (!e.target.id.startsWith('s_')) return;
+    const k = e.target.id.slice(2), v = e.target.value;
+    if (!k || !Object.hasOwn(DEF, k)) return;
+    const value = typeof DEF[k] === 'number' ? +v : typeof DEF[k] === 'boolean' ? v === 'true' : v;
+    if (k === 'mouseSensitivity') $('s_mouseSensitivity_value').value = value + '%';
+    const personal = e.target.closest('[data-personal]');
+    if (personal && editing !== roster.matt) {
+      editing.controls[k] = value;
+      $('controlError').hidden = roster.persist();
+      return;
+    }
+    save[k] = value;
+    if (k === 'assist') save.asked = true;
+    if (golfer !== roster.matt && Object.hasOwn(golfer.controls, k)) {
+      golfer.controls[k] = value;
+      roster.persist();
+    }
+    if (k === 'wet') save.wetPick = true;
+    if (k === 'season') save.seasonPick = v !== nowSeason();
+    if (k === 'weather') { save.wetPick = false; const w = $('s_wet'); if (w) w.value = wetness(); }
+    store();
+    if (k === 'mouseSensitivity') return;
     if (k === 'season') { changeSeason(); body.querySelectorAll('.fall').forEach(x => { x.hidden = save.season !== 'fall'; }); }
     if (k === 'leaves' || k === 'litter') {
       $(e.target.id + '_value').value = Math.round(save[k] * 100) + '%';
@@ -1093,7 +1317,7 @@ window.startGame = async progress => {
       if (S.read && Math.abs(turn(S.aim - caddieAim())) < .01) return [at ? 'At the hole' : `${n} ${m < 0 ? 'left' : 'right'}`, 'Caddie’s line']; return at ? ['At the hole', ''] : [n, side]; }
     return Math.abs(d) < .05 ? [onCourse() ? (S.layup ? 'Best line' : S.windAim ? 'Wind line' : 'At the pin') : S.target >= 0 ? 'At the flag' : 'Centre', onCourse() && S.windAim && !S.layup ? 'With the wind' : 'Aim'] : [`${Math.abs(d).toFixed(1)}° ${d < 0 ? 'left' : 'right'}`, 'Reset aim']; };
   function hud() {
-    $('btnRange').textContent = onCourse() && putting() ? small ? 'Hole' : 'See the hole' : small ? 'Range' : 'Rangefinder'; const putt = putting(), c = onCourse(), sizes = c && !putt && S.club.loft >= 30; $('clubName').textContent = small ? S.club.name.replace('hybrid', 'hyb.').replace('Pitching wedge', 'PW').replace(' wedge', '').replace(/.*putter/i, 'Putter') : S.club.name; $('clubCarry').textContent = putt ? small ? 'Green' : 'For the green' : S.scale < 1 ? `Up to ${U.yd(carry[S.club.id] * S.scale)}` : U.yd(carry[S.club.id]) + (small ? '' : ' carry'); const [o, l] = offLine(); $('aimText').textContent = o; $('aimNote').textContent = l; { const b = $('aimBack'); b.hidden = !small || (putt ? o === 'At the hole' : l !== 'Reset aim'); b.textContent = o + ' ↺'; b.setAttribute('aria-label', `Aim ${o}. Reset aim`); $('btnMore').classList.toggle('set', !putt && (S.shape || S.height || (sizes && S.scale < 1) ? true : false)); }
+    $('btnRange').textContent = onCourse() && putting() ? small ? 'Hole' : 'See the hole' : small ? 'Range' : 'Rangefinder'; const putt = putting(), c = onCourse(), sizes = c && !putt && S.club.loft >= 30; $('clubName').textContent = small ? clubName(S.club).replace('hybrid', 'hyb.').replace('Pitching wedge', 'PW').replace(' wedge', '').replace(/.*putter/i, 'Putter') : clubName(S.club); $('clubCarry').textContent = putt ? small ? 'Green' : 'For the green' : S.scale < 1 ? `Up to ${U.yd(carry[S.club.id] * S.scale)}` : U.yd(carry[S.club.id]) + (small ? '' : ' carry'); const [o, l] = offLine(); $('aimText').textContent = o; $('aimNote').textContent = l; { const b = $('aimBack'); b.hidden = !small || (putt ? o === 'At the hole' : l !== 'Reset aim'); b.textContent = o + ' ↺'; b.setAttribute('aria-label', `Aim ${o}. Reset aim`); $('btnMore').classList.toggle('set', !putt && (S.shape || S.height || (sizes && S.scale < 1) ? true : false)); }
     document.querySelectorAll('#shape button').forEach(b => { b.classList.toggle('on', b.dataset.shape ? +b.dataset.shape === S.shape : b.dataset.size ? SIZES[b.dataset.size] === S.scale : +b.dataset.height === S.height); if (b.dataset.size) b.hidden = !sizes; if (b.dataset.shape) b.hidden = sizes; });
     const w = S.wind, s = Math.hypot(w.x, w.z) / Phys.MPH; { const [v, u] = save.units === 'm' ? [(s * 1.609).toFixed(0), 'km/h'] : [s.toFixed(0), 'mph']; $('windText').innerHTML = small ? `${v}<small>${u}</small>` : `${v} ${u}`; } $('windArrow').setAttribute('transform', `rotate(${Math.atan2(w.x, -w.z) / rad - S.aim})`); $('windArrow').style.opacity = s < .5 ? .2 : 1;
     const how = small && coarse ? 'Slide to aim. Pull down, flick up to swing.' : coarse ? 'Slide sideways to aim. Pull down and flick up to swing.' : 'Drag sideways to aim. Drag down and flick up to swing.', learn = save.good < 3 || (S.badRun || 0) >= 2; let t = learn ? how : ''; // until three good swings, and again after two bad ones
@@ -1182,7 +1406,7 @@ window.startGame = async progress => {
 
   /* ---------------------------------------------------------------- loop */
   const stand = matt.stand(); let prev = performance.now(), fpsT = 0, fpsN = 0, fpsC = 0;
-  function golfer(dt) {
+  function updateGolfer(dt) {
     if (!matt.group.visible) return; const { top: TOP, hit: HIT, end: END } = matt.T; matt.update(dt); const at = cam.position; if (S.state === 'title') { const w = window.Wardrobe; matt.group.rotation.y = .10 + (w?.turn(dt) || 0); matt.group.position.set(0, S.at.y, 0); matt.smile = damp(matt.smile, .86, 4, dt); const to = at.clone().sub(matt.group.position).applyAxisAngle(UP, -matt.group.rotation.y); w?.look(to); matt.pose(stand, { lookAt: to, lookW: 1 }); w?.after(matt); return; }
     if (S.state === 'address' || S.state === 'load') { if (S.ease) { S.pose = damp(S.pose, 0, 9, dt); if (S.pose < .004) { S.pose = 0; S.ease = false; } } else if (!meter) S.pose = 0; const t = matt.time % 9, w = smoothstep(t, 5.6, 6.1) * (1 - smoothstep(t, 7.4, 8.0)), wag = putting() ? 0 : Math.max(0, Math.sin((t - 2) * 3.1)) * (t > 2 && t < 4.05 ? 1 : 0) * .035, far = putting() ? S.goalD : 60; matt.smile = damp(matt.smile, .1, 3, dt); matt.pose(matt.sample(S.pose * TOP + (S.pose ? 0 : wag)), { lookAt: V(far, putting() ? 0 : 1.0, matt.ball.z - (putting() ? 0 : .3)), lookW: w * .85 }); return; }
     if (S.state === 'back') { if (meter) { meter.t += dt; const u = meter.t / meter.fill; meter.p = u < 1.12 ? u : 1.12; S.want = meter.p; bar(meter.p); if (u > 1.25) { meter.phase = 2; meter.from = 1.12; meter.lock = performance.now() + 150; /* a power press just too late is not the strike */ down(1.12, contact()); $('mSet').style.cssText = 'display:block;left:94.6%'; zone(1.12); tip(`${coarse ? 'Tap' : 'Press'} as the red marker reaches HIT`); } } S.pose = damp(S.pose, Math.min(back(S.want), 1.04), meter ? 40 : 16, dt); if (S.state === 'back') { matt.pose(matt.sample(S.pose * TOP)); return; } }
@@ -1228,7 +1452,7 @@ window.startGame = async progress => {
   }
   function frame(dt) {
     if (S.state === 'address' && !dialogOpen) { const a = (HOLD.arrowright || HOLD.d || S.hold > 0 ? 1 : 0) - (HOLD.arrowleft || HOLD.a || S.hold < 0 ? 1 : 0); place.hold = !!a || !!drag?.aim; if (a) S.scope && !S.scope.glide ? S.scope.yaw = clamp(S.scope.yaw + a * dt * fov * .5, -85, 85) : aim(a * dt * (putting() ? 3 : 7)); if (S.scope) { const z = (HOLD.arrowdown || HOLD.s ? 1 : 0) - (HOLD.arrowup || HOLD.w ? 1 : 0); if (z) zoomGlass(Math.exp((S.scope.glide ? -z : z) * dt * 1.4)); } S.idle += dt; if (S.idle > 30) { S.idle = -60; talk('idle', { mode: S.mode }); } }
-    if (!dialogOpen || S.state === 'title') { golfer(dt); flight(dt); } const ft = S.t - (S.fwAt || 0), lit = S.state === 'result' && S.fw && S.fwSent && ft > .35 && ft < 6.2 ? 1 : 0; S.dim = damp(S.dim || 0, lit, 2.6, dt); const ex = 1 - .74 * S.dim; R.toneMappingExposure = (W.time?.exp || 1) * ex; grade.uniforms.sat.value = 1.22 * (W.time?.sat ?? 1); sky.m.uniforms.gain.value = 1 / ex; sky.update(dt, innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2))); stepParts(dt); if (S.state !== 'flight' && S.state !== 'result') { S.cut = S.cutM = false; S.fd = S.pd = null; }
+    if (!dialogOpen || S.state === 'title') { updateGolfer(dt); flight(dt); } const ft = S.t - (S.fwAt || 0), lit = S.state === 'result' && S.fw && S.fwSent && ft > .35 && ft < 6.2 ? 1 : 0; S.dim = damp(S.dim || 0, lit, 2.6, dt); const ex = 1 - .74 * S.dim; R.toneMappingExposure = (W.time?.exp || 1) * ex; grade.uniforms.sat.value = 1.22 * (W.time?.sat ?? 1); sky.m.uniforms.gain.value = 1 / ex; sky.update(dt, innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2))); stepParts(dt); if (S.state !== 'flight' && S.state !== 'result') { S.cut = S.cutM = false; S.fd = S.pd = null; }
     if (S.scope) { const s = S.scope; s.t += dt; s.m = damp(s.m, s.want, s.want === 13 ? .9 : 7, dt); if (S.state !== 'address' || dialogOpen) scope(false); } { const s = S.scope?.glide ? S.scope : null, z = S.zoom || 0; S.zoom = S.state !== 'address' ? 0 : s?.want != null ? damp(z, s.want, 5, dt) : clamp(z + dt / (s ? 3.4 : -.9), 0, s ? Math.max(1, z) : 2); const g = S.glass ||= { yaw: 0, pitch: 0 }; for (const k of ['yaw', 'pitch']) { g[k] = damp(g[k], s ? s[k] : 0, 9, dt); if (Math.abs(g[k]) < .01) g[k] = 0; } } // slowly in, quicker back; the wheel takes over from the glide
     const [p, l, f, k] = camTarget(dt), e = snapCam || k > 1e8 ? 1 : 1 - Math.exp(-k * dt); cp.lerp(p, e); cl.lerp(l, snapCam || k > 1e8 ? 1 : 1 - Math.exp(-(k + 3) * dt)); fov = snapCam || k > 1e8 ? f : lerp(fov, f, e); snapCam = false; cam.position.copy(cp); cam.lookAt(cl); const near = site.course && (S.state === 'fly' || document.body.classList.contains('scoping') || (S.state === 'flight' && !putting())) ? .2 : .05; if (Math.abs(cam.fov - fov) > .01 || cam.near !== near) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
     if (marks.length) markBalls();

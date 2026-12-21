@@ -56,7 +56,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     }
     await open();
     assert.equal(await p.evaluate(() => GAME.save.mouseSensitivity), 100);
-    await p.click('[data-mode=practice]');
+    await p.click('[data-open=practice]'); await p.click('[data-mode=practice]');
     const straight = await swing(0), left = await swing(-60), right = await swing(20), late = await swing(40, true);
     assert.ok(Math.abs(straight.axis) < 2);
     assert.ok(Math.abs(straight.carry - 140) < 2, 'pausing at the top keeps full power');
@@ -70,7 +70,7 @@ const assert = require('node:assert/strict'), path = require('node:path'), { pat
     await sensitivity('Home', 0);
     await open();
     assert.equal(await p.evaluate(() => GAME.save.mouseSensitivity), 0);
-    await p.click('[data-mode=practice]');
+    await p.click('[data-open=practice]'); await p.click('[data-mode=practice]');
     const off = await swing(-60);
     assert.match(off.note, /curve off/);
     assert.ok(Math.abs(off.axis) < 2);
