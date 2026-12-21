@@ -87,7 +87,7 @@ const K = [
   { t: TOP, p: [-.014, .004, 0], py: -46, pl: 20, ps: 2, cy: -95, cl: 37, cs: -4, h: [-.40, 1.66, -.06], r: .97, s: [.93, .20, .30], f: [-.22, .88, .42], heel: 0, lk: 0, lh: .025 },
   { t: .985, p: [.045, -.022, 0], py: -14, pl: 22, ps: -2, cy: -58, cl: 39, cs: 4, h: [-.60, 1.20, .16], r: .985, s: [-.12, .74, -.66], f: [.62, .58, .53], heel: 0, lk: 0, lh: 0 },
   { t: 1.075, p: [.085, -.012, .01], py: 18, pl: 20, ps: -4, cy: -14, cl: 39, cs: 11, h: [-.26, .84, .36], r: .99, s: [-.93, .02, -.10], f: [.12, -.12, .98], heel: .03, lk: 0, lh: 0 },
-  { t: HIT, p: [.105, .012, .02], py: 40, pl: 17, ps: -5, cy: 16, cl: 38, cs: 15, h: 'hit', r: .995, s: 'hit', f: [1, 0, 0], heel: .055, lk: 0, lh: 0 },
+  { t: HIT, p: [.105, .012, .02], py: 40, pl: 17, ps: -5, cy: 15, cl: 42, cs: 10, h: 'hit', r: .995, s: 'hit', f: [1, 0, 0], heel: .055, lk: 0, lh: 0 },
   { t: 1.19, p: [.115, .014, .02], py: 55, pl: 14, ps: -4, cy: 44, cl: 36, cs: 18, h: [.50, .92, .36], r: .99, s: [.94, -.04, .24], f: [.10, .45, -.88], heel: .085, lk: .12, lh: 0 },
   { t: 1.28, p: [.125, .014, .015], py: 68, pl: 10, ps: -2, cy: 72, cl: 29, cs: 16, h: [.64, 1.26, .12], r: .97, s: [.20, .90, -.39], f: [.66, -.42, -.62], heel: .12, lk: .5, lh: 0 },
   { t: 1.48, p: [.14, .012, 0], py: 82, pl: 4, ps: 0, cy: 100, cl: 13, cs: 8, h: [.44, 1.66, -.22], r: .80, s: [-.63, .72, .28], f: [.39, .61, -.69], heel: .165, lk: .92, lh: 0 },
@@ -142,7 +142,17 @@ class Golfer {
     }
     this.expressionMeshes = Object.values(this.mesh);
     const R = this.R = n => V(...D.bones[this.idx[n]].head);
-    this.armLen = {}; for (const s of 'LR') this.armLen[s] = [R('upperarm01.' + s).distanceTo(R('lowerarm01.' + s)), R('lowerarm01.' + s).distanceTo(R('wrist.' + s))];
+    // The wrist-to-shoulder reach is short for this rig's height. Extend
+    // both arm segments evenly, leaving hands and grip size unchanged.
+    this.armLen = {};
+    const reachScale = 1.085;
+    for (const s of 'LR') {
+      const elbow = R('lowerarm01.' + s);
+      this.armLen[s] = [elbow.distanceTo(R('upperarm01.' + s)) * reachScale, elbow.distanceTo(R('wrist.' + s)) * reachScale];
+      for (const part of ['upperarm02', 'lowerarm01', 'lowerarm02', 'wrist']) {
+        this.bones[this.idx[part + '.' + s]].position.multiplyScalar(reachScale);
+      }
+    }
     this.legLen = [R('upperleg01.L').distanceTo(R('lowerleg01.L')), R('lowerleg01.L').distanceTo(R('foot.L'))];
     // rest-space hand frames: f = along the fingers, c = towards the index finger, n = out of the palm
     this.hand = {};
@@ -213,13 +223,17 @@ class Golfer {
     const w = this.w = { driver: 1, wood: .75, hybrid: .5, iron: lerp(.35, .12, (c.loft - 25) / 25), wedge: 0, putter: 0 }[c.type];
     this.T = { top: TOP, hit: HIT, end: END }; this.putting = c.type === 'putter'; if (this.putting) { this.setPutter(c); this.aimClub(); this.flatMiss = this.miss; return; }
     this.stance = lerp(.355, .46, w); this.tee = onTee && { driver: .042, wood: .008, hybrid: .006 }[c.type] || 0;
-    this.lean = lerp(41, 35, w); const bx = lerp(-.01, .17, w), H = V(lerp(.016, .046, w), lerp(.827, .873, w), lerp(.314, .372, w));
-    const hy = H.y - (this.tee + .03), z = H.z, out = Math.sqrt(c.len ** 2 - hy * hy - (bx - H.x) ** 2);
-    const short = k => { // k: ball this much closer and him bent down this much more at address and impact, until both hands reach the grip
-      H.z = z - .046 * k; this.stoop = 4 * k; this.ball = V(bx, this.tee + .0214, H.z + out + c.fit.heel); this.headAt = this.ball.clone().add(V(-c.fit.back, .004 - (this.tee && c.fit.drop), -c.fit.heel)); this.address = H; this.keys = K.map(k => this.resolve(k));
-      this.aimClub(); return this.shortBy();
-    };
-    if (short(0) > 1e-4) { let a = 0, b = 2.4; for (let i = 0; i < 8; i++) { const c = (a + b) / 2; if (short(c) > 1e-4) a = c; else b = c; } short(b); }
+    // Set the grip first. The shaft length and tee height then determine how
+    // far to stand from the ball, without curling the spine to find the grip.
+    this.lean = lerp(34, 29, w);
+    const bx = lerp(-.01, .17, w);
+    const hands = this.address = V(lerp(-.02, -.036, w), lerp(.84, .862, w), lerp(.174, .213, w));
+    const drop = hands.y - (this.tee + .03);
+    const out = Math.sqrt(c.len ** 2 - drop ** 2 - (bx - hands.x) ** 2);
+    this.ball = V(bx, this.tee + .0214, hands.z + out + c.fit.heel);
+    this.headAt = this.ball.clone().add(V(-c.fit.back, .004 - (this.tee && c.fit.drop), -c.fit.heel));
+    this.keys = K.map(k => this.resolve(k));
+    this.aimClub();
     for (const k of this.keys) if (k.t > 1 && k.t < 1.2 && k.t !== HIT) { this.pose(this.key(k.t)); k.h.copy(this.club.position); } // either side of impact: where his arms really get to, so the hands run through evenly
     this.aimClub();
     this.flatMiss = this.miss;
@@ -254,8 +268,18 @@ class Golfer {
   }
   /** Turn a key with symbolic positions into plain numbers for the current club. */
   resolve(k) {
-    const o = { t: k.t, p: V(...k.p) }, lean = this.lean - 40; NUM.forEach(n => o[n] = k[n]); if (k.t < 1.3) { o.cl += lean; o.pl += lean * .4; } const b = this.stoop * (k.t === 0 ? 1 : k.t === HIT ? .94 : k.t > 1 && k.t < 1.2 ? .5 : 0); if (b) { o.cl += b; o.pl += b * .5; o.p.y -= b * .004; }
-    o.h = k.h === 'ball' ? this.address.clone() : k.h === 'hit' ? this.address.clone().add(V(lerp(.10, .05, this.w), .025, .01)) : V(...k.h); if (b && Array.isArray(k.h)) o.h.z -= b * .012; // hands stay close on the way through impact
+    const o = { t: k.t, p: V(...k.p) };
+    for (const n of NUM) o[n] = k[n];
+    if (k.t < 1.3) {
+      // Hinge from the hips. The pelvis and chest turn independently but
+      // keep the same forward tilt at address, with a small dip into impact.
+      o.cl += this.lean - K[0].cl;
+      o.pl += this.lean - K[0].pl + 1;
+      o.p.y += .029 - lerp(.044, .009, this.w) * smooth(k.t, .96, 1.12);
+    }
+    if (k.h === 'ball') o.h = this.address.clone();
+    else if (k.h === 'hit') o.h = this.address.clone().add(V(lerp(.112, .070, this.w), .055, .01));
+    else o.h = V(...k.h);
     const s = typeof k.s === 'string' ? this.headAt.clone().sub(o.h).normalize() : V(...k.s).normalize(); o.q = basis(s, V(...k.f)); return o;
   }
   /** Pose parameters at time t on the club's timeline T. p = how far back this swing went (0..1); left out, it is what
@@ -277,7 +301,7 @@ class Golfer {
     if (u > 1) o.lk = Math.max(o.lk, smooth(t, HIT + .2, HIT + .65) * .95); return u < .7 ? Golfer.mix(this.key(p * TOP), o, smooth(u, 0, .7)) : o;
   }
   setPutter(c) {
-    this.T = { top: .55, hit: .95, end: 1.9 }; this.stance = .27; this.tee = 0; this.stoop = 0; this.lean = 40; this.ball = V(.03, .0214, .545 + c.fit.heel);
+    this.T = { top: .55, hit: .95, end: 1.9 }; this.stance = .27; this.tee = 0; this.ball = V(.03, .0214, .459 + c.fit.heel);
     this.headAt = this.ball.clone().add(V(-c.fit.back, 0, -c.fit.heel)); const l = c.lie * rad, s = V(-.012, -Math.sin(l), Math.cos(l)).normalize();
     this.address = this.headAt.clone().addScaledVector(s, -c.len); this.keys = [];
   }
@@ -288,7 +312,7 @@ class Golfer {
     const up = smooth(t, 1.25, end), th = Math.asin(x / 1.31) / rad, gap = .007 * clamp((hit - t) / (hit - top), 0, 1);
     const tip = this.headAt.clone().add(V(x - gap, .0015 + x * x / 5.2, -x * x * .13)), h = this.address.clone().add(V(x * .39, 0, -x * x * .05)), d = tip.clone().sub(h).normalize();
     const f = V(1, 0, -x * .26).applyAxisAngle(Z, Math.atan2(d.x, -d.y)); // square to a slightly curved path, lofted by the rock of the shoulders
-    return { p: V(x * -.03, 0, 0), h: tip.clone().addScaledVector(d, -this.spec.len), q: basis(d, f), tip, fix: V(), near: 1, py: th * .08, pl: 29 - 2 * up, ps: 0, cy: th * 1.35, cl: 48 - 2 * up, cs: 4, r: 1, heel: 0, lk: up * .95, lh: 0, bend: this.bend };
+    return { p: V(x * -.03, 0, 0), h: tip.clone().addScaledVector(d, -this.spec.len), q: basis(d, f), tip, fix: V(), near: 1, py: th * .08, pl: 35 - 2 * up, ps: 0, cy: th * 1.35, cl: 38 - 2 * up, cs: 4, r: 1, heel: 0, lk: up * .95, lh: 0, bend: this.bend };
   }
   /** Pose of the full swing at time t (cubic Hermite through the keys). */
   key(t) {
@@ -313,7 +337,11 @@ class Golfer {
     if (U) { const a = Math.atan(U.sx) / rad, f = clamp(m * 38, -11, 15) + (o.bend || 0); o = { ...o, pl: o.pl + f * .6, cl: o.cl + f, ps: o.ps + a * .3, cs: o.cs + a * .5 }; } // lean with the slope, bend to a low ball
     const { idx, world, pos, rest } = this, W = (n, q) => world[idx[n]].copy(q), E = (l, s, y) => Q().setFromAxisAngle(X, l * rad).multiply(Q().setFromAxisAngle(Z, s * rad)).multiply(Q().setFromAxisAngle(Y, y * rad));
     const Qp = E(o.pl, o.ps, o.py), Qc = E(o.cl + Math.sin(this.time * 1.5) * .3, o.cs, o.cy), root = this.R('root'), putt = this.putting && !o.stand;
-    pos[0].set(o.p.x, root.y - (o.stand ? .055 : .037) + o.p.y, root.z - .28 * Math.sin(o.pl * rad) + o.p.z + .02); W('root', Qp); const y0 = pos[0].y, feet = { L: this.footAt(o, 'L'), R: this.footAt(o, 'R') };
+    const sink = o.stand ? .055 : putt ? .006 : .037;
+    const hinge = o.stand ? .28 : putt ? .20 : .15;
+    pos[0].set(o.p.x, root.y - sink + o.p.y, root.z - hinge * Math.sin(o.pl * rad) + o.p.z + .02);
+    W('root', Qp);
+    const y0 = pos[0].y, feet = { L: this.footAt(o, 'L'), R: this.footAt(o, 'R') };
     if (U) { // hips ride with the ground and sink until neither leg is stretched
       pos[0].y += m - Math.max(0, m) * .3 - (o.bend || 0) * .004; pos[0].z += this.step; const reach = (this.legLen[0] + this.legLen[1]) * .978;
       for (const s of 'LR') { const h = this.R('upperleg01.' + s).sub(root).applyQuaternion(Qp), a = feet[s].ankle; pos[0].y = Math.min(pos[0].y, a.y - h.y + Math.sqrt(Math.max(.1, reach ** 2 - (pos[0].x + h.x - a.x) ** 2 - (pos[0].z + h.z - a.z) ** 2))); }
@@ -323,12 +351,23 @@ class Golfer {
     // head: watches the ball, then follows the shot
     const hp = this.place('neck01').clone().add(V(0, .16, .02).applyQuaternion(Qc)), lw = live.lookW || 0;
     const look = this.ball.clone().sub(hp).normalize().lerp(V(1, .10, .12 - .1 * o.lk), o.lk).normalize(); if (live.lookAt) look.lerp(live.lookAt.clone().sub(hp).normalize(), lw).normalize();
-    const hz = look.clone(); hz.y += lerp(putt ? 0 : .24, 0, o.lk) * (1 - lw); hz.normalize(); // the eyes do the last part of looking down
-    const turn = Math.max(o.lk, lw), hx = (putt ? V(0, lerp(.25, 1, turn), lerp(1, .35, turn)) : V(.10 * (1 - o.lk), 1, -.15 * (1 - lw))).cross(hz).normalize(); let Qh = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hz.clone().cross(hx), hz));
+    // Let the eyes finish looking down. Keep the base of the neck in line
+    // with the torso, then allow the neck to turn as the shot leaves.
+    const hz = look.clone(), turn = Math.max(o.lk, lw);
+    hz.z += (putt ? .45 : .365) * (1 - o.lk) * (1 - lw);
+    hz.normalize();
+    const hx = V(-.05 * (1 - turn), 1, 0).cross(hz).normalize();
+    let Qh = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hz.clone().cross(hx), hz));
     if (o.stand) Qh.multiply(Q().setFromAxisAngle(Z, .084)).multiply(Q().setFromAxisAngle(Y, -.067)).multiply(Q().setFromAxisAngle(X, -.058));
     if (o.nod) Qh.multiply(Q().setFromAxisAngle(Y, o.shake * rad)).multiply(Q().setFromAxisAngle(X, o.nod * rad));
     const ang = angle(Qc.clone().invert().multiply(Qh)), mx = 78 * rad; if (ang > mx) Qh = Qc.clone().slerp(Qh, mx / ang);
-    ['neck01', 'neck02', 'neck03', 'head'].forEach((n, i) => { this.place(n); W(n, Qc.clone().slerp(Qh, (i + 1) / 4)); });
+    const neck = Qc.clone().multiply(Q().setFromAxisAngle(X, -6 * rad * (1 - turn)));
+    const headTurn = lerp(.08, .25, turn);
+    ['neck01', 'neck02', 'neck03'].forEach((n, i) => {
+      this.place(n);
+      W(n, neck.clone().slerp(Qh, (i + 1) * headTurn));
+    });
+    this.place('head'); W('head', Qh);
     this.place('jaw'); W('jaw', Qh);
     for (const e of ['eye.L', 'eye.R']) { this.place(e); const d = look.clone().applyQuaternion(Qh.clone().invert()); d.z = Math.max(d.z, .75); W(e, Qh.clone().multiply(Q().setFromUnitVectors(Z, d.normalize()))); }
 
@@ -344,9 +383,9 @@ class Golfer {
     let q = o.q;
     const S = V(1).applyQuaternion(q), F = V(0, 1).applyQuaternion(q), choke = clamp(-m * .25, 0, .07);
     const hold = s => { // each hand is rigid with the club: wrist offset from the butt plus hand orientation
-      const lead = s === 'L', k = lead ? 1 : -1, n = F.clone().multiplyScalar(-k).applyAxisAngle(S, (putt ? lead ? -12 : -8 : lead ? -10 : -7) * rad), phi = (putt ? 46 : lead ? 42 : 26) * rad, side = S.clone().cross(n).multiplyScalar(k);
+      const lead = s === 'L', k = lead ? 1 : -1, n = F.clone().multiplyScalar(-k).applyAxisAngle(S, (putt ? lead ? -12 : -8 : lead ? -10 : -7) * rad), phi = (putt ? 56 : lead ? 35 : 59) * rad, side = S.clone().cross(n).multiplyScalar(k);
       const f = side.clone().multiplyScalar(Math.cos(phi)).addScaledVector(S, Math.sin(phi)), c = S.clone().multiplyScalar(Math.cos(phi)).addScaledVector(side, -Math.sin(phi));
-      return { q: this.handQ(s, f, c), off: S.clone().multiplyScalar((lead ? .055 : .13) + choke).addScaledVector(n, -.030).addScaledVector(f, -.082), max: (this.armLen[s][0] + this.armLen[s][1]) * .992 };
+      return { q: this.handQ(s, f, c), off: S.clone().multiplyScalar((lead ? .077 : .137) + choke).addScaledVector(n, -.030).addScaledVector(f, -.082), max: (this.armLen[s][0] + this.armLen[s][1]) * .992 };
     };
     let grips = { L: hold('L'), R: hold('R') };
     // keep the club within reach of both arms
