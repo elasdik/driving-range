@@ -10,20 +10,22 @@ const POND = { x: 47, z: -158, rx: 17, rz: 30, y: -.62 };
 const FAIR = 58, END = -292;
 
 const ell = (o, x, z, w = .12) => { const dx = (x - o.x) / o.rx, dz = (z - o.z) / o.rz, a = Math.atan2(dz, dx); return Math.hypot(dx, dz) / (1 + w * Math.sin(a * 3 + (o.ph || 0)) + w * .6 * Math.sin(a * 2 - (o.ph || 0) * 2)); };
+// cheap bounding test before ell(): the wobble never stretches an outline past 1.192 of its radii, so beyond sqrt(k) radii ell() > sqrt(k) / 1.192
+const near = (o, x, z, k) => { const dx = (x - o.x) / o.rx, dz = (z - o.z) / o.rz; return dx * dx + dz * dz < k; };
 const greenR = (g, x, z) => { const dx = x - g.cx, dz = z - g.cz, a = Math.atan2(dz, dx); return Math.hypot(dx, dz) / (g.r * (1 + .07 * Math.sin(a * 2 + g.ph) + .05 * Math.sin(a * 3 - g.ph))); };
 
 function height(x, z) {
   let h = .34 * Math.sin(x * .043 + 1.3) * Math.cos(z * .031) + .22 * Math.sin(x * .021 - z * .052 + .7) + .07 * Math.sin(x * .16 + z * .11);
   h *= S(6, 34, Math.hypot(x * .8, z)); h += 1.5 * S(-200, -300, z) + 1.7 * S(56, 92, Math.abs(x)) * S(-4, -40, z) + .95 * S(-26, -8, z);
-  const p = ell(POND, x, z); if (p < 1.9) h += (-1.9 - h * .8) * S(1.75, .7, p);
-  for (const g of GREENS) { const r = greenR(g, x, z); if (r < 2.3) { const t = S(2.2, .95, r), top = .75 + g.tilt[0] * (x - g.cx) - g.tilt[1] * (z - g.cz) + .05 * Math.sin((x - g.cx) * .35 + g.ph) * Math.cos((z - g.cz) * .3); h += (top - h * .85) * t; } }
-  for (const b of BUNKERS) { const r = ell(b, x, z); if (r < 1.35) h -= .55 * S(1.12, .45, r) - .10 * S(1.35, 1.15, r) * S(.95, 1.1, r); }
+  if (near(POND, x, z, 5.3)) { const p = ell(POND, x, z); if (p < 1.9) h += (-1.9 - h * .8) * S(1.75, .7, p); }
+  for (const g of GREENS) { const dx = x - g.cx, dz = z - g.cz; if (dx * dx + dz * dz > 6.8 * g.r * g.r) continue; const r = greenR(g, x, z); if (r < 2.3) { const t = S(2.2, .95, r), top = .75 + g.tilt[0] * (x - g.cx) - g.tilt[1] * (z - g.cz) + .05 * Math.sin((x - g.cx) * .35 + g.ph) * Math.cos((z - g.cz) * .3); h += (top - h * .85) * t; } }
+  for (const b of BUNKERS) { if (!near(b, x, z, 2.7)) continue; const r = ell(b, x, z); if (r < 1.35) h -= .55 * S(1.12, .45, r) - .10 * S(1.35, 1.15, r) * S(.95, 1.1, r); }
   return h;
 }
 function type(x, z) {
   if (ell(POND, x, z) < 1.2 && height(x, z) < POND.y) return 'water';
-  for (const b of BUNKERS) if (ell(b, x, z) < 1) return 'sand';
-  for (const g of GREENS) if (greenR(g, x, z) < 1) return 'green';
+  for (const b of BUNKERS) if (near(b, x, z, 1.5) && ell(b, x, z) < 1) return 'sand';
+  for (const g of GREENS) { const dx = x - g.cx, dz = z - g.cz; if (dx * dx + dz * dz < 1.3 * g.r * g.r && greenR(g, x, z) < 1) return 'green'; }
   if (z > 9.5 && z < 12.8) return 'path'; if (z > -8 && z < 8 && Math.abs(x) < 24) return 'tee';
   return Math.abs(x) < FAIR + 4 * Math.sin(z * .04) && z > END && z < -8 && ell(POND, x, z) > 1.35 ? 'fairway' : 'rough';
 }

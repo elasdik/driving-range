@@ -2,29 +2,32 @@
 (() => {
 const TIME = { // sun azimuth in degrees clockwise: from downrange on the range, from north (Monterey) on the course
   afternoon: { az: -142, bearing: 225, el: 44, sun: [1, .95, .86] }, golden: { az: -118, bearing: 262, el: 13, sun: [1, .80, .55] }, sunset: { az: -38, bearing: 285, el: 9, sun: [1, .62, .36] } };
-/* power sun strength, env sky light, exp exposure, fog density per metre, gain and tint colour the sky picture (and the light it gives), sat colourfulness of the final picture (1 = as graded), shade strength of shadows */
+/* power sun strength, env sky light, exp exposure (Neutral tone mapping), fog density per metre, gain and tint colour the sky picture (and the light it gives), sat colourfulness of the final picture, shade strength of shadows,
+   con S-curve, vig vignette, lift and gain tint the shadows and the highlights of the final picture */
 const LOOK = {
   sunny: {
-    afternoon: { sky: 'clear', power: 4, env: .85, exp: .9, fog: .0004, sat: 1.06, gain: .95, tint: [1.06, 1, .94] },
-    golden: { sky: 'clearlow', power: 3.9, env: .8, exp: 1, fog: .0007, sat: 1.06, tint: [1.1, .96, .82] },
-    sunset: { sky: 'clearlow', power: 3, env: .85, exp: 1, fog: .0009, sat: 1.1, gain: .75, tint: [1.45, .86, .66] } },
+    afternoon: { sky: 'clear', power: 4.8, env: .82, exp: 1.02, fog: .0004, sat: .95, gain: .95, tint: [1.06, 1, .94] },
+    golden: { sky: 'clearlow', power: 4.4, env: 1, exp: 1.1, fog: .0007, sat: .95, tint: [1.1, .96, .82] },
+    sunset: { sky: 'clearlow', power: 3.2, env: 1.15, exp: 1.25, fog: .0009, sat: .92, gain: .85, tint: [1.28, .92, .76] } },
   partly: {
-    afternoon: { sky: 'afternoon', power: 3.5, env: .95, exp: .86, fog: .0008 },
-    golden: { sky: 'golden', power: 3.4, env: .85, exp: .95, fog: .0010 },
-    sunset: { sky: 'sunset', power: 2.5, env: .95, exp: 1, fog: .0011 } },
+    afternoon: { sky: 'afternoon', power: 4.3, env: .9, exp: 1.0, fog: .0008, sat: .95 },
+    golden: { sky: 'golden', power: 4, env: 1, exp: 1.08, fog: .0010, sat: .95 },
+    sunset: { sky: 'sunset', power: 2.7, env: 1.15, exp: 1.28, fog: .0011, sat: .92 } },
   cloudy: {
-    afternoon: { sky: 'overcast', power: .6, env: 1.2, exp: 1, fog: .0013, gain: 1.45, sat: .92, shade: .3 },
-    golden: { sky: 'overcast', power: .5, env: 1.15, exp: 1, fog: .0015, gain: 1.25, sat: .94, shade: .2, tint: [1.12, 1.01, .84] },
-    sunset: { sky: 'overcast', power: .45, env: 1.05, exp: 1, fog: .0016, gain: .95, sat: .94, shade: .2, tint: [1.22, 1, .76] } },
+    afternoon: { sky: 'overcast', power: .6, env: 1.1, exp: .95, fog: .0013, gain: 1.45, sat: .85, shade: .3, con: .14 },
+    golden: { sky: 'overcast', power: .5, env: 1.05, exp: .95, fog: .0015, gain: 1.25, sat: .86, shade: .2, tint: [1.12, 1.01, .84], con: .14 },
+    sunset: { sky: 'overcast', power: .45, env: .98, exp: .95, fog: .0016, gain: .95, sat: .86, shade: .2, tint: [1.22, 1, .76], con: .14 } },
   rain: {
-    afternoon: { sky: 'storm', power: .15, env: .85, exp: .9, fog: .004, gain: .75, sat: .75, shade: .1, tint: [.90, 1, 1.12] },
-    golden: { sky: 'storm', power: .15, env: .8, exp: .88, fog: .004, gain: .68, sat: .75, shade: .1, tint: [.98, 1, 1.02] },
-    sunset: { sky: 'storm', power: .15, env: .72, exp: .86, fog: .0042, gain: .55, sat: .75, shade: .1, tint: [.97, .97, 1.08] } } };
+    afternoon: { sky: 'storm', power: .15, env: .8, exp: .86, fog: .004, gain: .75, sat: .7, shade: .1, tint: [.90, 1, 1.12], con: .1 },
+    golden: { sky: 'storm', power: .15, env: .75, exp: .84, fog: .004, gain: .68, sat: .7, shade: .1, tint: [.98, 1, 1.02], con: .1 },
+    sunset: { sky: 'storm', power: .15, env: .68, exp: .82, fog: .0042, gain: .55, sat: .7, shade: .1, tint: [.97, .97, 1.08], con: .1 } } };
+/* the grade by time of day: cool shadows and warm highlights low in the sky, neutral at noon */
+const GRADE = { afternoon: { lift: [.99, 1, 1.02], gain: [1.01, 1, .98], con: .22 }, golden: { lift: [.985, .995, 1.02], gain: [1.04, 1, .94], con: .18 }, sunset: { lift: [.98, .99, 1.025], gain: [1.03, 1, .95], con: .16 } };
 
 /** course holes are longer than the range, so the air there is clearer. wet is the ground, on the physics scale: -1 firm, 0 normal, 1 soft, 2 soaked */
 function look(time, weather, wet = 0, course = false) {
-  const T = TIME[time] || TIME.afternoon, L = (LOOK[weather] || LOOK.partly)[time] || LOOK.partly.afternoon, rain = weather === 'rain' ? 1 : 0;
-  return { sky: L.sky, az: course ? T.bearing : T.az, el: T.el, sun: L.sun || T.sun, power: L.power, env: L.env, exp: L.exp, fog: L.fog * (course ? .7 : 1), skyGain: L.gain ?? 1, tint: L.tint || [1, 1, 1], sat: L.sat ?? 1, shade: L.shade ?? 1, wet: Math.max(rain * .8, Math.min(1, Math.max(0, wet) / 2)), rain };
+  const T = TIME[time] || TIME.afternoon, L = (LOOK[weather] || LOOK.partly)[time] || LOOK.partly.afternoon, rain = weather === 'rain' ? 1 : 0, g = GRADE[time] || GRADE.afternoon, soft = weather === 'cloudy' || rain ? .5 : 1, tone = c => c.map(v => 1 + (v - 1) * soft);
+  return { lift: tone(g.lift), gain: tone(g.gain), con: L.con ?? g.con, vig: L.vig ?? .2, sky: L.sky, az: course ? T.bearing : T.az, el: T.el, sun: L.sun || T.sun, power: L.power, env: L.env, exp: L.exp, fog: L.fog * (course ? .7 : 1), skyGain: L.gain ?? 1, tint: L.tint || [1, 1, 1], sat: L.sat ?? 1, shade: L.shade ?? 1, cloud: L.cloud ?? (weather === 'partly' ? .62 : 0), wet: Math.max(rain * .8, Math.min(1, Math.max(0, wet) / 2)), rain };
 }
 
 /* Streaks fill a box that wraps around the camera and are moved entirely in the vertex shader; splashes are scattered on the ground just ahead. */

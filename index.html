@@ -8,7 +8,7 @@
 <meta name="description" content="A realistic 3D driving range and golf course starring Matt Lojko.">
 <meta name="theme-color" content="#10231b">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -60,6 +60,7 @@
   <aside id="mapBox"><canvas id="map" width="300" height="560"></canvas></aside>
 
   <div id="call" role="status"></div>
+  <div id="swing" aria-live="polite"></div>
 
   <footer id="bottom">
     <div id="clubBox">
@@ -69,7 +70,8 @@
     </div>
     <div id="meterBox">
       <div id="hint"></div>
-      <div id="meter"><i id="mZone"></i><i id="mFill"></i><div id="feet"></div><i id="mFull"></i><i id="mNeed" title="Power to reach the target"></i><i id="mSet"></i><i id="mDot"></i></div>
+      <div id="meter"><i id="mFill"></i><i id="mOk"></i><i id="mZone"></i><div id="feet"></div><i id="mFull"></i><i id="mNeed" title="Power to reach the target"></i><i id="mSet"></i><i id="mDot"></i><span id="lHit">HIT</span><span id="l100">100%</span></div>
+      <button id="btnLine" title="Aim along the caddie’s line (L)">Caddie’s line</button>
       <div id="shape">
         <button data-shape="-1">Draw</button><button data-shape="0">Straight</button><button data-shape="1">Fade</button>
         <button data-size="full" hidden>Full</button><button data-size="pitch" hidden>Pitch</button><button data-size="chip" hidden>Chip</button>
@@ -89,6 +91,6 @@
 
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=4"></script>
+<script src="js/boot.js?v=5"></script>
 </body>
 </html>

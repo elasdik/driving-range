@@ -65,20 +65,35 @@ function slopeRoll(site, from, f, dist, L) {
   }
   return { run, off: off ?? (x - from.x) * -f.z + (z - from.z) * f.x };
 }
-/** one roll of the game's own ball at that pace, flag and hole out of the way */
-function ballRoll(site, from, f, dist, L) {
-  const P = root.Phys, { v, w } = P.putt(dist, Math.atan2(f.x, -f.z) * 180 / Math.PI), b = new P.Ball(P.v3(from.x, site.height(from.x, from.z) + P.R, from.z), v, w, (x, z) => site.ground(x, z)); b.state = 'roll'; let run = 0, off = null;
+/** one roll of the game's own ball at that pace, flag and hole out of the way; started along dir (degrees) when given, measured along f */
+function ballRoll(site, from, f, dist, L, dir) {
+  const P = root.Phys, { v, w } = P.putt(dist, dir ?? Math.atan2(f.x, -f.z) * 180 / Math.PI), b = new P.Ball(P.v3(from.x, site.height(from.x, from.z) + P.R, from.z), v, w, (x, z) => site.ground(x, z)); b.state = 'roll'; let run = 0, off = null;
   for (let n = 0; n < 900 && b.state === 'roll'; n++) { b.step(.04); const x = b.p.x - from.x, z = b.p.z - from.z, s = x * f.x + z * f.z; if (s > run) run = s; if (off === null && s >= L) off = x * -f.z + z * f.x; if (s < -2 || s > L * 2.5 + 4) break; }
   return { run, off: off ?? (b.p.x - from.x) * -f.z + (b.p.z - from.z) * f.x };
 }
-const say = (m, units) => { if (units === 'm') { const c = Math.round(m * 100); return c < 100 ? c + ' cm' : (c / 100).toFixed(1) + ' m'; } const i = Math.round(m / .0254); return i < 12 ? i + ' in' : `${i / 12 | 0} ft${i % 12 ? ` ${i % 12} in` : ''}`; };
-/** rise to the hole in metres, and how far a ball started straight at it with sensible pace misses (+ = breaks right) */
+/** how far along the line to the hole a good putt runs: a little past, a tap-in barely more */
+const past = L => L + Math.min(.35, L * .5 + .05);
+const toward = (from, pin) => { const dx = pin.x - from.x, dz = pin.z - from.z, L = Math.hypot(dx, dz); return { L, f: L > 1e-3 ? { x: dx / L, z: dz / L } : { x: 0, z: -1 } }; };
+/** pace for a putt started along dir (degrees) over the real slope, as the flat-green distance Phys.putt takes: it runs level with the hole and a little past */
+function pace(site, from, pin, dir) {
+  const { L, f } = toward(from, pin), W = past(L); let d = W; if (!root.Phys?.putt || L < .05) return d;
+  for (let k = 0; k < 6; k++) { const r = ballRoll(site, from, f, d, L, dir); if (Math.abs(r.run - W) < .02 + L * .008) break; d = clamp(d * clamp(W / Math.max(r.run, .05), .5, 2), .05, 60); }
+  return d;
+}
+/** the caddie's line: start direction (degrees) and pace that roll the ball over the hole */
+function line(site, from, pin) {
+  const { L, f } = toward(from, pin), W = past(L); let dir = Math.atan2(f.x, -f.z) * 180 / Math.PI, d = W; if (!root.Phys?.putt || L < .05) return { dir, d };
+  for (let k = 0; k < 9; k++) { const r = ballRoll(site, from, f, d, L, dir); if (Math.abs(r.off) < .008 && Math.abs(r.run - W) < .02 + L * .008) break; dir -= Math.atan2(r.off, L) * 180 / Math.PI * .9; d = clamp(d * clamp(W / Math.max(r.run, .05), .5, 1.8), .05, 60); }
+  return { dir, d };
+}
+const say =(m, units) => { if (units === 'm') { const c = Math.round(m * 100); return c < 100 ? c + ' cm' : (c / 100).toFixed(1) + ' m'; } const i = Math.round(m / .0254); return i < 12 ? i + ' in' : `${i / 12 | 0} ft${i % 12 ? ` ${i % 12} in` : ''}`; };
+/** rise to the hole in metres, how far a ball started straight at it with sensible pace misses (+ = breaks right), and the caddie's line (degrees) with its pace */
 function read(site, from, pin, units = 'yd') {
   const dx = pin.x - from.x, dz = pin.z - from.z, L = Math.hypot(dx, dz), up = site.height(pin.x, pin.z) - site.height(from.x, from.z), want = L + .4; let off = 0;
   if (L > .15) { const f = { x: dx / L, z: dz / L }; let d = want; for (let k = 0; k < 4; k++) { const r = slopeRoll(site, from, f, d, L); off = r.off; if (Math.abs(r.run - want) < .12 + L * .02) break; d *= clamp(want / Math.max(r.run, .1), .35, 3); } if (root.Phys?.putt) off = ballRoll(site, from, f, d, L).off; }
   const flat = Math.abs(up) < .015, straight = Math.abs(off) < .02, a = flat ? 'Level' : `${say(Math.abs(up), units)} ${up > 0 ? 'uphill' : 'downhill'}`, b = straight ? 'straight' : `breaks ${say(Math.abs(off), units)} ${off > 0 ? 'right' : 'left'}`;
-  return { up, breakCm: off * 100, text: `${a}, ${b}` };
+  const ln = line(site, from, pin); return { up, breakCm: off * 100, text: `${a}, ${b}`, line: ln.dir, linePace: ln.d };
 }
-const api = { Grid, read };
+const api = { Grid, read, pace, line };
 if (typeof module !== 'undefined') module.exports = api; else root.Greens = api;
 })(globalThis);

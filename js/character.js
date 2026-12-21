@@ -5,15 +5,59 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THR
 const rad = Math.PI / 180, clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, smooth = THREE.MathUtils.smoothstep;
 const X = V(1), Y = V(0, 1), Z = V(0, 0, 1);
 
-function decode(s, T) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new T(a.buffer); }
+function decode(s, T) { if (Uint8Array.fromBase64) return new T(Uint8Array.fromBase64(s).buffer); const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new T(a.buffer); }
 /** [scale, base64 int16] -> float attribute */
 function f16([k, s]) { const a = decode(s, Int16Array), f = new Float32Array(a.length); for (let i = 0; i < f.length; i++) f[i] = a[i] / 32767 * k; return new THREE.BufferAttribute(f, 3); }
-function tex(uri, srgb = true, repeat = false) {
-  const t = new THREE.Texture(), im = new Image();
+/* Image decode for every baked texture (Matt, world surfaces, trees, skies): createImageBitmap from a Blob decodes off
+   the main thread. Three ignores flipY for bitmaps, so they are flipped at decode. max caps the width (Matt and the
+   surfaces pass Golf.texMax on small tiers; skies keep full size). Safari < 17 and Firefox < 98 have createImageBitmap
+   bugs (three's GLTFLoader avoids them too): <img> there. */
+const UA = navigator.userAgent, SAFARI = /^((?!chrome|android).)*safari/i.test(UA) ? +(UA.match(/Version\/(\d+)/) || [0, 0])[1] : 0, FIREFOX = +(UA.match(/Firefox\/(\d+)/) || [0, 0])[1];
+const BITMAP = typeof createImageBitmap === 'function' && !(SAFARI && SAFARI < 17) && !(FIREFOX && FIREFOX < 98);
+function tex(uri, srgb = true, repeat = false, max = Infinity) {
+  const t = new THREE.Texture();
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.ready = new Promise(r => { im.onload = () => { t.image = im; t.needsUpdate = true; r(); }; im.onerror = r; });
-  im.src = uri; return t;
+  const img = () => new Promise(r => { const im = new Image(); im.onload = () => { t.image = im; t.needsUpdate = true; r(); }; im.onerror = r; im.src = uri; });
+  t.ready = !BITMAP ? img() : (async () => {
+    const c = uri.indexOf(','), o = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+    let b = await createImageBitmap(new Blob([decode(uri.slice(c + 1), Uint8Array)], { type: uri.slice(5, uri.indexOf(';')) }), { ...o, imageOrientation: 'flipY' });
+    if (b.width > max) { const r = await createImageBitmap(b, { ...o, resizeWidth: max, resizeHeight: Math.max(1, Math.round(b.height * max / b.width)), resizeQuality: 'high' }); b.close(); b = r; }
+    t.flipY = false; t.image = b; t.needsUpdate = true;
+  })().catch(img);
+  return t;
+}
+/** Index buffer from 'high-water mark' codes: 0 is the next new vertex, k is k below it. */
+function unmark(c) { for (let i = 0, m = 0; i < c.length; i++) { const x = m - c[i]; if (!c[i]) m++; c[i] = x; } return c; }
+/** Skin: wrap lighting with a warm tint in the light-to-shadow band, a cheap stand-in for light scattering under the skin. */
+function skin(m) {
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+      'reflectedLight.directDiffuse += ( irradiance + ( saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ) - dotNL ) * vec3( 0.36, 0.12, 0.07 ) * directLight.color ) * BRDF_Lambert( material.diffuseColor );'));
+  };
+  m.customProgramCacheKey = () => 'mattSkin1'; return m;
+}
+/** Hair cards: n strands of seg segments, two vertices per row, roots first, drawn strand by strand. Per strand: texture column (one of 8 tufts) and skin weights. */
+function strands(d, A, g) {
+  const [n, seg] = d.strands, K = (seg + 1) * 2, col = decode(d.col, Uint8Array), j = decode(d.j, Uint8Array), w = decode(d.w, Uint8Array);
+  const uv = new Float32Array(n * K * 2), J = new Uint8Array(n * K * 4), W = new Uint8Array(n * K * 4), I = new (n * K > 65535 ? Uint32Array : Uint16Array)(n * seg * 6);
+  for (let s = 0, v = 0; s < n; s++) for (let k = 0; k <= seg; k++) for (let e = -1; e <= 1; e += 2, v++) {
+    uv[v * 2] = (col[s] + .5 + .48 * e) / 8; uv[v * 2 + 1] = 1 - k / seg * .98;
+    for (let c = 0; c < 4; c++) { J[v * 4 + c] = j[s * 4 + c]; W[v * 4 + c] = w[s * 4 + c]; }
+  }
+  for (let s = 0, t = 0; s < n; s++) for (let k = 0; k < seg; k++) for (const [a, b, c] of [[0, 1, 2], [1, 3, 2]]) { const i0 = s * K + 2 * k; I[t++] = i0 + a; I[t++] = i0 + b; I[t++] = i0 + c; }
+  A('uv', uv, 2); A('skinIndex', J, 4); A('skinWeight', W, 4, true); g.setIndex(new THREE.BufferAttribute(I, 1));
+  // strands are in random order, so the first ones are an even thinning: low and bare tiers draw three quarters
+  if ((window.Golf?.texMax || Infinity) < 2048) g.setDrawRange(0, Math.round(n * .75) * seg * 6);
+}
+/** Hair cards: keep the card normal on back faces too (flipping it pointed them into the head and lit them green from
+   the ground). Highlight: anisotropy along the strands. (Darkening the roots made rows at the short nape; left out.) */
+function hair(m) {
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+  };
+  m.customProgramCacheKey = () => 'mattHair2'; return m;
 }
 /** Orthonormal basis (as quaternion) with +x along a and +y as close to b as possible. */
 function basis(a, b) {
@@ -139,23 +183,26 @@ class Golfer {
     });
     this.group.add(this.bones[0]); this.group.updateMatrixWorld(true);
     const sk = new THREE.Skeleton(this.bones); this.mesh = {}; this.textures = {};
-    for (const k in D.tex) this.textures[k] = tex(D.tex[k], !/N$/.test(k), k === 'clothN');
+    for (const k in D.tex) this.textures[k] = tex(D.tex[k], !/N$/.test(k), k === 'clothN', window.Golf?.texMax || Infinity);
+    const box = D.geo.glove.box; if (box) { const g = this.textures.glove; g.repeat.set(1 / (box[2] - box[0]), 1 / (box[3] - box[1])); g.offset.set(-box[0] * g.repeat.x, -box[1] * g.repeat.y); } // only the hand's uv island is stored
+    const small = (window.Golf?.texMax || Infinity) < 2048; // low and bare tiers: skip the costlier shading terms
     const t = this.textures, n2 = v => new THREE.Vector2(v, v), P = o => new THREE.MeshPhysicalMaterial(o), C = (...c) => new THREE.Color(...c), D2 = THREE.DoubleSide;
     this.mats = {
-      skin: P({ map: t.skin, normalMap: t.skinN, normalScale: n2(.9), roughness: .56, sheen: .35, sheenColor: C(.9, .35, .2), sheenRoughness: .5, specularIntensity: .6 }),
-      glove: P({ color: 0xf1f1ee, roughness: .72 }),
-      shirt: P({ map: t.shirt, normalMap: t.clothN, normalScale: n2(1), roughness: .86, sheen: .25, sheenRoughness: .6, side: D2 }),
+      skin: skin(P({ map: t.skin, normalMap: t.skinN, normalScale: n2(.9), roughness: .58, sheen: .25, sheenColor: C(.85, .45, .32), sheenRoughness: .5, specularIntensity: .55 })),
+      glove: P({ map: t.glove, normalMap: t.skinN, normalScale: n2(.55), roughness: .55, sheen: .3, sheenColor: C(1, 1, 1), sheenRoughness: .6 }), // off-white leather, stitched, creased at the knuckles
+      shirt: P({ color: 0xe8e8e8, map: t.shirt, normalMap: t.clothN, normalScale: n2(1), roughness: .86, sheen: .25, sheenRoughness: .6, side: D2 }),
       shorts: P({ map: t.shorts, normalMap: t.clothN, normalScale: n2(.75), roughness: .8, sheen: .3, sheenColor: C(.35, .45, .65), sheenRoughness: .5, side: D2 }),
       shoes: P({ map: t.shoes, roughness: .62, side: D2 }),
-      hair: P({ map: t.hair, roughness: .62, alphaTest: .3, side: D2, specularIntensity: .7 }),
+      hair: hair(P({ map: t.hair, roughness: .55, alphaTest: .35, side: D2, specularIntensity: .35, anisotropy: small ? 0 : .6, anisotropyRotation: Math.PI / 2, alphaToCoverage: !!window.Golf?.msaa })),
       eyes: P({ map: t.eyes, roughness: .1, clearcoat: 1, clearcoatRoughness: .03, alphaTest: .5 }),
       brows: P({ map: t.brows, transparent: true, depthWrite: false, roughness: .9 }),
       lashes: P({ map: t.lashes, transparent: true, depthWrite: false, roughness: .9, side: D2 }),
       teeth: P({ map: t.teeth, roughness: .3 }) };
     for (const k in D.geo) {
-      const d = D.geo[k], g = new THREE.BufferGeometry(), A = (n, T, s, norm) => g.setAttribute(n[0], new THREE.BufferAttribute(decode(d[n[1]], T), s, norm));
-      g.setAttribute('position', f16(d.p)); A(['normal', 'n'], Int16Array, 3, true); A(['uv', 'uv'], Uint16Array, 2, true); A(['skinIndex', 'j'], Uint8Array, 4); A(['skinWeight', 'w'], Uint8Array, 4, true);
-      g.setIndex(new THREE.BufferAttribute(decode(d.i, Uint16Array), 1));
+      const d = D.geo[k], g = new THREE.BufferGeometry(), A = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm));
+      g.setAttribute('position', f16(d.p)); A('normal', decode(d.n, Int8Array), 3, true);
+      if (d.strands) strands(d, A, g); // hair: uv, index and skin weights are the same for every strand
+      else { A('uv', decode(d.uv, Uint16Array), 2, true); A('skinIndex', decode(d.j, Uint8Array), 4); A('skinWeight', decode(d.w, Uint8Array), 4, true); g.setIndex(new THREE.BufferAttribute(unmark(decode(d.i, Uint16Array)), 1)); }
       const mo = ['smile', 'blink'].filter(m => d[m]);
       if (mo.length) { g.morphTargetsRelative = true; g.morphAttributes.position = mo.map(m => f16(d[m])); g.morphAttributes.normal = mo.map(m => f16(d[m + 'N'])); }
       const m = new THREE.SkinnedMesh(g, this.mats[k]); m.name = k; m.morphNames = mo; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false;
@@ -171,7 +218,16 @@ class Golfer {
       this.hand[s] = { f, c, n: s === 'L' ? f.clone().cross(c) : c.clone().cross(f) };
     }
     this.world = this.bones.map(Q); this.pos = this.bones.map(() => V());
-    this.smile = .35; this.blinkT = 2; this.time = 0; this.upper = this.bones.map((b, i) => i).filter(i => { let p = D.bones[i].parent; while (p >= 0 && D.bones[p].name !== 'spine01') p = D.bones[p].parent; return p >= 0; }); this.accessories(); this.setClub(CLUBS[6]);
+    this.smile = .35; this.blinkT = 2; this.time = 0; this.upper = this.bones.map((b, i) => i).filter(i => { let p = D.bones[i].parent; while (p >= 0 && D.bones[p].name !== 'spine01') p = D.bones[p].parent; return p >= 0; }); this.accessories(); this.contactShadows(); this.setClub(CLUBS[6]);
+  }
+  /* soft dark patch under each shoe, so he stands on the ground when the sun is weak (overcast, rain); faded as a heel lifts */
+  contactShadows() {
+    const n = 64, a = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = (x + .5) / n * 2 - 1, v = (y + .5) / n * 2 - 1, r = Math.min(1, Math.hypot(u, v)); a[(y * n + x) * 4 + 3] = 255 * (1 - smooth(r, .2, 1)) ** 1.6; }
+    const t = new THREE.DataTexture(a, n, n); t.needsUpdate = true;
+    const m = new THREE.MeshBasicMaterial({ color: 0, map: t, transparent: true, opacity: .6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const g = new THREE.PlaneGeometry(.2, .4).rotateX(-Math.PI / 2);
+    this.contact = {}; for (const s of 'LR') { const o = this.contact[s] = new THREE.Mesh(g, m.clone()); o.name = 'contact' + s; o.renderOrder = 1; this.group.add(o); }
   }
   ready() { return Promise.all(Object.values(this.textures).map(t => t.ready)); }
 
@@ -346,6 +402,10 @@ class Golfer {
     if (o.ease < 1) { // arms and head come over from the pose he was in; the club stays in the left hand
       const now = this.inHand(), { q, held } = this.snap; for (const i of this.upper) this.bones[i].quaternion.copy(q[i].clone().slerp(this.bones[i].quaternion, o.ease));
       const w = this.wristL(); this.club.position.copy(held.p.clone().lerp(now.p, o.ease).applyQuaternion(w.q).add(w.p)); this.club.quaternion.copy(w.q).multiply(held.q.clone().slerp(now.q, o.ease));
+    }
+    for (const s of 'LR') { // contact shadows: under the middle of the shoe, at ground height, fading as the heel comes up
+      const c = this.contact[s], { ankle, Qf } = feet[s], U = this.foot, f = this.R('toe1-1.' + s).sub(this.R('foot.' + s)).applyQuaternion(Qf), lift = s === 'L' ? o.lh : o.heel;
+      c.position.set(ankle.x + f.x * .45, (U.on ? U[s] + U.sz * this.step : 0) + .004, ankle.z + f.z * .45); c.quaternion.setFromAxisAngle(Y, Math.atan2(f.x, f.z)); if (U.on) c.quaternion.premultiply(Q().setFromUnitVectors(Y, V(-U.sx, 1, -U.sz).normalize())); // lies on the slope c.material.opacity = .6 * clamp(1 - (lift || 0) / .1, 0, 1); c.visible = c.material.opacity > .01;
     }
     for (const k in this.mesh) { const m = this.mesh[k]; m.morphNames.forEach((n, i) => { m.morphTargetInfluences[i] = n === 'smile' ? lerp(this.smile, o.smile ?? this.smile, o.ease ?? 1) : this.blinkV || 0; }); }
   }

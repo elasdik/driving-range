@@ -26,10 +26,12 @@ def flow(p, n_):
     back = np.clip((-zz - .2) / .6, 0, 1); down = np.hstack([0 * zz, np.full_like(zz, -1.0), -.55 * (1 - back)]); d = over * t + down * (1 - t); d -= (d * n_).sum(1, keepdims=True) * n_
     return d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)
 
-N_, SEG = 4200, 6
-pick = hr.choice(np.where(ok)[0], N_, p=area[ok] / area[ok].sum()); r1, r2 = hr.random((2, N_, 1)); s1 = np.sqrt(r1); T3 = tri[pick]; root = T3[:, 0] * (1 - s1) + T3[:, 1] * s1 * (1 - r2) + T3[:, 2] * s1 * r2
+N_, SEG = 4800, 6
+back = np.clip(-z / .5, 0, 1) * np.clip((.45 - h01) / .5, 0, 1)                 # nape and behind the ears showed scalp: plant them denser
+dens = area * (1 + 1.6 * back)
+pick = hr.choice(np.where(ok)[0], N_, p=dens[ok] / dens[ok].sum()); r1, r2 = hr.random((2, N_, 1)); s1 = np.sqrt(r1); T3 = tri[pick]; root = T3[:, 0] * (1 - s1) + T3[:, 1] * s1 * (1 - r2) + T3[:, 2] * s1 * r2
 _, n0 = surf(root); upn = np.clip((n0[:, 1] - .1) / .6, 0, 1); frt = np.clip((root[:, 2] - earZ - .4) / .5, 0, 1)
-length = (.40 + .62 * upn + .25 * frt) * hr.uniform(.75, 1.15, N_); nape = H01(root[:, 1]) < -.1; length[nape] *= .5
+length = (.40 + .62 * upn + .25 * frt) * hr.uniform(.75, 1.15, N_); nape = H01(root[:, 1]) < -.1; length[nape] *= .62
 lay = hr.random(N_); lift = (.020 + .21 * upn ** 1.5 + .16 * frt * upn) * (.25 + .75 * lay) + .015; wid = hr.uniform(.06, .11, N_) * (.62 + .38 * upn); jit = hr.normal(0, .16, N_); curl_ = hr.normal(0, .10, N_)
 V_, N2, U_, I_ = [], [], [], []; p = root.copy(); col = hr.integers(0, 8, N_)
 for k_ in range(SEG + 1):
@@ -42,7 +44,7 @@ V_, N2, U_ = (np.stack(x, 1).reshape(N_ * (SEG + 1) * 2, -1) for x in (V_, N2, U
 b_ = np.arange(N_)[:, None] * (SEG + 1) * 2
 for k_ in range(SEG): i0 = b_ + 2 * k_; I_ += [np.hstack([i0, i0 + 1, i0 + 2]), np.hstack([i0 + 1, i0 + 3, i0 + 2])]
 I_ = np.vstack(I_); hw = np.repeat(W[hv][shell.query(root)[1]], (SEG + 1) * 2, 0); zero = np.zeros_like(V_)
-hairMesh = dict(v=V_, uv=U_, f=I_, ft=I_, w=hw, smile=zero, blink=zero, n=N2, dele=None)
+hairMesh = dict(v=V_, uv=U_, f=I_, ft=I_, w=hw, smile=zero, blink=zero, n=N2, dele=None, strands=dict(n=N_, seg=SEG, col=col))   # uv, index, weights rebuilt per strand in character.js
 
 # strand texture: 8 tufts, roots at the top
 HW, HH = 512, 512; al = np.zeros((HH, HW)); br = np.zeros((HH, HW)); yv = np.arange(HH) / HH
@@ -52,4 +54,21 @@ for tuft in range(8):
         for off_ in range(-3, 4):
             xi = np.clip((xs + off_).astype(int), int(tuft * HW / 8) + 1, int((tuft + 1) * HW / 8) - 2); a_ = np.clip(wpx * (1 - .55 * yv) - np.abs(off_ - (xs % 1)), 0, 1) * (yv < end); r_ = np.arange(HH); m_ = a_ > al[r_, xi]; al[r_[m_], xi[m_]] = a_[m_]; br[r_[m_], xi[m_]] = b0
 br = np.where(al > 0, br, gaussian_filter(br, 3) / np.maximum(gaussian_filter((al > 0).astype(float), 3), .05)); br = np.clip(br, .6, 1) * (.80 + .20 * np.clip(yv * 4, 0, 1))[:, None]
-tex['hair'] = uri(Image.fromarray((np.clip(np.dstack([br * .985, br * .965, br * .915, al]), 0, 1) * 255).astype('uint8'), 'RGBA'), 90, 'WEBP')
+al *= np.clip(yv / .06, 0, 1)[:, None] ** .7                                       # soft root end: short cards at the nape showed hard rows
+tex['hair'] = uri(Image.fromarray((np.clip(np.dstack([br * .97, br * .955, br * .91, al]), 0, 1) * 255).astype('uint8'), 'RGBA'), 90, 'WEBP')
+
+# scalp under the hair: tinted like hair in shadow, so gaps between cards read as depth, not as pale skin or dark stubble
+from PIL import ImageDraw as _D
+SZ = skinA.shape[0]; sm = Image.new('L', (SZ, SZ), 0); dr = _D.Draw(sm)
+fw = ok * np.where(z > .2, np.clip((h01 - line - .12) / .2, 0, 1), 1.0)              # stay off the forehead and temples, where the cards are thin
+for t_, w_ in zip(buv[bft[headF]], fw): w_ > 0 and dr.polygon([(float(u_ * SZ), float((1 - v_) * SZ)) for u_, v_ in t_], fill=int(255 * w_))
+sm = np.asarray(sm.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(14)), float)[..., None] / 255
+gr_ = hr.normal(0, 1, (SZ, SZ)); gr_ = gaussian_filter(gr_, (.8, 6)) * 2.2 + gaussian_filter(gr_, (6, .8)) * 2.2    # fine strand-like grain
+hc = np.array([.66, .645, .615])[None, None] * (1 + .10 * np.clip(gr_, -2, 2))[..., None] * (.92 + .16 * lum(skinA)[..., None])
+om = Image.new('L', (SZ, SZ), 0); do = _D.Draw(om)                               # whole hair region, forehead side included:
+for t_ in buv[bft[headF[ok]]]: do.polygon([(float(u_ * SZ), float((1 - v_) * SZ)) for u_, v_ in t_], fill=255)   # smooth out the dark stubble dots
+om = np.asarray(om.filter(ImageFilter.MaxFilter(41)).filter(ImageFilter.GaussianBlur(10)), float)[..., None] / 255
+om *= np.clip((.70 - low) * 7, 0, 1)[..., None]                                    # only where the source skin has stubble (temples, part)
+soft = np.dstack([gaussian_filter(skinA[..., c], 5) for c in range(3)]) * 1.03
+tex['skin'] = uri(I((skinA * (1 - om) + soft * om) * (1 - sm) + hc * sm), 86)
+nf = skinNA * (1 - om) + np.array([0, 0, 1.]) * om; nf /= np.linalg.norm(nf, axis=2, keepdims=True); tex['skinN'] = uri(I(nf * .5 + .5), 86, size=1024)   # and their bumps

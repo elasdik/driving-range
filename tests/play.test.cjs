@@ -10,13 +10,14 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   const meter = async (at, power = .97) => { await address(); await p.waitForTimeout(300); await ev(([at, power]) => new Promise(ok => { const key = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); key(); const t = setInterval(() => { const m = GAME.meter; if (m?.phase === 1 && m.p > power) key(); if (m?.phase === 2 && GAME.S.dt >= at) { clearInterval(t); key(); ok(); } }, 1); }), [at, power]); await result(); return last(); };
 
   // data from the old version: a swing speed that no longer exists, and clubs that left the bag
-  await open(); await ev(() => localStorage.setItem('lojko-range-v1', JSON.stringify({ pace: .9, wind: 'off', bag: { '7i': { n: 2, carry: 280, off: 4, best: 141 }, LW: { n: 5, carry: 300, off: 9, best: 62 } }, bests: { ctp: 2.5 } }))); await open();
+  await open(); await ev(() => localStorage.setItem('lojko-range-v1', JSON.stringify({ pace: .9, wind: 'off', assist: 'normal', bag: { '7i': { n: 2, carry: 280, off: 4, best: 141 }, LW: { n: 5, carry: 300, off: 9, best: 62 } }, bests: { ctp: 2.5 } }))); await open();
   assert.deepEqual(await ev(() => [GAME.save.pace, GAME.save.reach, GAME.save.wind, Object.keys(GAME.save.bag).join(), GAME.save.bests.ctp]), [undefined, 1, 'calm', '7i', 2.5], 'old saves are migrated');
 
   /* ---- the range */
   const bag = await ev(() => Golf.CLUBS.filter(c => c.id !== 'PT').map(c => [c.id, GAME.carry[c.id], Phys.CARRY[c.id]])); for (const [id, got, want] of bag) assert.ok(Math.abs(got - want) < 1, `${id} carries ${got}, should be ${want}`); assert.deepEqual(bag.map(c => c[2]), [230, 205, 195, 185, 170, 150, 140, 130, 115, 100, 90, 70]);
-  await p.click('[data-mode=practice]'); await address(); await calm(); assert.equal(await p.textContent('#clubCarry'), '140 yd carry');
-  const full = await drag(1), half = await drag(.5), right = await drag(1, 90), left = await drag(1, -90); console.log({ full, half, right, left });
+  // a save from before the question existed (it already says assist: 'normal') is asked once how to play
+  await p.click('[data-mode=practice]'); await p.waitForSelector('#panel [data-assist=easy].go'); assert.match(await p.textContent('#panel h2'), /How do you want to play/); await p.click('#panel [data-assist=normal]'); await address(); assert.deepEqual(await ev(() => [GAME.save.assist, GAME.save.asked, JSON.parse(localStorage.getItem('lojko-range-v1')).asked]), ['normal', true, true]); await calm(); assert.equal(await p.textContent('#clubCarry'), '140 yd carry');
+  const full = await drag(1), half = await drag(.5), right = await drag(1, 90), left = await drag(1, -90); console.log({ full, half, right, left }); assert.ok(!(await p.textContent('#mGrid')).includes('NaN'), 'no NaN on the monitor'); assert.match(await p.textContent('#swing'), /Drifted left/, 'the swing strip says what the hand did');
   assert.ok(full.carry > 125 && full.carry < 150, 'full 7 iron carries about 140'); assert.ok(half.carry < full.carry * .75, 'half swing is much shorter'); assert.ok(right.side > 2.5 && left.side < -2.5, 'swipe direction steers the ball');
   const good = await meter(.555), early = await meter(.46), late = await meter(.635); console.log({ good, early, late }); assert.ok(Math.abs(good.face) < 2); assert.ok(early.face < -1.5 && late.face > 1.2, 'meter timing sets the face');
   // fireworks: the owner's two examples, and a short one that must not count
@@ -38,7 +39,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   await p.mouse.click(640, 300); await p.waitForSelector('#panel [data-act=nexthole]'); assert.match(await p.textContent('#panel h2'), /hole 1/);
 
   /* ---- save and continue */
-  await p.click('#panel [data-act=title]'); await open(); assert.match(await p.textContent('#play em'), /On hole 2/); await p.click('#play button'); await p.click('#panel [data-act=continue]'); await S(() => GAME.S.state === 'fly' && GAME.S.hole.n === 2); assert.equal(await ev(() => GAME.round.scores[0]), s1[0]);
+  await p.click('#panel [data-act=title]'); await open(); assert.match(await p.textContent('#play em'), /On hole 2/); await p.click('#play button'); assert.equal(await p.locator('#panel [data-assist]').count(), 0, 'asked only once'); await p.click('#panel [data-act=continue]'); await S(() => GAME.S.state === 'fly' && GAME.S.hole.n === 2); assert.equal(await ev(() => GAME.round.scores[0]), s1[0]);
 
   /* ---- into the ocean: a penalty stroke and a dry drop no nearer the hole */
   await ev(() => { GAME.round.n = 7; GAME.loadHole(); }); await S(() => GAME.S.state === 'fly' && GAME.S.hole.n === 7); await p.keyboard.press(' '); await address(); await calm(); const c7 = await where();

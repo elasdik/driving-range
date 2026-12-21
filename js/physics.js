@@ -172,10 +172,10 @@ function solve(f, max, guess, tol) {
 }
 /** Power for a TOTAL distance in yards on flat fairway, calm, in the current conditions; null when out of reach. opts go to launch(), max is the hardest swing allowed. */
 function powerFor(id, yards, opts = {}) { const max = opts.max ?? 1.1; return solve(p => (simulate(launch(id, { ...opts, aim: 0, power: p })).total - yards) * YD, max, Math.min(max, yards / (CARRY[id] * (opts.pace ?? 1))), .1); }
-/** Power whose shot finishes level with a target dist metres away along aim (deg), over the real ground of a site, calm; null when out of reach. */
+/** Power whose shot finishes level with a target dist metres away along aim (deg), over the real ground of a site, in opts.wind (calm without it); null when out of reach. */
 function need(id, site, from, aim, dist, opts = {}) {
   const max = opts.max ?? 1.1, start = v3(from.x, site.height(from.x, from.z) + R, from.z), ax = Math.sin(aim * rad), az = -Math.cos(aim * rad);
-  return solve(p => { const b = simulate(launch(id, { ...opts, aim, power: p }), { ground: site, start, fine: .0084 }).ball.p; return (b.x - from.x) * ax + (b.z - from.z) * az - dist; }, max, Math.min(max, dist / YD / (CARRY[id] * (opts.pace ?? 1))), .4);
+  return solve(p => { const b = simulate(launch(id, { ...opts, aim, power: p }), { ground: site, start, fine: .0084, wind: opts.wind }).ball.p; return (b.x - from.x) * ax + (b.z - from.z) * az - dist; }, max, Math.min(max, dist / YD / (CARRY[id] * (opts.pace ?? 1))), .4);
 }
 /** A ball rolling so that it would travel dist metres on a flat green now; dir in degrees, 0 = -z, + = right. The caller makes the Ball and sets state = 'roll'. */
 function putt(dist, dir = 0) { const s = Math.sqrt(2 * TURF.green.roll * dist), v = v3(Math.sin(dir * rad) * s, 0, -Math.cos(dir * rad) * s); return { v, w: v3(v.z / R, 0, -v.x / R) }; }

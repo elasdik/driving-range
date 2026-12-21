@@ -49,24 +49,24 @@ for m, d in ((shirt, .045), (pants, .03)):
     for c in range(3): np.add.at(n, m['f'][:, c], fn)
     m['v'] += n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9) * d
 
-def hem(m, width=.16, inset=.05):
-    """Fold a lip inside every open hem created by clip() so cloth has visible thickness."""
+def hem(m, width=.16, inset=.05, roll=.02):
+    """Turn every open hem made by clip() under, so the cloth has a rounded, visible thickness: the outer surface rolls
+    over the edge (rim -> curl, sharing the rim vertices so the shading stays smooth) and comes back up inside as a lip."""
     cnt = defaultdict(int); info = {}
     for f, t in zip(m['f'], m['ft']):
         for i in range(3):
             a, b = f[i], f[(i + 1) % 3]; cnt[(min(a, b), max(a, b))] += 1; info[(min(a, b), max(a, b))] = (a, b, t[i], t[(i + 1) % 3])
     n0 = m['n0']; rim = [info[k] for k, c in cnt.items() if c == 1 and k[0] >= n0 and k[1] >= n0]
     if not rim: return
-    v, w, s, bl = (list(m[k]) for k in ('v', 'w', 'smile', 'blink')); F, T = m['f'].tolist(), m['ft'].tolist(); new = {}
+    v, w, s, bl = (list(m[k]) for k in ('v', 'w', 'smile', 'blink')); F, T = m['f'].tolist(), m['ft'].tolist(); mid, lip = {}, {}
     pts = sorted({q for r in rim for q in r[:2]}); sides = {q: (m['v'][q][0] > 0) for q in pts}
     cen = {sd: np.mean([m['v'][q] for q in pts if sides[q] == sd], 0) for sd in set(sides.values())}
     up = {sd: m['up'](cen[sd]) for sd in cen}
-    ring = {}
-    for q in pts:                                    # own copy of the rim so the fold keeps a crisp normal
-        ring[q] = len(v); v.append(m['v'][q]); w.append(w[q]); s.append(s[q]); bl.append(bl[q])
-        r = cen[sides[q]] - m['v'][q]; r /= np.linalg.norm(r)
-        new[q] = len(v); v.append(m['v'][q] + r * inset + up[sides[q]] * width); w.append(w[q]); s.append(s[q]); bl.append(bl[q])
-    for a, b, ta, tb in rim: F += [[ring[b], ring[a], new[a]], [ring[b], new[a], new[b]]]; T += [[tb, ta, ta], [tb, ta, tb]]
+    for q in pts:
+        u_ = up[sides[q]]; r = cen[sides[q]] - m['v'][q]; r -= (r @ u_) * u_; r /= np.linalg.norm(r)
+        for d_, p_ in ((mid, m['v'][q] + r * inset * .5 - u_ * roll), (lip, m['v'][q] + r * inset + u_ * width)):
+            d_[q] = len(v); v.append(p_); w.append(w[q]); s.append(s[q]); bl.append(bl[q])
+    for a, b, ta, tb in rim: F += [[b, a, mid[a]], [b, mid[a], mid[b]], [mid[b], mid[a], lip[a]], [mid[b], lip[a], lip[b]]]; T += [[tb, ta, ta], [tb, ta, tb], [tb, ta, ta], [tb, ta, tb]]
     m.update(v=np.array(v), w=np.array(w), smile=np.array(s), blink=np.array(bl), f=np.array(F), ft=np.array(T))
 def armup(c):
     s = 'L' if c[0] > 0 else 'R'; u = joints[f'upperarm01.{s}'][0] - joints[f'lowerarm01.{s}'][0]; return u / np.linalg.norm(u)
@@ -92,11 +92,14 @@ glove = sub({**body, 'v': base + gn / np.maximum(np.linalg.norm(gn, axis=1, keep
 glove = clip(glove, lambda p: past); glove.update(n0=len(base), up=lambda c: fa); hem(glove, .12, .03)
 
 parts = {'skin': skin, 'glove': glove, 'shirt': shirt, 'shorts': pants, 'shoes': shoes, 'eyes': clo('eyes', 'high-poly'), 'brows': clo('eyebrows', 'eyebrow008'), 'lashes': clo('eyelashes', 'eyelashes01'), 'teeth': clo('teeth', 'teeth_base')}
+th = parts['teeth']; tz = th['v'][th['f']][:, :, 2].mean(1); parts['teeth'] = sub(th, tz > tz.max() - .26)   # molars sit deep in the closed mouth: keep the front teeth the smile shows
 
 # ---------------------------------------------------------------- textures
 def T(*p): return Image.open(os.path.join(SYS, *p))
-def uri(im, q=88, fmt='JPEG'):
-    b = io.BytesIO(); im.save(b, fmt, **({'quality': q} if fmt != 'PNG' else {'optimize': True})); return f'data:image/{fmt.lower()};base64,' + base64.b64encode(b.getvalue()).decode()
+def uri(im, q=82, fmt='WEBP', size=None):
+    """WebP (about a third of the JPEG bytes at the same quality); sharp_yuv keeps colour edges and normal maps crisp."""
+    if size and im.size[0] != size: im = im.resize((size, size), Image.LANCZOS)
+    b = io.BytesIO(); im.save(b, fmt, **({'quality': q, 'method': 6, 'use_sharp_yuv': True} if fmt == 'WEBP' else {'quality': q})); return f'data:image/{fmt.lower()};base64,' + base64.b64encode(b.getvalue()).decode()
 F = lambda im: np.asarray(im.convert('RGB'), float) / 255
 I = lambda a, m='RGB': Image.fromarray((np.clip(a, 0, 1) * 255).round().astype('uint8'), m)
 lum = lambda a: a @ [.3, .59, .11]
@@ -108,13 +111,13 @@ L = lum(a); low = np.asarray(I(L, 'L').filter(ImageFilter.GaussianBlur(26)), flo
 scalp = np.clip((xx - .72) * 8, 0, 1) * np.clip((.66 - low) * 7, 0, 1) * ((yy > .18) & (yy < .84) & (xx < .93))
 scalp = np.asarray(I(scalp, 'L').filter(ImageFilter.GaussianBlur(8)), float)[..., None] / 255
 a = a * (1 - scalp) + (np.array([.93, .87, .82]) * (1 + .10 * (L - low))[..., None]) * scalp
-a = np.clip(a, 0, 1) ** 1.08 * np.array([.95, .875, .84])                              # Florida tan
-tex['skin'] = uri(I(a), 90)
+a = np.clip(a, 0, 1) ** 1.08 * np.array([.94, .89, .87])                              # Florida tan
+skinA = a; tex['skin'] = uri(I(a), 86)                                         # re-encoded by hair.py with the scalp tinted
 d = np.clip((L - np.asarray(I(L, 'L').filter(ImageFilter.GaussianBlur(5)), float) / 255) * 3.2 + .5, 0, 1)
 gy, gx = np.gradient(np.asarray(I(d, 'L').filter(ImageFilter.GaussianBlur(1.0)), float) / 255); n = np.dstack([-gx * 5, gy * 5, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
-tex['skinN'] = uri(I(n * .5 + .5).resize((1024, 1024), Image.LANCZOS), 86)
+skinNA = n; tex['skinN'] = uri(I(n * .5 + .5), 86, size=1024)
 S = ('clothes', 'male_casualsuit01', 'male_casualsuit01_')
-clothN = T(S[0], S[1], S[2] + 'normal.png').convert('RGB'); tex['clothN'] = uri(clothN, 88)
+clothN = T(S[0], S[1], S[2] + 'normal.png').convert('RGB'); tex['clothN'] = uri(clothN, 84, size=1024)
 ao = np.asarray(T(S[0], S[1], S[2] + 'ao.png').convert('L'), float) / 255; df = F(T(S[0], S[1], S[2] + 'diffuse.png')); dl = lum(df)
 blur = np.asarray(I(dl, 'L').filter(ImageFilter.GaussianBlur(40)), float) / 255
 rng = np.random.default_rng(4); weave = rng.normal(0, .012, ao.shape)
@@ -133,31 +136,66 @@ mk = np.zeros(N * N); mk[ok] = np.asarray(mono)[my[ok].astype(int), mx[ok].astyp
 near = Image.new('L', (N, N), 0); dn = ImageDraw.Draw(near)                       # keep the stitching off other uv islands
 for t_ in shirt['uv'][shirt['ft'][(np.linalg.norm(c3[:, :2] - tgt, axis=1) < .40) & front]]: dn.polygon([(float(u_ * N), float((1 - v_) * N)) for u_, v_ in t_], fill=255)
 mk = mk * (np.asarray(near)[..., None] > 0); img = I(F(img) * (1 - mk * .9) + np.array([.13, .25, .33]) * mk * .9)
-tex['shirt'] = uri(img, 90)
-sh = (1 + (dl - blur) * .35 + weave * 3) * (.5 + .5 * ao); tex['shorts'] = uri(I(np.dstack([sh * .062, sh * .098, sh * .165])).resize((1024, 1024), Image.LANCZOS), 88)
-s = F(T('clothes', 'shoes05', 'shoes05_diffuse.png').resize((1024, 1024), Image.LANCZOS)); l = lum(s)[..., None]; tex['shoes'] = uri(I(np.clip(l * 1.25 + .06, 0, .95) * np.array([1, .995, .98])), 88)
+tex['shirt'] = uri(img, 84)
+sh = (1 + (dl - blur) * .35 + weave * 3) * (.5 + .5 * ao); tex['shorts'] = uri(I(np.dstack([sh * .062, sh * .098, sh * .165])).resize((1024, 1024), Image.LANCZOS), 82)
+s = F(T('clothes', 'shoes05', 'shoes05_diffuse.png').resize((1024, 1024), Image.LANCZOS)); l = lum(s)[..., None]; tex['shoes'] = uri(I(np.clip(l * 1.25 + .06, 0, .95) * np.array([1, .995, .98])), 82)
 exec(open(os.path.join(HERE, 'hair.py'), encoding='utf8').read()); parts['hair'] = hairMesh
 e = T('eyes', 'materials', 'brown_eye.png').convert('RGBA').resize((512, 512), Image.LANCZOS); tex['eyes'] = uri(e, 92, 'WEBP')   # alpha hides the cornea shell
 def tint(path, col, sz=512):
     b = np.asarray(T(*path).convert('RGBA').resize((sz, sz), Image.LANCZOS), float) / 255; return uri(Image.fromarray((np.dstack([np.full((sz, sz), c) for c in col] + [b[..., 3]]) * 255).astype('uint8'), 'RGBA'), 88, 'WEBP')
 tex['brows'] = tint(('eyebrows', 'eyebrow008', 'eyebrow008.png'), (.74, .66, .58)); tex['lashes'] = tint(('eyelashes', 'eyelashes01', 'eyelashes01.png'), (.25, .2, .17), 256)
-tex['teeth'] = uri(I(F(T('teeth', 'teeth_base', 'teeth.png').resize((256, 256))) * np.array([1, .95, .84])), 88)
+tex['teeth'] = uri(I(F(T('teeth', 'teeth_base', 'teeth.png').resize((256, 256))) * np.array([1, .95, .84])), 82)
+# golf glove: off-white leather in the hand's own uv island (body uvs), stitched along the island edges (the sides of the
+# fingers, as on a real glove); mapped through a texture transform so only the hand area is stored
+from scipy.ndimage import gaussian_filter
+GT = glove["uv"][glove["ft"]]; hand = GT[:, :, 1].max(1) < .3; GB = np.r_[GT[hand].reshape(-1, 2).min(0) - .004, GT[hand].reshape(-1, 2).max(0) + .004]
+GW = 512; GH = int(GW * (GB[3] - GB[1]) / (GB[2] - GB[0])); gx = lambda q: [(float((u_ - GB[0]) / (GB[2] - GB[0]) * GW), float((GB[3] - v_) / (GB[3] - GB[1]) * GH)) for u_, v_ in q]
+ge = defaultdict(int)
+for t_ in glove['ft'][hand]:
+    for k_ in range(3): ge[tuple(sorted((t_[k_], t_[(k_ + 1) % 3])))] += 1
+gim2 = Image.new('L', (GW, GH), 0); sd = ImageDraw.Draw(gim2)
+for (a_, b_), c_ in ge.items():
+    if c_ == 1: sd.line(gx(glove['uv'][[a_, b_]]), fill=255, width=2)
+seam = np.asarray(gim2.filter(ImageFilter.GaussianBlur(1.2)), float) / 255
+yy_, xx_ = np.mgrid[0:GH, 0:GW]; stitch = np.sin((xx_ + yy_) * 1.3) > -.2                 # dashed stitching
+gr2 = gaussian_filter(np.random.default_rng(5).normal(0, 1, (GH, GW)), .9)
+lv = (.90 + .025 * gr2) * (1 - .22 * seam * stitch) * (1 - .10 * seam)
+tex['glove'] = uri(I(np.dstack([lv * .985, lv * .975, lv * .94])), 84)
 
 # ---------------------------------------------------------------- export (metres, feet on y=0)
 HEIGHT = 1.86; top = base[:13380, 1].max(); bot = shoes['v'][:, 1].min(); SC = HEIGHT / (top - bot)
 b64 = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode()
 geo = {}
 def q16(a): m_ = float(np.abs(a).max()) or 1.0; return [m_, b64(np.round(a / m_ * 32767), '<i2')]            # 16-bit, scaled
+def q255(w):
+    """Skin weights to bytes that sum to exactly 255 (largest remainder). Plain rounding leaves sums of 253-257, and the
+    shader does not renormalise, so those vertices were scaled towards the feet by up to 1 cm: the saw-toothed hems."""
+    x = w * 255; q = np.floor(x); r = (255 - q.sum(1)).astype(int); o = np.argsort(-(x - q), 1)
+    for k in range(4): q[np.arange(len(q)), o[:, k]] += (r > k)
+    return q
+def hwm(f):
+    """Index buffer as 'high-water mark' codes: 0 = the next new vertex, k = k below it. flat() numbers vertices in
+    order of first use, so most codes are tiny and gzip shrinks them 6x better than raw indices."""
+    out = np.empty(len(f), np.uint16); m_ = 0
+    for k, x in enumerate(f.tolist()):
+        out[k] = m_ - x; m_ += x == m_
+    assert (out <= 65535).all(); return out
 for name, m in parts.items():
-    g = flat(m); p = g['p'] * SC; p[:, 1] -= bot * SC; f = g['f']
+    st = m.get('strands')
+    g = flat(m) if not st else dict(p=m['v'], uv=m['uv'], w=m['w'], smile=m['smile'], blink=m['blink'], f=m['f'], src=np.arange(len(m['v'])))
+    p = g['p'] * SC; p[:, 1] -= bot * SC; f = g['f']
     nn = m['n'][g['src']] if 'n' in m else normals(p, f, g['src']); top4 = np.argsort(-g['w'], 1)[:, :4]; w4 = np.take_along_axis(g['w'], top4, 1); w4 /= w4.sum(1, keepdims=True)
-    uv_ = np.clip(g['uv'], 0, 1); o = dict(p=q16(p), n=b64(np.round(nn * 32767), '<i2'), uv=b64(np.round(uv_ * 65535), '<u2'), j=b64(top4, 'u1'), w=b64(np.round(w4 * 255), 'u1'), i=b64(f.ravel(), '<u2')); assert len(p) < 65536
+    uv_ = np.clip(g['uv'], 0, 1); o = dict(p=q16(p), n=b64(np.round(nn * 127), 'i1')); assert st or len(p) < 65536      # int8 normals go to the GPU as they are
+    if st:                                           # hair: per strand only (uv, index and weights are regular)
+        K = (st['seg'] + 1) * 2; assert np.allclose(g['w'].reshape(st['n'], K, -1), g['w'][::K][:, None]); o.update(strands=[st['n'], st['seg']], col=b64(st['col'], 'u1'), j=b64(top4[::K], 'u1'), w=b64(q255(w4[::K]), 'u1'))
+    else: o.update(uv=b64(np.round(uv_ * 65535), '<u2'), j=b64(top4, 'u1'), w=b64(q255(w4), 'u1'), i=b64(hwm(f.ravel()), '<u2'))
     for mk_ in ('smile', 'blink'):
         dp = g[mk_] * SC
         if np.abs(dp).max() > 1e-4: o[mk_] = q16(dp); o[mk_ + 'N'] = q16(normals(p + dp, f, g['src']) - nn)
+    if name == 'glove': o['box'] = [round(float(x), 5) for x in GB]
     geo[name] = o; print(name, len(p), 'verts', len(f), 'tris')
 off = lambda v: [round(float(x), 5) for x in (v * SC - np.array([0, bot * SC, 0]))]
 bones = [dict(name=b, parent=BI[parent(b)] if parent(b) else -1, head=off(joints[b][0]), tail=off(joints[b][1])) for b in order]
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-open(OUT, 'w').write('window.MATT_DATA=' + json.dumps(dict(bones=bones, geo=geo, tex=tex), separators=(',', ':')) + ';\n')
+open(OUT, 'w').write('window.MATT_DATA=' + json.dumps(dict(v=2, bones=bones, geo=geo, tex=tex), separators=(',', ':')) + ';\n')
 print(OUT, os.path.getsize(OUT) // 1024, 'KB', {k: len(v) // 1024 for k, v in tex.items()})
