@@ -205,6 +205,23 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
 @media(max-width:480px){#panelBody #ballChoices button{padding:10px}#title .row{display:grid;grid-template-columns:repeat(3,1fr);width:100%}#title .row button{padding:0 5px}}
 @media(max-height:410px) and (orientation:landscape){#title .row button{padding:0 8px;font-size:14px}}
 #panelBody .playerCards ~ footer{z-index:2}
+
+/* Keep the menu reachable when the phone browser's toolbar is showing. */
+#title{overflow-y:auto;align-items:safe center}
+@media(max-width:700px) and (orientation:portrait){#title{align-items:safe flex-end}}
+@media(max-height:560px){#play span{display:none}#play button{padding-block:9px}#title{padding-block:8px}#title .inner{gap:8px}}
+@media(max-height:360px) and (orientation:landscape){#title .row{display:grid;grid-template-columns:repeat(4,1fr);width:min(92vw,540px)}#title .row button{padding:0 4px}}
+#feedbackForm{display:grid;gap:10px}
+#feedbackForm label{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-weight:600}
+#feedbackForm small{font-weight:400;color:var(--soft)}
+#feedbackForm select,#feedbackForm textarea{width:100%;background:white;font:inherit;color:var(--ink);padding:10px 12px;border:1px solid #a4aea5;border-radius:6px;min-height:44px}
+#feedbackForm textarea{resize:vertical;min-height:96px;max-height:45dvh;user-select:text;-webkit-user-select:text}
+#feedbackForm textarea:focus-visible{outline:3px solid var(--ball);outline-offset:1px}
+#feedbackForm .fine{color:var(--soft);font-size:15px}
+#feedbackStatus{font-weight:600;color:var(--green)}
+#feedbackStatus:empty{display:none}
+#feedbackForm button:disabled{opacity:.56;cursor:default}
+@media(max-width:480px){#title .row [data-open=feedback],#feedbackForm .go{grid-column:1/-1}#feedbackForm footer{display:grid;grid-template-columns:1fr 1fr}}
 #panel #courses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* ---- small screens: phones held either way. A slim bar at the top, a slim row at the bottom, the course in between */

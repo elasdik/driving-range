@@ -10,6 +10,13 @@ const length = (p, L) => { let j = ahead(p, L), s = 0; for (let a = p; j < L.len
 const onGreen = s => { const { cx, cz } = s.hole.green, out = []; for (let x = -25; x <= 25; x += .5) for (let z = -25; z <= 25; z += .5) if (s.type(cx + x, cz + z) === 'green') out.push([cx + x, cz + z]); return out; };
 
 test('cards: nine Pebble holes and eighteen at Gillespie', () => { const [p, g] = C.list; assert.deepEqual(p.holes.map(h => h.par), [4, 5, 4, 4, 3, 5, 3, 4, 4]); assert.equal(p.holes.length, 9); assert.equal(g.holes.length, 18); assert.deepEqual(g.tees.map(t => t.total), [6445, 6212, 5100, 5017]); for (const c of C.list) { assert.ok(c.credit.includes('OpenStreetMap')); assert.equal(new Set(c.holes.map(h => h.hcp)).size, c.holes.length); } });
+test('Beachwood has a complete par 72 course and all five scorecard tees', () => {
+  const c = C.list.find(c => c.id === 'beachwood');
+  assert.equal(c.holes.length, 18);
+  assert.equal(c.holes.reduce((s, h) => s + h.par, 0), 72);
+  assert.deepEqual(c.tees.map(t => [t.key, t.total]), [['blue', 6691], ['white', 6251], ['gold', 5878], ['black', 5251], ['red', 4836]]);
+  for (const h of c.holes) assert.ok(fs.statSync(path.join(root, `js/data/course-beachwood-${h.n}.js`)).size < 450e3);
+});
 test('all nine Pebble holes are there and small', () => { for (let n = 1; n < 10; n++) assert.ok(fs.statSync(path.join(root, `js/data/course-pebble-${n}.js`)).size < 450e3); });
 test('holes decode quickly', async () => { await each(async (s, h, c, id) => { require(path.join(root, `js/data/course-${c.id}-${h.n}.js`)); assert.equal(s.H.length, s.hw * s.hh, id); assert.equal(s.codes.length, s.tw * s.th, id); assert.ok(s.codes.every(v => v < 12), id); assert.ok(s.H.every(v => v > -20 && v < 160), id); assert.equal(s.hw, s.W / s.hres + 1); }); const t = performance.now(); delete require.cache[require.resolve(path.join(root, 'js/data/course-pebble-2.js'))]; delete require.cache[require.resolve('../js/course.js')]; await require('../js/course.js').load('pebble', 2); assert.ok(performance.now() - t < 500); });
 // tees that measure further from the card than the rest: oaks 17 falls between two real pads, crooked 5 has a pad that ends at the fence, pine 6 has a green moved back in 2025; crooked 13 red is simply 6 yards long

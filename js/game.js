@@ -213,7 +213,7 @@ window.startGame = async progress => {
     if (window.Wardrobe && onCourse()) dress(roster.matt);
     $('turnBadge').hidden = true; histories = []; S.state = 'title'; S.mode = 'practice'; S.fw = S.celebrate = false; sky.stop(); window.Commentary?.stop?.(); syncCommentator(); if (W !== rangeW) { const old = W; enter(rangeW); old.dispose(); if (W.season.key !== save.season) W.setSeason(save.season); else W.setLeaves(); setSky(); } Sound.scene?.('range'); Sound.surf?.(0); S.at.set(0, site.height(0, 0), 0); ball = null; S.hole = S.pin = null; grid?.hide();
     $('title').hidden = false; $('hud').hidden = true; W.ring(0, false); W.grid.visible = false; tn = 0; tg.setDrawRange(0, 0); guide.visible = false; ballM.visible = false; W.peg.visible = false; document.body.classList.remove('flying', 'course', 'putting', 'cheer'); snapCam = true; matt.group.visible = true; matt.setFooting?.(0, 0);
-    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play the course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '153 holes across North Carolina and Pebble Beach.'}</span></button>`;
+    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play the course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '171 holes across the Carolinas and Pebble Beach.'}</span></button>`;
     $('modes').innerHTML = Object.entries(MODES).map(([k, m]) => `<button data-mode="${k}"><b>${m.name}</b>${m.best ? `<em>${m.best(save.bests[k])}</em>` : ''}<span>${m.text}</span></button>`).join(''); S.club = clubOf('7i'); matt.setClub(S.club); bag(true);
   }
 
@@ -784,7 +784,7 @@ window.startGame = async progress => {
     else if (meter?.phase === 1 && meter.t > .18) { meter.phase = 2; meter.from = meter.p = snap(meter.p); bar(meter.p); down(Math.max(putting() ? .04 : .12, meter.p), contact()); $('mSet').style.cssText = `display:block;left:${14 + meter.p * 72}%`; zone(meter.from); tip(`${coarse ? 'Tap' : 'Press'} as the red marker reaches HIT`); }
     else if (meter?.phase === 2 && !S.out && performance.now() > (meter.lock || 0)) { const s = S.dt - MARK, e = timing(s); S.out = outcome(e, 1); S.out.sw = { kind: 'meter', e, ms: Math.round(s * 1000) }; meter.hit = true; }
   }
-  const HOLD = {}; addEventListener('keydown', e => { if (dialogOpen || /INPUT|SELECT/.test(e.target.tagName) || e.target.id === 'ballMap') return; if (S.state === 'title') return; const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) { if (document.activeElement !== canvas) canvas.focus({ preventScroll: true }); click3(); } return; } HOLD[k] = true; if (e.repeat) return; if (!S.scope || S.scope.glide) { if (k === 'arrowleft' || k === 'a') nudge(-1); if (k === 'arrowright' || k === 'd') nudge(1); } if (!S.scope) { if (k === 'arrowup' || k === 'w') club(-1); if (k === 'arrowdown' || k === 's') club(1); } if (k === 'c') camera(); if (k === 'escape') { e.preventDefault(); menu(); } if (k === 'q') shape(-1); if (k === 'e') shape(1); if (k === 'l') caddie(); if (k === 'r' && !e.ctrlKey && !e.metaKey) look(); if (k === 'f') { save.follow = !save.follow; store(); say(save.follow ? 'Ball camera' : 'Tee camera', '', 1200); } });
+  const HOLD = {}; addEventListener('keydown', e => { if (dialogOpen || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.id === 'ballMap') return; if (S.state === 'title') return; const k = e.key.toLowerCase(); if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) { if (document.activeElement !== canvas) canvas.focus({ preventScroll: true }); click3(); } return; } HOLD[k] = true; if (e.repeat) return; if (!S.scope || S.scope.glide) { if (k === 'arrowleft' || k === 'a') nudge(-1); if (k === 'arrowright' || k === 'd') nudge(1); } if (!S.scope) { if (k === 'arrowup' || k === 'w') club(-1); if (k === 'arrowdown' || k === 's') club(1); } if (k === 'c') camera(); if (k === 'escape') { e.preventDefault(); menu(); } if (k === 'q') shape(-1); if (k === 'e') shape(1); if (k === 'l') caddie(); if (k === 'r' && !e.ctrlKey && !e.metaKey) look(); if (k === 'f') { save.follow = !save.follow; store(); say(save.follow ? 'Ball camera' : 'Tee camera', '', 1200); } });
   addEventListener('keyup', e => { const k = e.key.toLowerCase(); HOLD[k] = false; if (k === 'r') unlook(); }); addEventListener('blur', () => { for (const k in HOLD) HOLD[k] = false; S.hold = 0; scope(false); });
   const club = d => { if (S.state !== 'address') return; const bag = CLUBS.filter(inBag), i = clamp(bag.indexOf(S.club) + d, 0, bag.length - 1 - (onCourse() ? 0 : 1)); if (bag[i] !== S.club) { Sound.click(); pickClub(bag[i]); } };
   function pickClub(c) { const was = putting(); S.club = c; if (onCourse()) { if (was !== putting()) { setGreen(putting()); if (S.layup) { S.goal = S.pin; S.goalD = dist2pin(); S.aim = S.base = heading(S.at, S.pin); S.layup = false; } if (putting() && save.assist === 'easy' && S.read) S.aim = S.read.line; } if (!putting()) S.layup || dist2pin() > total[c.id] * YD ? S.scale = 1 : setScale(S.goalD); } S.needClub = null; place(); if (onCourse()) snapCam = was !== putting(); }
@@ -842,7 +842,88 @@ window.startGame = async progress => {
   const sel = (id, label, note, opts, v) => `<label for="${id}">${label}${note ? `<small>${note}</small>` : ''}</label><select id="${id}">${opts.map(([a, b]) => `<option value="${a}" ${String(a) === String(v) ? 'selected' : ''}>${b}</option>`).join('')}</select>`, done = '<footer><button class="go" data-act="close">Done</button></footer>';
   const leafRow = (id, label, v) => `<label for="${id}" class="fall" ${save.season === 'fall' ? '' : 'hidden'}>${label} <output id="${id}_value" for="${id}">${Math.round(v * 100)}%</output></label><input id="${id}" class="fall" type="range" min="0" max="1" step=".01" value="${v}" ${save.season === 'fall' ? '' : 'hidden'}>`; // two sliders that only fall has
   const conditionRows = () => `${sel('s_time', 'Time of day', '', [['afternoon', 'Afternoon'], ['golden', 'Golden hour'], ['sunset', 'Sunset']], save.time)}${sel('s_weather', 'Weather', '', [['sunny', 'Sunny'], ['partly', 'Partly cloudy'], ['cloudy', 'Cloudy'], ['rain', 'Rain']], save.weather)}${sel('s_season', 'Season', '', Season.KEYS.map(k => [k, Season.NAMES[k]]), save.season)}${leafRow('s_leaves', 'Leaves on trees', save.leaves)}${leafRow('s_litter', 'Leaves on the ground', save.litter)}${sel('s_wet', 'Ground', 'Firm runs further, wet stops sooner', [[-1, 'Firm'], [0, 'Normal'], [1, 'Soft'], [2, 'Soaked']], wetness())}${sel('s_wind', 'Wind', '', [['calm', 'Calm'], ['light', 'Light'], ['breezy', 'Breezy'], ['strong', 'Strong']], save.wind)}${sel('s_windDir', 'Wind direction', '', [['change', 'Changing'], ['into', 'Into you'], ['help', 'Helping'], ['left', 'From the left'], ['right', 'From the right']], save.windDir)}`;
+  // Keep unsent text separate from profiles and scores on this shared device.
+  const draftKey = 'golf.feedback.v1', topics = {
+    course: ['Request a course', 'Which course should we add?', 'Course name, city and state or country'],
+    feature: ['Suggest a feature', 'What would you like to do?', 'Describe your idea and how it would help.'],
+    bug: ['Report a bug', 'What went wrong?', 'What did you do, what happened and what did you expect?']
+  };
+  let draft = {}, pending = false, feedbackNotice = '';
+  try { draft = JSON.parse(localStorage.getItem(draftKey)) || {}; } catch { /* keep a session draft */ }
+  if (!Object.hasOwn(topics, draft.kind) || typeof draft.message !== 'string') draft = { kind: 'course', message: '' };
+  function saveDraft() {
+    try {
+      if (draft.message) localStorage.setItem(draftKey, JSON.stringify(draft));
+      else localStorage.removeItem(draftKey);
+    } catch { /* storage disabled or full */ }
+  }
+  function feedback() {
+    open(`<h2>Feedback</h2>
+      <form id="feedbackForm" method="dialog">
+        <label for="feedbackKind">I’d like to</label>
+        <select id="feedbackKind">${Object.entries(topics).map(([k, t]) => `<option value="${k}">${t[0]}</option>`).join('')}</select>
+        <label for="feedbackText"><span id="feedbackPrompt"></span><small id="feedbackLength"></small></label>
+        <textarea id="feedbackText" rows="5" maxlength="1500" required aria-describedby="feedbackPrivacy"></textarea>
+        <p id="feedbackPrivacy" class="fine"></p>
+        <p id="feedbackStatus" role="status"></p>
+        <footer><button type="submit" class="go">Send privately</button><button type="button" id="feedbackClear">Clear draft</button><button type="button" data-act="close">Close</button></footer>
+      </form>`);
+    const form = $('feedbackForm'), kind = $('feedbackKind'), note = $('feedbackText');
+    const context = onCourse() && S.state !== 'title' && round && S.hole ? { course: round.id, hole: S.hole.n } : {};
+    kind.value = draft.kind;
+    note.value = draft.message;
+    function update() {
+      const [, label, hint] = topics[kind.value];
+      $('feedbackPrompt').textContent = label;
+      $('feedbackLength').textContent = note.value.length + '/1500';
+      note.placeholder = hint;
+      $('feedbackPrivacy').textContent = 'Only the game owner and authorized AI tools can read sent messages.' +
+        (kind.value === 'bug' && context.course ? ` Includes ${info.short}, hole ${context.hole}.` : '') +
+        ' Unsent drafts stay on this device. Leave out personal details.';
+      $('feedbackStatus').textContent = pending ? 'Sending…' : feedbackNotice;
+      note.disabled = kind.disabled = pending;
+      $('feedbackClear').disabled = pending || !note.value;
+      form.querySelector('[type=submit]').disabled = pending || !note.value.trim();
+    }
+    form.oninput = () => {
+      draft = { kind: kind.value, message: note.value };
+      feedbackNotice = '';
+      saveDraft();
+      update();
+    };
+    $('feedbackClear').onclick = () => { note.value = ''; form.oninput(); note.focus(); };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      if (pending || !note.value.trim()) return;
+      pending = true;
+      update();
+      const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        // A retry after a lost acknowledgement reuses the same submission ID.
+        draft.id ||= crypto.randomUUID();
+        saveDraft();
+        const payload = { id: draft.id, kind: draft.kind, message: draft.message.trim(), ...(draft.kind === 'bug' ? context : {}) };
+        const response = await fetch('https://driving-range-requests.cinemarked.chatgpt.site/feedback', {
+          method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal
+        });
+        if (response.status !== 204) throw Error('Delivery unconfirmed');
+        draft = { kind: draft.kind, message: '' };
+        saveDraft();
+        feedbackNotice = 'Thank you! Your feedback was sent privately.';
+      } catch {
+        feedbackNotice = 'Delivery couldn’t be confirmed. Your draft is here. Check your connection and try again.';
+      } finally {
+        clearTimeout(timer);
+        pending = false;
+        // The player may have closed or reopened the menu during delivery.
+        if (dlg.open && $('feedbackForm')) feedback();
+      }
+    };
+    update();
+  }
   const panels = {
+    feedback,
     settings() { open(`<h2>Settings</h2><div class="set">${conditionRows()}<hr>${sel('s_reach', 'Swing distance', 'Sets how far every club goes', [[.9, 'Shorter'], [1, 'Matt’s own'], [1.1, 'Longer']], save.reach)}<label for="s_mouseSensitivity">Mouse swing sensitivity <output id="s_mouseSensitivity_value" for="s_mouseSensitivity">${save.mouseSensitivity}%</output><small>Finish left to draw or hook, right to fade or slice. 0% turns off mouse curve. 100% is standard.</small></label><input id="s_mouseSensitivity" type="range" min="0" max="200" step="5" value="${save.mouseSensitivity}">${sel('s_assist', 'Forgiveness', 'Forgiving: wide timing, slow meter, putts lined up. Unforgiving: tight timing, no tick', ASSIST.map(a => [a[0], a[1]]), save.assist)}${sel('s_units', 'Distances', '', [['yd', 'Yards'], ['m', 'Metres']], save.units)}${sel('s_follow', 'Ball camera', '', [[true, 'Follow the ball'], [false, 'Stay with Matt']], save.follow)}${sel('s_quality', 'Graphics', 'Changing this reloads the game', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], save.quality)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div>${done}`); },
     help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Choose Play the course, pick two to four players and enter their names. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p><p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and the tick allows for the slope along the line you are aiming. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} aims along the line that rolls in; on Forgiving the caddie lines every putt up for you.</p><p><b>Rangefinder.</b> ${touch ? 'Tap Rangefinder' : 'Press R'} to see the flag up close, with the distance and how far up or down it is. ${touch ? 'Tap' : 'Press it'} again to go back, or hold it to look only while you hold. ${touch ? 'Drag to look left and right, and pinch' : 'Move the mouse to look left and right, and use the wheel'} to zoom. The number is the distance to whatever is in the middle: the flag, a bunker, a tree. On the green it glides slowly in to the hole.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, make a birdie or hole one from off the green.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Rangefinder: tap it, or hold it to look. Mouse or ← → to look around, wheel or ↑ ↓ to zoom</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>F</dt><dd>Follow the ball, or stay with Matt</dd><dt>Esc</dt><dd>Menu</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University or Titleist.</p>${done}`); },
     bag() { const r = CLUBS.filter(c => save.bag[c.id]?.n); open(`<h2>My bag</h2>${Bag.display}<p>${r.length ? 'Averages from every ball hit in practice.' : 'Hit some balls in practice and your averages for each club will build up here.'}</p>${r.length ? `<table><tr><th>Club</th><th>Balls</th><th>Avg carry</th><th>Best</th><th>Avg miss</th></tr>${r.map(c => { const b = save.bag[c.id]; return `<tr><td>${c.name}</td><td>${b.n}</td><td>${U.n(b.carry / b.n)}</td><td>${U.n(b.best)}</td><td>${U.n(b.off / b.n)}</td></tr>`; }).join('')}</table>` : ''}${done}`); hideGear = Bag.inspect($('gearView'), R, W.scene.environment); },
@@ -932,7 +1013,7 @@ window.startGame = async progress => {
     open(`<h2>Restart hole ${n}?</h2><p>This clears everyone’s shots and scores on this hole.</p>
       <footer><button ${back}>Back</button><button class="go" data-restart="${n}">Restart for everyone</button></footer>`, lock);
   }
-  function menu() { if (busy()) return; const c = onCourse(); open(`<h2>${c ? `Hole ${S.hole.n}` : MODES[S.mode].name}</h2><footer><button class="go" data-act="close">Resume</button>${c ? '<button data-open="holes">Choose a hole</button><button data-open="card">Scorecard</button><button data-open="bag">My bag</button><button data-act="rehole">Start this hole again</button>' : '<button data-act="again">Restart</button><button data-open="bag">My bag</button>'}<button data-open="settings">Settings</button><button data-open="help">How to play</button><button data-act="reload"${window.Boot?.stale ? ' class="go"' : ''}>${window.Boot?.stale ? 'Update the game' : 'Reload the game'}</button><button data-act="title">${c ? 'Save and quit' : 'Main menu'}</button></footer>`); }
+  function menu() { if (busy()) return; const c = onCourse(); open(`<h2>${c ? `Hole ${S.hole.n}` : MODES[S.mode].name}</h2><footer><button class="go" data-act="close">Resume</button>${c ? '<button data-open="holes">Choose a hole</button><button data-open="card">Scorecard</button><button data-open="bag">My bag</button><button data-act="rehole">Start this hole again</button>' : '<button data-act="again">Restart</button><button data-open="bag">My bag</button>'}<button data-open="settings">Settings</button><button data-open="help">How to play</button><button data-open="feedback">Feedback</button><button data-act="reload"${window.Boot?.stale ? ' class="go"' : ''}>${window.Boot?.stale ? 'Update the game' : 'Reload the game'}</button><button data-act="title">${c ? 'Save and quit' : 'Main menu'}</button></footer>`); }
   body.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; Sound.click(); if (b.dataset.assist) { save.assist = b.dataset.assist; save.asked = true; store(); close(); const n = ask.next; ask.next = null; n?.(); return; } if (b.dataset.club) { const c = clubOf(b.dataset.club); close(); pickClub(c); } if (b.dataset.open) openPanel(b.dataset.open);
     if (b.dataset.outfit != null) {

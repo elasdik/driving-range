@@ -4,7 +4,9 @@
 
 [Play in your browser](https://elasdik.github.io/driving-range/) or download the project and open `index.html` to play offline.
 
-**Play the course.** Pick the front nine at Pebble Beach or play nine or 18 holes at eight courses around Greensboro: Gillespie, Forest Oaks, Greensboro National (Summerfield), Crooked Tree and both Bryan Park courses, Players and Champions (Browns Summit), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Each course keeps its own saved round. Tap the hole number at the top to jump to any hole, in any order; scores you already have are kept. Choose your tees, wind, weather and ground conditions before you start.
+**Play the course.** Pick the front nine at Pebble Beach or play nine or 18 holes at eight courses around Greensboro: Gillespie, Forest Oaks, Greensboro National (Summerfield), Crooked Tree and both Bryan Park courses, Players and Champions (Browns Summit), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Beachwood Golf Club in North Myrtle Beach, South Carolina, offers nine or 18 holes from five sets of tees. Each course keeps its own saved round. Tap the hole number at the top to jump to any hole, in any order; scores you already have are kept. Choose your tees, wind, weather and ground conditions before you start.
+
+**Feedback.** From the main menu or the in-game menu, request a course, suggest a feature or report a bug. **Send privately** sends the category and message to the game owner's private inbox, where the owner and authorized AI tools can read it. In-round bug reports include the course and hole. Leave out personal details. Unsent drafts can be seen by others using this browser until sent or cleared. Sending requires an internet connection and the [online game](https://elasdik.github.io/driving-range/).
 
 **Players.** Open **Players** on the main menu to add names, pick ball colors, change outfits in Wardrobe and choose clubs. The club list shows average carry from course shots. Profiles also track putts, longest drives and best recorded individual rounds. On **Play the course**, choose a solo profile or type saved names into the group fields. New names create profiles. Use **Outfit** next to a name to preview or change clothes for this round. Players with similar tops automatically get different colors, including when wearing a jacket. Those choices stay with the saved round without changing the profiles. Colored name tags point to the other players’ balls on the course. Tap or click the mini-map before a shot to see everyone’s position, lie and distance to the hole. Numbered markers match the players’ ball colors. If two players prefer the same color, the game assigns separate colors for that round.
 
@@ -28,7 +30,7 @@ Each course saves one solo round and one group round separately in your browser.
 
 Club distances are carry (how far the ball flies), in yards: driver 230, 5 wood 205, 21° hybrid 195, 24° hybrid 185, 5 iron 170, 6 iron 150, 7 iron 140, 8 iron 130, 9 iron 115, pitching wedge 100, 50° wedge 90, 54° wedge 70. They are set in `CARRY` in `js/physics.js`.
 
-**Commentary.** Rupert and Walt welcome Matt to all nine courses, react to his shots and trade stories over the scorecard. In multiplayer, only Matt gets the personal jokes and family stories. Each player has separate shot history, and changing turns clears the previous player’s audio and captions. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
+**Commentary.** Rupert and Walt welcome Matt to the courses, react to his shots and trade stories over the scorecard. In multiplayer, only Matt gets the personal jokes and family stories. Each player has separate shot history, and changing turns clears the previous player’s audio and captions. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
 
 ## Controls
 
@@ -80,7 +82,7 @@ Run `node tests/commentary.test.js play 9 pine` to read a sample round at Pine K
 
 ## Checks
 
-Run `node --test tests/*.test.js` for the course, ball physics, scoring and commentary tests. With Chrome and Playwright installed, `node tests/play.test.cjs` plays real shots and a full round. Set `FULL=1` for all the courses. Run `node tests/holes.test.cjs` for the rangefinder and hole selector (desktop and phone layouts) and `node tests/aim.test.cjs` for the aim line on the map. Run `node tests/scores.test.cjs` for recording scorecards and the score book (`ONLY=desktop` runs one layout). Run `node tests/seasons.test.cjs` to exercise the touch layout, equipment and Fall settings. Run `node tests/wardrobe.test.cjs` for the clothes. The browser tests accept an optional game URL and use the local game by default.
+Run `node --test tests/*.test.js` for the course, ball physics, scoring and commentary tests. With Chrome and Playwright installed, `node tests/play.test.cjs` plays real shots and a full round. Set `FULL=1` for all the courses. Run `node tests/beachwood.test.cjs` for Beachwood and the feedback form on desktop and touch screens. The test intercepts submissions so they stay out of the inbox. Run `node tests/holes.test.cjs` for the rangefinder and hole selector (desktop and phone layouts) and `node tests/aim.test.cjs` for the aim line on the map. Run `node tests/scores.test.cjs` for recording scorecards and the score book (`ONLY=desktop` runs one layout). Run `node tests/seasons.test.cjs` to exercise the touch layout, equipment and Fall settings. Run `node tests/wardrobe.test.cjs` for the clothes. The browser tests accept an optional game URL and use the local game by default.
 
 After changing game files, run `node tools/sw_manifest.cjs` to refresh the offline cache manifest before publishing.
 
@@ -89,6 +91,8 @@ After changing game files, run `node tools/sw_manifest.cjs` to refresh the offli
 three.js (MIT). Body and clothes from MakeHuman (CC0). Matt's face is his own: its skin was made from family photos and is not free to reuse. Skies, bark and surfaces from Poly Haven (CC0). Leaves from ambientCG (CC0). Tree shapes, needles, palm fronds and cypress sprays are our own, made in Blender. Barlow and Caveat fonts (OFL). Matt's character is built from adjustable 3D shapes; no photograph is included.
 
 Course maps © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Pebble Beach uses USGS elevation and imagery. Gillespie and Bryan Park use NC Emergency Management and NC CGIA lidar via NOAA. Meadowlands uses USGS 3DEP elevation. North Carolina imagery comes from NC OneMap and USGS NAIP.
+
+Beachwood uses the [club scorecard](https://beachwoodgolf.com/beachwood-golf-club-scorecard/), [hole descriptions](https://beachwoodgolf.com/north-myrtle-beach-golf-courses-beachwood/), USGS 3DEP Horry County elevation and lidar, USDA NAIP imagery and OpenStreetMap. Some tees, fairway edges and doglegs are estimated. See `tools/build_beachwood.py` for the source data and reconstruction.
 
 The North Carolina layouts combine mapped features, elevation data, aerial imagery and club scorecards. Fairway edges, buildings, trees and green contours are approximations. At Meadowlands the 2026 green expansions and the relocated eighth green are estimates based on renovation imagery.
 
