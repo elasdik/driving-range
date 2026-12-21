@@ -5,7 +5,7 @@
 <title>Matt Lojko’s Driving Range</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="Play as Matt Lojko on the driving range or across 99 holes at Greensboro National, Meadowlands, Bryan Park Players and Champions, Gillespie and Pebble Beach.">
+<meta name="description" content="Play as Matt Lojko on the driving range or across 153 holes on nine real courses in North Carolina and at Pebble Beach.">
 <meta name="theme-color" content="#10231b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -31,7 +31,9 @@
     <nav id="play"></nav>
     <nav id="modes"></nav>
     <div class="row">
+      <button class="quiet" data-open="scores">Scores</button>
       <button class="quiet" data-open="bag">My bag</button>
+      <button class="quiet" data-open="wear">Wardrobe</button>
       <button class="quiet" data-open="settings">Settings</button>
       <button class="quiet" data-open="help">How to play</button>
     </div>
@@ -101,6 +103,6 @@
 
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=14"></script>
+<script src="js/boot.js?v=16"></script>
 </body>
 </html>

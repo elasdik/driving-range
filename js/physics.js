@@ -121,6 +121,29 @@ const DELIVERY = {
   50: [68.954, 1.12, 29.8, 7800, 44.5, -4, false],
   54: [63.218, 1.04, 33, 8000, 48, -4, false] };
 
+/** Mouse samples are [time, x, y]. Measure a fixed length of the finish, regardless of event rate.
+ *  Ignore the return trip if the player starts bringing the mouse back before impact. */
+function mouseFinish(pts, top, length, sensitivity = 100) {
+  let end = top, minY = pts[top][2];
+  for (let i = top + 1; i < pts.length; i++) {
+    if (pts[i][2] > minY + 5) break;
+    minY = Math.min(minY, pts[i][2]);
+    end = i; // a sideways flick can dip a few pixels while the button is being released
+  }
+  let remaining = Math.max(24, Math.min(85, length * .32)), dx = 0, rise = 0;
+  for (let i = end; i > top && remaining > 0; i--) {
+    const x = pts[i][1] - pts[i - 1][1], y = pts[i - 1][2] - pts[i][2], d = Math.hypot(x, y);
+    if (!d) continue;
+    const fraction = Math.min(1, remaining / d);
+    dx += x * fraction; rise += y * fraction; remaining -= d;
+  }
+  const angle = Math.abs(dx) < 1.5 ? 0 : Math.atan2(dx, Math.max(0, rise)) / rad;
+  // Leave two degrees of wiggle room. Split the angle between face and path so the ball
+  // starts near the aim line and curves in flight. Positive means open to the path (fade).
+  const bend = Math.sign(angle) * Math.min(15, Math.max(0, Math.abs(angle) - 2) * .39 * sensitivity / 100);
+  return { angle, face: bend * .28, path: -bend * .72 };
+}
+
 /** What the lie takes away: ball speed lost by a wedge and by a driver (clubs in between blend), factor on spin, degrees of launch, scatter with o.rng.
  *            wedge  long   spin  launch scatter */
 const LIE = {
@@ -179,6 +202,6 @@ function need(id, site, from, aim, dist, opts = {}) {
 }
 /** A ball rolling so that it would travel dist metres on a flat green now; dir in degrees, 0 = -z, + = right. The caller makes the Ball and sets state = 'roll'. */
 function putt(dist, dir = 0) { const s = Math.sqrt(2 * TURF.green.roll * dist), v = v3(Math.sin(dir * rad) * s, 0, -Math.cos(dir * rad) * s); return { v, w: v3(v.z / R, 0, -v.x / R) }; }
-const api = { MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, Ball, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
+const api = { MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
 if (typeof module !== 'undefined') module.exports = api; else root.Phys = api;
 })(globalThis);

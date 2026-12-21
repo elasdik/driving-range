@@ -28,7 +28,7 @@ def channels(streams, CREEKS, D5, wet, level, dem, PONDS, POOL=0):
             q &= ~wet; w = q & ((dem < ya + .02) | ((m > 0) & (dem < ya + .6))); wet |= w; level[q] = np.fmin(level[q], ya)
 
 def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, greens, shapes,
-               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None):
+               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None, origin='blue'):
     E0, N1, GW, GH, DATUM = survey
     U0, V0, CW, CH = bounds
     D5 = lambda u, v, o=1: nd.map_coordinates(dem, [np.atleast_1d(v)*2-.5, np.atleast_1d(u)*2-.5], order=o, mode='nearest')
@@ -123,7 +123,7 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
                     for v in np.arange(v0, v1, .4):
                         if inner.contains(Point(u, v)): best = min(best, (max(0, abs(path_len(np.array([u, v]), L) / YD - yards[c]) - .7) + .045 * np.hypot(u - b.centroid.x, v - b.centroid.y), u, v))
             spots[c] = np.array(best[1:])
-        L[0] = o = spots['blue']; d = gc - o; rot = math.atan2(d[0], -d[1]); cs, sn = math.cos(rot), math.sin(rot)
+        L[0] = o = spots[origin]; d = gc - o; rot = math.atan2(d[0], -d[1]); cs, sn = math.cos(rot), math.sin(rot)
         loc = lambda p: (lambda q: np.stack([q[..., 0] * cs + q[..., 1] * sn, -q[..., 0] * sn + q[..., 1] * cs], -1))(np.asarray(p, float) - o); back_uv = lambda x, z: (o[0] + x * cs - z * sn, o[1] + x * sn + z * cs)
         line = loc(L); line = line[[0] + [i for i in range(1, len(line)) if i == len(line) - 1 or np.hypot(*(line[i] - line[0])) > 25 and np.hypot(*(line[i] - line[-1])) > 18]]
         side, past, back = WINDOW.get(n, (135, 100, 70)); X0, X1 = math.floor(line[:, 0].min() - side), math.ceil(line[:, 0].max() + side); Z0, Z1 = math.floor(line[:, 1].min() - past), math.ceil(line[:, 1].max() + back); W, D = X1 - X0, Z1 - Z0

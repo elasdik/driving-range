@@ -27,7 +27,7 @@ const env = {
 /* ------------------------------------------------------------------ packs */
 const packs = () => W.VOICES || {};
 function load(name) {
-  if (!['pebble', 'gillespie', 'range'].includes(name)) return Promise.resolve(false); // use the shared course recordings
+  if (!['core', 'bag', 'range', 'course', 'pebble', 'gillespie'].includes(name)) return Promise.resolve(false); // a course with no pack of its own uses the shared course recordings
   if (packs()[name]) return Promise.resolve(true);
   return loading[name] = loading[name] || (W.loadScript ? W.loadScript(`js/data/voice-${name}.js`) : new Promise((ok, no) => { if (!D) return no(); const s = D.createElement('script'); s.src = `js/data/voice-${name}.js`; s.onload = ok; s.onerror = no; D.head.append(s); })).then(() => !!packs()[name], () => { delete loading[name]; return false; });
 }

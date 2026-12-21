@@ -5,7 +5,7 @@
 @font-face{font-family:Caveat;font-weight:600;font-display:swap;src:url(fonts/caveat-600.woff2) format("woff2")}
 :root{--ink:#10231b;--paper:#f6f5ef;--line:#d9d8cd;--soft:#5d6a62;--green:#17573c;--flag:#d8362a;--ball:#ffd84a;--num:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--pad:max(16px,env(safe-area-inset-left));color-scheme:light}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+html,body{-webkit-tap-highlight-color:transparent;height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 [hidden]{display:none!important}
 button{font:600 16px/1 Barlow,system-ui,sans-serif;color:inherit;background:var(--paper);border:0;border-radius:6px;min-height:44px;padding:0 16px;cursor:pointer;touch-action:manipulation}
 button:hover{background:#fff}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ball);outline-offset:2px}canvas:focus{outline:0}
@@ -99,7 +99,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{f
   #panelBody{padding:18px}select,input[type=range]{width:150px}}
 @media(max-height:520px) and (orientation:portrait){#call{top:24%}.cheer #call{top:50%}}
 @media(max-height:520px) and (orientation:landscape){#call{top:24%}.cheer #call{top:50%}#title h1{font-size:clamp(25px,8.4vh,34px)}#title h1 br{display:none}#title .inner{gap:8px;width:min(450px,54vw)}#play button{padding:8px 12px}#play b{font-size:27px}#modes{grid-template-columns:1fr 1fr;gap:6px}#modes span{display:none}#modes button{min-height:44px;padding:6px 12px;align-content:center}#modes b{font-size:18px}#title .row{gap:6px}#title .row button{padding:0 11px;font-size:15px}#title .row .quiet{background:rgba(16,35,27,.78)}#title{align-items:center;padding-top:8px;padding-bottom:8px;background:linear-gradient(90deg,rgba(10,24,18,.80),rgba(10,24,18,.5) 45%,rgba(10,24,18,0) 66%)}}
-@media(max-width:700px) and (max-height:660px) and (orientation:portrait){#title h1{font-size:34px}#title .inner{gap:10px}#modes{grid-template-columns:1fr 1fr;gap:6px}#modes span{display:none}#modes button{align-content:center}#title .row{gap:6px}#title .row button{padding:0 11px;font-size:15px}} /* small phones held upright */
+@media(max-width:700px) and (max-height:760px) and (orientation:portrait){#title h1{font-size:34px}#title .inner{gap:10px}#modes{grid-template-columns:1fr 1fr;gap:6px}#modes span{display:none}#modes button{align-content:center}#title .row{gap:6px}#title .row button{padding:0 11px;font-size:15px}} /* small phones held upright */
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* Equipment viewer */
@@ -115,7 +115,7 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{f
 .gear figcaption span,.gear small {color:#d1dfd6;font-size:14px}
 .gear small {position:absolute;right:12px;bottom:78px;pointer-events:none}
 #panel .fall[hidden] {display:none}
-#panel .fall output {font-variant-numeric:tabular-nums;color:#23604d;margin-left:4px}
+#panel .set output {font-variant-numeric:tabular-nums;color:#23604d;margin-left:4px}
 #panel #courses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* ---- small screens: phones held either way. A slim bar at the top, a slim row at the bottom, the course in between */
@@ -152,3 +152,4 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{f
   .small #bottom{grid-template-columns:156px minmax(0,1fr) 46px 46px 96px;align-items:end}.small #meterBox{grid-column:2;grid-row:2}.small #btnMore{grid-column:3}.small #btnRange{grid-column:4}.small #aimBox #btnSwing{grid-column:5}
   .small.tray #tray{left:auto;width:min(460px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#tray #shape{grid-row:1/3}.putting #tray{grid-template-columns:minmax(0,1fr)}}
 .small #soft{bottom:auto;top:8px;font-size:12.5px}
+.small #courses{gap:5px}.small #courses label{padding:8px 9px;gap:2px;align-content:start}.small #courses b{font-size:18.5px}.small #courses span{font-size:12.5px;line-height:1.25}
