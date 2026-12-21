@@ -83,6 +83,7 @@ class World {
   wear(key) {
     const L = this.season = Season.look(key, this.site.region || (this.course ? 'coast' : 'range')), U = this.uni; L.turf.surf.forEach((c, i) => U.sea.value[i].set(...c)); U.seaPatch.value = L.turf.patch; U.litA.value.set(...L.litter.a, L.litter.amount); U.litB.value.set(...L.litter.b, L.litter.open); U.litM.value.set(...L.litter.m); U.leafK.value = L.trees; U.flowers.value = L.flowers;
     for (const [m, k] of this.tinted) m.color.setRGB(...L[k]);
+    if (this.azaleaFlowers) this.azaleaFlowers.visible = key === 'spring';
   }
   /** fall only, live: share of leaves left on the trees and how thickly they lie on the ground, both 0..1. Only numbers change; the shade map is repainted with the next frame */
   setLeaves() { if (this.season.key !== 'fall') return; const L = this.season = Season.look('fall', this.season.region); if (this.uni.leafK.value !== L.trees) this.reshade = true; this.uni.leafK.value = L.trees; this.uni.litA.value.w = L.litter.amount; }
@@ -361,9 +362,41 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
   /* ---- still water: the range pond, and the ponds of an inland course (each {p: outline, y: surface}) */
   water() { const P = this.site.POND, w = new THREE.Mesh(new THREE.CircleGeometry(1.35, 64).rotateX(-Math.PI / 2), this.pondMat()); w.position.set(P.x, P.y, P.z); w.scale.set(P.rx, 1, P.rz); this.scene.add(w); }
   ponds() { const p = [], ix = []; for (const { p: o, y } of this.site.ponds || []) { const k = p.length / 3, c = o.map(q => v2(...q)); if (THREE.ShapeUtils.isClockWise(c)) c.reverse(); for (const q of c) p.push(q.x, y, q.y); for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(c, [])) ix.push(k + a, k + d, k + b); } if (p.length) this.scene.add(new THREE.Mesh(geo({ position: [p, 3], normal: [p.map((_, i) => +(i % 3 === 1)), 3] }, ix), this.pondMat())); }
-  /** timber cart bridges {a, b, ya, yb, w} */
+  /** Low stone parapets and a tapered arch. All masonry in one draw per span. */
+  stoneBridge(bridge) {
+    const { a, b, w } = bridge, dx = b[0] - a[0], dz = b[1] - a[1], length = hyp(dx, dz);
+    const steps = Math.ceil(length / .48), step = length / steps, rng = Flora.rng(89);
+    const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ roughness: .93 }), 5 * steps);
+    const stone = new THREE.Object3D(), color = new THREE.Color();
+    let i = 0;
+    function block(x, y, z, width, height, depth, tint) {
+      stone.position.set(x, y, z);
+      stone.scale.set(width, height, depth);
+      stone.updateMatrix();
+      blocks.setMatrixAt(i, stone.matrix);
+      blocks.setColorAt(i++, color.set(tint).multiplyScalar(.82 + .32 * rng()));
+    }
+    for (let j = 0; j < steps; j++) {
+      const t = (j + .5) / steps, z = length * t, y = Course.deckHeight(bridge, t);
+      const depth = .36 + 3 * Math.pow(Math.abs(2 * t - 1), 4);
+      stone.rotation.x = -Math.atan((Course.deckHeight(bridge, (j + 1) / steps) - Course.deckHeight(bridge, j / steps)) / step);
+      block(0, y - depth / 2, z, w, depth, step + .035, 0xaaa390);
+      for (const side of [-1, 1]) {
+        const x = side * (w / 2 - .12);
+        block(x, y + .11, z, .25, .27, step + .01, 0x918c7f);
+        block(x, y + .28, z, .31, .10, step + .006, 0xd0c7b3);
+      }
+    }
+    blocks.position.set(a[0], 0, a[1]);
+    blocks.rotation.y = Math.atan2(dx, dz);
+    blocks.castShadow = blocks.receiveShadow = true;
+    this.scene.add(blocks);
+  }
   bridges() {
-    const wood = new THREE.MeshStandardMaterial({ map: this.t.planks, normalMap: this.t.planksN, roughness: .85 }); for (const { a, b, ya, yb, w } of this.site.bridges || []) {
+    const wood = new THREE.MeshStandardMaterial({ map: this.t.planks, normalMap: this.t.planksN, roughness: .85 });
+    for (const bridge of this.site.bridges || []) {
+      if (bridge.rise) { this.stoneBridge(bridge); continue; }
+      const { a, b, ya, yb, w } = bridge;
       const g = new THREE.Group(), l = hyp(b[0] - a[0], yb - ya, b[1] - a[1]), box = (x, y, z, sx, sy, sz) => { const me = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), wood); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; g.add(me); }; box(0, -.12, 0, w, .24, l); for (const s of [-1, 1]) { box(s * (w / 2 - .06), .42, 0, .10, .08, l); box(s * (w / 2 - .06), .08, 0, .14, .14, l); const n = Math.max(2, Math.round(l / 1.8)); for (let i = 0; i <= n; i++) box(s * (w / 2 - .06), .2, (i / n - .5) * (l - .15), .10, .5, .10); }
       g.position.set((a[0] + b[0]) / 2, (ya + yb) / 2, (a[1] + b[1]) / 2); g.lookAt(b[0], yb, b[1]); this.scene.add(g);
     }
@@ -493,11 +526,56 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     const g = geo({ position: [P, 3], normal: [N, 3], color: [C, 3], wall: [T, 2] }, I), me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; this.scene.add(me); this.boxShade(sh);
   }
 
+  // Plant drifts along the wooded banks behind Golden Bell and Azalea.
+  // Keep the foliage year-round and draw the flowers only in spring.
+  azaleas() {
+    const s = this.site, r = Flora.rng(124), { n, green } = s.hole;
+    const banks = n === 12 ? [[-42, -10, -14, -14], [-14, -14, 7, -23]]
+      : [[-39, -10, -30, 11], [-30, 11, -8, 39], [-36, -16, 3, -32]];
+    const bushes = [], blooms = [], colors = [0xfa6da2, 0xc53261, 0xffe4e8, 0xe04976, 0xfb818f];
+    for (const [ax, az, bx, bz] of banks) {
+      let tint;
+      for (let i = 0; i < 84; i++) {
+        if (i % 12 === 0) tint = colors[Math.floor(r() * colors.length)];
+        const t = i / 84, x = ax + (bx - ax) * t + r() * 5 - 2.5;
+        const z = green.cz + az + (bz - az) * t + r() * 5 - 2.5;
+        if (s.type(x, z) !== 'heavy') continue;
+        const size = .55 + r() * .9, y = s.height(x, z) + size * .35;
+        bushes.push([x, y, z, size, r() < .45 ? 0x314621 : 0x385825]);
+        for (let j = 0; j < 20; j++) {
+          const a = r() * Math.PI * 2, h = r(), d = size * Math.sqrt(1 - h * h);
+          const u = d * Math.cos(a), v = d * Math.sin(a);
+          if (j % 3 === 0) {
+            // Smaller overlapping shoots break up the silhouette of the bank.
+            bushes.push([x + u * .86, y + size * .62 * h, z + v * .86, size * (.27 + .16 * r()), 0x557128]);
+          }
+          blooms.push([x + u, y + size * .79 * h, z + v, .08 + r() * .16, tint]);
+        }
+      }
+    }
+    const plant = (points, detail) => {
+      const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, detail), new THREE.MeshStandardMaterial({ roughness: .93 }), points.length);
+      const part = new THREE.Object3D(), color = new THREE.Color();
+      points.forEach(([x, y, z, size, tint], i) => {
+        part.position.set(x, y, z); part.scale.set(size, size * .76, size);
+        part.rotation.y = r() * 6; part.updateMatrix();
+        mesh.setMatrixAt(i, part.matrix); mesh.setColorAt(i, color.set(tint).multiplyScalar(.68 + r() * .58));
+      });
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      return mesh;
+    };
+    plant(bushes, 1).castShadow = true;
+    this.azaleaFlowers = plant(blooms, 0);
+    this.azaleaFlowers.visible = this.season.key === 'spring';
+  }
   /* ---- tee markers, flag and cup */
   courseMarks() {
     const s = this.site, h = s.hole, g = new THREE.SphereGeometry(.065, 24, 16), [a, b] = h.line, l = hyp(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
     for (const k in h.tees) { const [x, z] = h.tees[k], m = new THREE.MeshPhysicalMaterial({ color: TEE[k], roughness: .35, clearcoat: .7 }); for (const q of [-2.9, 2.9]) { const px = x + d[0] * .35 - d[1] * q, pz = z + d[1] * .35 + d[0] * q, me = new THREE.Mesh(g, m); me.position.set(px, s.height(px, pz) + .058, pz); me.castShadow = true; this.scene.add(me); } }
-    const G = h.green, onGreen = (x, z) => { const t = s.type(x, z); return t === 'green'; }; this.addPin(0xe0231c, s.pin(0), a => { let q = 1; while (q < 45 && onGreen(G.cx + Math.cos(a) * q, G.cz + Math.sin(a) * q)) q += .25; return q + .3; }, G);
+    const augusta = s.id.startsWith('augusta-');
+    if (augusta && (h.n === 12 || h.n === 13)) this.azaleas();
+    const G = h.green, onGreen = (x, z) => { const t = s.type(x, z); return t === 'green'; }; this.addPin(augusta ? 0xffd62a : 0xe0231c, s.pin(0), a => { let q = 1; while (q < 45 && onGreen(G.cx + Math.cos(a) * q, G.cz + Math.sin(a) * q)) q += .25; return q + .3; }, G);
   }
 
   /* ---- flags, cups and the glowing ring round a green; outline(angle) is the green's radius that way */

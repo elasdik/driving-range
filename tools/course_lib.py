@@ -40,7 +40,7 @@ def poisson(S, R, ease, w=None):
             m = p >= 0; np.add.at(D, p[m], we[m]); np.add.at(B, p[m], sg * (t * we)[m]); o = m & (q < 0); np.add.at(B, p[o], (sq * we)[o]); i = m & (q >= 0); I.append(p[i]); J.append(q[i]); V.append(-we[i])
     I.append(np.arange(n)); J.append(np.arange(n)); V.append(D); A = coo_matrix((np.concatenate(V), (np.concatenate(I), np.concatenate(J))), (n, n)).tocsr(); r = S.copy(); r[R] = spsolve(A, B); return r
 
-def shape_ground(raw, cov, X0, Z0, land=True):
+def shape_ground(raw, cov, X0, Z0, land=True, *, protect_fringe=False):
     """lidar heights on the nodes + coverage rasters {fairway, green, tee, bunker} -> (playable heights, signed distances on the nodes).
     Fairways lightly smoothed, greens smooth with the steepest parts eased, tees flat, bunkers real hollows."""
     hh, hw = raw.shape; zs, xs = np.mgrid[0:hh, 0:hw].astype(float); land = np.ones(raw.shape, bool) if land is True else land
@@ -61,6 +61,10 @@ def shape_ground(raw, cov, X0, Z0, land=True):
         s = node(sd(lb == i, RES)); rm = s.max()
         if rm < .3: continue
         have = np.percentile(lidar[s > 0], 80); want = np.clip(.35 + .13 * rm, .5, 1.0); bowl = np.maximum(bowl, np.where(s > -.4, np.maximum(lidar, max(want, have * .9) * sm(-.3, min(2.4, rm * .8 + .3), s)), 0) * sm(-.4, .3, s))
+    if protect_fringe:
+        # A deep bunker within one grid cell of a green can pull the interpolated
+        # putting surface down at the edge. Keep the lip on the sand side.
+        bowl *= sm(.65, 2.8, -sg)
     return H - bowl, S
 
 def find_trees(chm):

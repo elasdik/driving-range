@@ -10,6 +10,36 @@ const length = (p, L) => { let j = ahead(p, L), s = 0; for (let a = p; j < L.len
 const onGreen = s => { const { cx, cz } = s.hole.green, out = []; for (let x = -25; x <= 25; x += .5) for (let z = -25; z <= 25; z += .5) if (s.type(cx + x, cz + z) === 'green') out.push([cx + x, cz + z]); return out; };
 
 test('cards: nine Pebble holes and eighteen at Gillespie', () => { const [p, g] = C.list; assert.deepEqual(p.holes.map(h => h.par), [4, 5, 4, 4, 3, 5, 3, 4, 4]); assert.equal(p.holes.length, 9); assert.equal(g.holes.length, 18); assert.deepEqual(g.tees.map(t => t.total), [6445, 6212, 5100, 5017]); for (const c of C.list) { assert.ok(c.credit.includes('OpenStreetMap')); assert.equal(new Set(c.holes.map(h => h.hcp)).size, c.holes.length); } });
+test('Augusta National has both cards and four playable pin positions per named hole', async () => {
+  const c = C.list.find(c => c.id === 'augusta');
+  assert.equal(c.holes.length, 18);
+  assert.equal(new Set(c.holes.map(h => h.name)).size, 18);
+  assert.deepEqual(c.tees.map(t => [t.name, t.total]), [['Masters', 7565], ['Members', 6365]]);
+  assert.deepEqual(c.holes.map(h => h.par), [4, 5, 4, 3, 4, 3, 4, 5, 4, 4, 4, 3, 5, 4, 5, 3, 4, 4]);
+  for (const h of c.holes) {
+    assert.ok(fs.statSync(path.join(root, `js/data/course-augusta-${h.n}.js`)).size < 300e3);
+    const { hole } = await C.load(c.id, h.n);
+    assert.deepEqual(hole.yards, h.yards);
+    assert.equal(hole.hcp, h.hcp);
+    assert.equal(hole.pins.length, 4);
+    for (const [k, tee] of Object.entries(hole.tees))
+      assert.ok(Math.abs(length(tee, hole.line) / YD - h.yards[k]) < 1, `hole ${h.n}, ${k}`);
+  }
+});
+test('Augusta elevation changes, Rae’s Creek crossings, and water carries', async () => {
+  const tenth = await C.load('augusta', 10);
+  assert.ok(tenth.height(0, 0) - tenth.pin(0).h > 28);
+  const s = await C.load('augusta', 12);
+  assert.equal(s.bridges.length, 2);
+  for (const { a, b, ya, yb, rise } of s.bridges) {
+    const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+    assert.equal(s.ground(x, z).type, 'path');
+    assert.ok(rise > 0 && Math.abs(s.ground(x, z).h - (ya + yb) / 2 - rise) < .01);
+    assert.ok(!s.buildings.some(({ p }) => p.some(q => Math.hypot(q[0] - x, q[1] - z) < 15)), 'no roof over the span');
+  }
+  for (const [n, z] of [[12, -115], [15, -475], [16, -85]])
+    assert.equal((await C.load('augusta', n)).ground(0, z).type, 'water', 'hole ' + n);
+});
 test('Beachwood has a complete par 72 course and all five scorecard tees', () => {
   const c = C.list.find(c => c.id === 'beachwood');
   assert.equal(c.holes.length, 18);

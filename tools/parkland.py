@@ -28,7 +28,7 @@ def channels(streams, CREEKS, D5, wet, level, dem, PONDS, POOL=0):
             q &= ~wet; w = q & ((dem < ya + .02) | ((m > 0) & (dem < ya + .6))); wet |= w; level[q] = np.fmin(level[q], ya)
 
 def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, greens, shapes,
-               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None, origin='blue'):
+               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None, origin='blue', arches=None):
     E0, N1, GW, GH, DATUM = survey
     U0, V0, CW, CH = bounds
     D5 = lambda u, v, o=1: nd.map_coordinates(dem, [np.atleast_1d(v)*2-.5, np.atleast_1d(u)*2-.5], order=o, mode='nearest')
@@ -37,7 +37,7 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
     # ---------- one ground for all holes, on 1 m nodes ----------
     cov = {k: raster(shapes[k], CW * 2, CH * 2, lambda p: p - [U0, V0], RES) for k in ('fairway', 'green', 'tee', 'bunker')}
     nv, nu = np.mgrid[0:GH + 1, 0:GW + 1].astype(float); H = D5(nu, nv, 3) - DATUM; w = (slice(V0, V0 + CH + 1), slice(U0, U0 + CW + 1)); dn = nd.map_coordinates(dwet, [nv * 2 - .5, nu * 2 - .5], order=1, mode='nearest'); H = H + (nd.gaussian_filter(H, .6) - H) * (dn < -4)
-    H[w], S0 = shape_ground(H[w], cov, 0, 0)
+    H[w], S0 = shape_ground(H[w], cov, 0, 0, protect_fringe=course == 'augusta')
     # A new putting surface covers the former bunker on the third. Soften its old lip.
     if course == 'meadowlands':
         g = greens['P',3].centroid
@@ -146,7 +146,16 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
             p = loc(r[0][1]); q = r[0][1]; cut = Polygon(p).buffer(0).intersection(box(X0 + 2, Z0 + 2, X1 - 2, Z1 - 2))
             if cut.area < 15: continue
             u0, v0 = np.floor(q.min(0)).astype(int); u1, v1 = np.ceil(q.max(0)).astype(int); m = raster([r], u1 - u0, v1 - v0, lambda a: a - [u0, v0], 1) > .6; k = chm[v0:v1, u0:u1][m]; h = float(np.clip(np.percentile(k, 60) if len(k) else 4, 2.8, 12)); bl += [dict(p=[[round(a, 1), round(b, 1)] for a, b in np.array(g.simplify(.5).exterior.coords)[:-1]], h=round(h, 1)) for g in getattr(cut, 'geoms', [cut]) if g.area >= 15]
-        rd = lambda a: [round(float(v), 2) for v in a]; bridges = [dict(a=rd(loc(a)), b=rd(loc(b)), ya=round(float(D5(*a)[0]) - DATUM + .12, 2), yb=round(float(D5(*b)[0]) - DATUM + .12, 2), w=3) for a, b in BRIDGE if inwin(loc([a, b]), 2)]
+        rd = lambda a: [round(float(v), 2) for v in a]
+        bridges = []
+        for i, (a, b) in enumerate(BRIDGE):
+            if not inwin(loc([a, b]), 2):
+                continue
+            bridge = dict(a=rd(loc(a)), b=rd(loc(b)), ya=round(float(D5(*a)[0]) - DATUM + .12, 2),
+                          yb=round(float(D5(*b)[0]) - DATUM + .12, 2), w=3)
+            if arches and i in arches:
+                bridge['rise'] = arches[i]
+            bridges.append(bridge)
         # ----- soft ground colour -----
         mx, mz = np.meshgrid(np.arange(W) + .5 + X0, np.arange(D) + .5 + Z0); MU, MV = back_uv(mx, mz); ct = nd.map_coordinates(C, [(mz - Z0) / RES - .5, (mx - X0) / RES - .5], order=0, mode='nearest')
         mac = macro(np.stack([at(rgb1[..., k], MU, MV) for k in range(3)], -1), (at(shade.astype("f4"), MU, MV) < .5) & (at(bld.astype('f4'), MU, MV) < .1) & ~np.isin(ct, (WATER, PATH, SAND)) & (at(lum1, MU, MV) > 90))

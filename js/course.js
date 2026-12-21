@@ -29,9 +29,14 @@ const COURSES = [
       [5, 7, 508, 467, 385, 379], [3, 15, 180, 178, 165, 103], [4, 9, 376, 349, 309, 217], [4, 3, 352, 338, 309, 235], [4, 11, 386, 357, 323, 269], [4, 1, 361, 349, 280, 242], [4, 13, 335, 322, 256, 241], [5, 5, 518, 505, 450, 379], [3, 17, 194, 141, 119, 107]] },
   { id: 'meadowlands', name: 'Meadowlands Golf Club', short: 'Meadowlands', place: 'Wallburg, North Carolina', note: '18 holes through the Piedmont, with an estimate of the rebuilt eighth green', credit: 'Course map © OpenStreetMap contributors. Elevation and imagery: USGS 3DEP, NC OneMap, NAIP.', tees: ['black', 'blue', 'white', 'yellow', 'red'],
     card: [[4, 3, 433, 412, 352, 307, 301], [5, 11, 486, 449, 433, 404, 392], [3, 17, 151, 140, 129, 118, 98], [4, 9, 363, 348, 333, 295, 265], [4, 13, 361, 344, 329, 234, 229], [3, 15, 188, 175, 168, 148, 118], [4, 1, 412, 397, 389, 356, 277], [5, 5, 524, 500, 467, 431, 405], [4, 7, 389, 373, 339, 283, 250], [4, 2, 465, 441, 423, 303, 281], [3, 10, 192, 176, 160, 135, 131], [4, 6, 382, 367, 326, 281, 274], [4, 14, 412, 396, 387, 325, 291], [5, 12, 498, 470, 458, 435, 374], [4, 16, 378, 353, 297, 267, 214], [5, 8, 513, 499, 469, 438, 396], [3, 18, 175, 162, 141, 122, 114], [4, 4, 456, 437, 408, 350, 344]] },
+  { id: 'augusta', name: 'Augusta National Golf Club', short: 'Augusta National', place: 'Augusta, Georgia', namesForSearch: 'Masters Amen Corner', note: 'Augusta National features Amen Corner on holes 11–13.', credit: '2026 Masters and member yardages. Course map © OpenStreetMap contributors (ODbL), USGS 3DEP and USDA NAIP. Unofficial recreation with estimated tee edges, trees and green contours.', tees: ['blue', 'white'], teeNames: { blue: 'Masters', white: 'Members' },
+    names: ['Tea Olive', 'Pink Dogwood', 'Flowering Peach', 'Flowering Crab Apple', 'Magnolia', 'Juniper', 'Pampas', 'Yellow Jasmine', 'Carolina Cherry',
+      'Camellia', 'White Dogwood', 'Golden Bell', 'Azalea', 'Chinese Fir', 'Firethorn', 'Redbud', 'Nandina', 'Holly'],
+    card: [[4, 9, 445, 365], [5, 1, 585, 515], [4, 13, 350, 340], [3, 15, 240, 170], [4, 5, 495, 400], [3, 17, 180, 165], [4, 11, 450, 330], [5, 3, 570, 480], [4, 7, 460, 395],
+      [4, 6, 495, 450], [4, 8, 520, 400], [3, 16, 155, 145], [5, 4, 545, 455], [4, 12, 440, 380], [5, 2, 550, 475], [3, 18, 170, 145], [4, 14, 450, 370], [4, 10, 465, 385]] },
   { id: 'beachwood', name: 'Beachwood Golf Club', short: 'Beachwood', place: 'North Myrtle Beach, South Carolina', note: '18 holes through Carolina pines, with a double dogleg on 14 and a long par 3 to finish', credit: 'Beachwood Golf Club scorecard. Course map © OpenStreetMap contributors (ODbL). USGS 3DEP and USDA NAIP. Some tees and fairway edges are estimated.', tees: ['blue', 'white', 'gold', 'black', 'red'],
     card: [[5, 15, 527, 504, 475, 469, 443], [4, 11, 366, 344, 326, 275, 270], [4, 5, 396, 374, 352, 273, 267], [3, 9, 172, 147, 129, 111, 88], [4, 3, 391, 371, 333, 292, 247], [4, 1, 402, 387, 369, 295, 287], [4, 17, 343, 324, 304, 276, 264], [3, 7, 187, 169, 152, 130, 125], [5, 13, 546, 510, 494, 474, 404], [4, 18, 328, 305, 294, 245, 237], [4, 2, 404, 352, 335, 321, 297], [4, 16, 360, 341, 319, 304, 251], [4, 14, 397, 377, 357, 339, 272], [5, 4, 575, 549, 523, 465, 455], [3, 8, 199, 180, 159, 152, 147], [4, 12, 386, 361, 339, 317, 286], [5, 10, 488, 463, 438, 406, 395], [3, 6, 224, 193, 180, 107, 101]] }];
-const list = COURSES.map(({ card, tees, ...c }) => ({ ...c, tees: tees.map((key, i) => ({ key, name: key[0].toUpperCase() + key.slice(1), total: card.reduce((s, r) => s + r[i + 2], 0) })), holes: card.map(([par, hcp, ...y], i) => ({ n: i + 1, par, hcp, yards: Object.fromEntries(tees.map((k, j) => [k, y[j]])) })) }));
+const list = COURSES.map(({ card, tees, teeNames, names, ...c }) => ({ ...c, tees: tees.map((key, i) => ({ key, name: teeNames?.[key] || key[0].toUpperCase() + key.slice(1), total: card.reduce((s, r) => s + r[i + 2], 0) })), holes: card.map(([par, hcp, ...y], i) => ({ n: i + 1, par, hcp, ...(names && { name: names[i] }), yards: Object.fromEntries(tees.map((k, j) => [k, y[j]])) })) }));
 const cache = {}, clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** base64 zlib -> bytes */
@@ -41,6 +46,8 @@ function heights(b, w, h, q, base) { const n = w * h, v = new Int32Array(n), H =
 const undiff = (b, w, h) => { for (let j = 0; j < h; j++) for (let i = 3; i < w * 3; i++) b[j * w * 3 + i] += b[j * w * 3 + i - 3]; return b; };
 
 async function fetchData(key) { if (!root.COURSE_DATA?.[key]) await root.loadScript('js/data/course-' + key + '.js'); const d = root.COURSE_DATA[key]; delete root.COURSE_DATA[key]; return d; }
+// The renderer and the ball use the same deck, including arched spans.
+const deckHeight = ({ ya, yb, rise = 0 }, t) => ya + (yb - ya) * t + 4 * rise * t * (1 - t);
 async function build(key) {
   const d = await fetchData(key), [hb, codes, rgb] = await Promise.all([unpack(d.H), unpack(d.codes), d.macro ? unpack(d.macro.rgb) : null]), { X0, Z0, W, D, hw, hh, hres, tw, th, res } = d, H = heights(hb, hw, hh, d.q, d.base);
   for (let i = tw; i < codes.length; i++) codes[i] ^= codes[i - tw];
@@ -58,7 +65,16 @@ async function build(key) {
   }
   function type(x, z) { const a = (x - X0) / res, b = (z - Z0) / res, c = codes[clamp(Math.floor(b), 0, th - 1) * tw + clamp(Math.floor(a), 0, tw - 1)]; return (a < 0 || b < 0 || a >= tw || b >= th) && c !== 6 ? 'ob' : TYPES[c]; }
   const bridges = d.bridges || [];
-  function deck(x, z) { for (const { a, b, ya, yb, w } of bridges) { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), t = ((x - a[0]) * dx + (z - a[1]) * dz) / (l * l); if (t >= 0 && t <= 1 && Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / l <= w / 2) return { h: ya + (yb - ya) * t, nx: 0, ny: 1, nz: 0, type: 'path' }; } return null; }
+  function deck(x, z) {
+    for (const bridge of bridges) {
+      const { a, b, w, ya, yb, rise } = bridge, dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+      const t = ((x - a[0]) * dx + (z - a[1]) * dz) / (len * len);
+      if (t < 0 || t > 1 || Math.abs((x - a[0]) * dz - (z - a[1]) * dx) > len * w / 2) continue;
+      const slope = rise ? (yb - ya + 4 * rise * (1 - 2 * t)) / len : 0, ny = 1 / Math.hypot(1, slope);
+      return { h: deckHeight(bridge, t), nx: -slope * ny * dx / len, ny, nz: -slope * ny * dz / len, type: 'path' };
+    }
+    return null;
+  }
   /** what a ball meets: the turf, or the water surface (height() is the bed there) */
   function ground(x, z) { if (bridges.length) { const b = deck(x, z); if (b) return b; } const t = type(x, z); if (t === 'water') return { h: waterY(x, z), nx: 0, ny: 1, nz: 0, type: t }; const h = height(x, z), l = Math.hypot(G[0], 1, G[1]); return { h, nx: -G[0] / l, ny: 1 / l, nz: -G[1] / l, type: t }; }
   return { id: d.id, course: true, sea, ponds: d.ponds || [], bridges, region: d.region || 'coast', waterY, X0, Z0, W, D, height, type, ground, smooth, hole: d.hole, pin: k => { const p = d.hole.pins[(k || 0) % d.hole.pins.length]; return { x: p[0], z: p[1], h: height(p[0], p[1]) }; },
@@ -73,6 +89,6 @@ async function buildFar(key) {
     return { e0: l.e0, n0: l.n0, res: l.res, w, h, H: heights(hb, w, h, l.q, 0), rgb }; })) };
 }
 const once = (key, f) => cache[key] ??= f(key).catch(e => { delete cache[key]; throw e; });
-const api = { TYPES, list, credit: list[0].credit, load: (id, n) => once(id + '-' + n, build), far: id => list.find(c => c.id === id)?.far ? once(id + '-far', buildFar) : Promise.resolve(null) };
+const api = { TYPES, list, deckHeight, credit: list[0].credit, load: (id, n) => once(id + '-' + n, build), far: id => list.find(c => c.id === id)?.far ? once(id + '-far', buildFar) : Promise.resolve(null) };
 if (typeof module !== 'undefined') module.exports = api; else root.Course = api;
 })(globalThis);
