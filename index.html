@@ -5,10 +5,10 @@
 <title>Matt Lojko’s Driving Range</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="Play as Matt Lojko on the driving range or across 63 holes at Meadowlands, Bryan Park Players, Gillespie and Pebble Beach.">
+<meta name="description" content="Play as Matt Lojko on the driving range or across 81 holes at Meadowlands, Bryan Park Players and Champions, Gillespie and Pebble Beach.">
 <meta name="theme-color" content="#10231b">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -45,6 +45,7 @@
 </section>
 
 <div id="hud" hidden>
+  <div id="scope" aria-live="polite"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="49.4"/><path d="M-22 0H-9M9 0H22M0-24V-12M0 8V14"/></svg><p><b id="scopeD"></b><span id="scopeUp"></span></p></div>
   <header id="top">
     <button id="btnMenu" class="chip">Menu</button>
     <div id="score"></div>
@@ -80,8 +81,8 @@
       </div>
     </div>
     <div id="aimBox">
-      <button id="aimL" aria-label="Aim left">&#9664;</button><div><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></div><button id="aimR" aria-label="Aim right">&#9654;</button>
-      <button id="btnCam" class="wide">Camera</button>
+      <button id="aimL" aria-label="Aim left">&#9664;</button><button id="resetAim" title="Reset aim" aria-label="Reset aim"><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></button><button id="aimR" aria-label="Aim right">&#9654;</button>
+      <div class="wide pair"><button id="btnCam">Camera</button><button id="btnRange" title="See the flag up close: tap, or hold (R)" aria-pressed="false">Rangefinder</button></div>
       <button id="btnSwing" class="wide go">Swing</button>
     </div>
   </footer>
@@ -91,6 +92,6 @@
 
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=6"></script>
+<script src="js/boot.js?v=7"></script>
 </body>
 </html>

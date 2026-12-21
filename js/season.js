@@ -1,27 +1,29 @@
 /* Seasons: what spring, summer, fall and winter do to the trees, turf, ground and air of each place. Summer is the look everything else is built for and
-   needs nothing extra. Season.look(season, region) is plain data; js/world.js reads it (search for "season"). The seasonal tree sprites
-   (js/data/season-broad.js for fall and winter, season-spring.js for spring) load on demand on the range and in North Carolina. */
+   needs nothing extra. Season.look(season, region) is plain data; js/world.js reads it (search for "season"). The trees are js/trees.js; Season.species says what each one is. */
 (() => {
 const lin = v => Math.pow(v / 255, 2.2), rgb = (r, g, b) => [lin(r), lin(g), lin(b)], lum = c => c[0] * .3 + c[1] * .59 + c[2] * .11, mixC = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const KEYS = ['spring', 'summer', 'fall', 'winter'], NAMES = { spring: 'Spring', summer: 'Summer', fall: 'Fall', winter: 'Winter' };
-/* Broadleaves of the Carolina Piedmont. Each kind: share of the woods, sprite cells it may use, two leaf colours (sRGB) the crown is mixed from, what it drops: litter amount and 0 brown .. 1 bright.
-   The mix is early November in Greensboro: maples and sweetgums at their peak, hickories gold, oaks turning russet, a fifth still green */
-const FALL = [
-  { p: .15, cells: [1, 1, 3], a: [196, 92, 30], b: [168, 32, 22], litter: 1, hue: 1 },        // red maple
-  { p: .11, cells: [1, 0], a: [222, 152, 42], b: [206, 88, 28], litter: 1, hue: .75 },         // sugar maple, orange over gold
-  { p: .12, cells: [2, 1], a: [150, 142, 48], b: [218, 166, 46], litter: .9, hue: .5 },       // tulip poplar and hickory, gold
-  { p: .09, cells: [2, 1], a: [156, 96, 36], b: [122, 34, 34], litter: .8, hue: .9 },          // sweetgum, wine and amber in one crown
-  { p: .19, cells: [0, 0, 3], a: [120, 92, 40], b: [156, 74, 36], litter: .8, hue: .15 },      // red oak, russet
-  { p: .13, cells: [0, 3], a: [128, 112, 52], b: [150, 98, 46], litter: .7, hue: .05 },        // white oak, tan over olive
-  { p: .13, cells: [0, 1], a: [78, 100, 36], b: [150, 132, 44], litter: .4, hue: .4 },         // turning: green low down, yellow on top
-  { p: .08, cells: [0, 2], a: [64, 92, 36], b: [92, 112, 42], litter: .15, hue: .3 } ];         // still green
-const WINTER = [{ p: .34, cells: [0], litter: .5 }, { p: .34, cells: [1], litter: .45 }, { p: .21, cells: [2], litter: .4 }, { p: .11, cells: [3], a: [138, 106, 74], b: [160, 122, 84], litter: .6, hold: .42 }]; // beeches and young oaks hold their dead leaves
-const SPRING = { small: [ // under 11 m: the flowering trees at the edge of the woods
-  { p: .24, cells: [0], a: [226, 224, 206], b: [244, 242, 232], litter: .5, hue: 0 },          // dogwood
-  { p: .20, cells: [1], a: [156, 74, 128], b: [196, 104, 162], litter: .45, hue: 1 },          // redbud
-  { p: .16, cells: [2], a: [222, 172, 184], b: [244, 212, 218], litter: .9, hue: .5 },         // cherry
-  { p: .40, cells: [3], a: [100, 134, 44], b: [146, 172, 62] } ],
-  tall: [{ p: .30, cells: [3], a: [104, 130, 44], b: [156, 174, 66] }, { p: .24, cells: [3], a: [92, 132, 48], b: [128, 164, 64] }, { p: .05, cells: [3], a: [138, 84, 58], b: [168, 122, 74] }, { p: .41, tint: [1.60, 1.38, .80] }] }; // new leaves, red maple keys, and summer crowns in a lighter green
+/* What each tree is and wears. shapes: models it may be (js/data/trees-*.js), then two leaf colours (sRGB) the crown is mixed from, by season. litter: how much it drops and 0 brown .. 1 bright.
+   Broadleaves of the Carolina Piedmont, p their share of the woods. The fall mix is early November in Greensboro: maples and sweetgums at their peak, hickories gold, oaks turning russet, a fifth still green */
+const OAK = ['oak1', 'oak2', 'oak3'], MAPLE = ['map1', 'map2'], POPLAR = ['pop1', 'pop2'];
+const TALL = [
+  { p: .15, shapes: MAPLE, summer: [[64, 88, 40], [98, 122, 56]], fall: [[196, 92, 30], [168, 32, 22]], spring: [[104, 126, 50], [140, 162, 70]], litter: 1, hue: 1 },        // red maple
+  { p: .11, shapes: MAPLE, summer: [[68, 94, 40], [102, 128, 54]], fall: [[222, 152, 42], [206, 88, 28]], spring: [[112, 140, 50], [160, 178, 74]], litter: 1, hue: .75 },     // sugar maple, orange over gold
+  { p: .12, shapes: POPLAR, summer: [[74, 100, 44], [110, 136, 60]], fall: [[150, 142, 48], [218, 166, 46]], spring: [[108, 138, 48], [152, 176, 72]], litter: .9, hue: .5 },  // tulip poplar and hickory, gold
+  { p: .09, shapes: MAPLE, summer: [[62, 90, 42], [92, 120, 54]], fall: [[156, 96, 36], [122, 34, 34]], spring: [[102, 134, 50], [146, 168, 72]], litter: .8, hue: .9 },     // sweetgum, wine and amber in one crown
+  { p: .19, shapes: OAK, summer: [[56, 78, 36], [86, 106, 48]], fall: [[120, 92, 40], [156, 74, 36]], spring: [[102, 126, 48], [146, 162, 70]], litter: .8, hue: .15, hold: .10 },  // red oak, russet
+  { p: .13, shapes: OAK, summer: [[60, 82, 40], [92, 110, 54]], fall: [[128, 112, 52], [150, 98, 46]], spring: [[108, 132, 56], [150, 166, 82]], litter: .7, hue: .05 },        // white oak, tan over olive
+  { p: .13, shapes: [...POPLAR, 'oak3'], summer: [[66, 92, 40], [100, 124, 54]], fall: [[78, 100, 36], [150, 132, 44]], spring: [[100, 134, 48], [142, 168, 70]], litter: .4, hue: .4, hold: .34 }, // beech, still turning; keeps some dead leaves all winter
+  { p: .08, shapes: [...OAK, 'pop2'], summer: [[58, 82, 38], [88, 110, 50]], fall: [[64, 92, 36], [92, 112, 42]], spring: [[96, 130, 46], [138, 162, 66]], litter: .15, hue: .3 } ]; // still green
+const SMALL = [ // under 11 m: the little trees at the edge of the woods
+  { p: .24, shapes: ['small'], summer: [[68, 94, 42], [104, 128, 58]], fall: [[150, 48, 40], [120, 34, 38]], spring: [[226, 224, 206], [246, 244, 236]], litter: .5, hue: 0 },     // dogwood
+  { p: .20, shapes: ['small'], summer: [[72, 98, 46], [106, 132, 62]], fall: [[196, 158, 48], [160, 132, 46]], spring: [[150, 92, 130], [192, 134, 168]], litter: .45, hue: 1 },  // redbud
+  { p: .16, shapes: ['small'], summer: [[62, 88, 40], [94, 118, 52]], fall: [[196, 110, 44], [170, 70, 34]], spring: [[222, 172, 184], [246, 216, 222]], litter: .9, hue: .5 },   // cherry
+  { p: .40, shapes: ['small'], summer: [[66, 92, 40], [100, 124, 54]], fall: [[176, 112, 40], [150, 60, 32]], spring: [[100, 134, 44], [146, 172, 62]], litter: .8, hue: .6 } ];
+const PINE = { hold: 1, litter: 'straw', hue: .3 }, EVER = { // evergreens by region and kind (site.trees: 0 cypress, 1 pine, 2 shrub, 3 broadleaf; the range uses 0 for its live oaks, 4 palm, 5 palmetto)
+  coast: { 0: { shapes: ['cyp1', 'cyp2', 'cyp3'], summer: [[46, 62, 38], [84, 100, 56]], hold: 1 }, 1: { ...PINE, shapes: ['mon1', 'mon2', 'mon3'], summer: [[48, 68, 38], [84, 106, 54]] }, 2: { shapes: ['scr1', 'scr2'], summer: [[70, 82, 50], [112, 120, 74]], hold: 1, tint: 'shrub' }, 3: { shapes: ['cyp2'], summer: [[46, 62, 38], [84, 100, 56]], hold: 1 } },
+  piedmont: { 1: { ...PINE, shapes: ['lob1', 'lob2', 'lob3'], summer: [[62, 82, 40], [100, 120, 58]] }, 2: { shapes: ['shr1'], summer: [[64, 88, 42], [98, 120, 56]], hold: 1 } },
+  range: { 0: { shapes: ['liv1', 'liv2'], summer: [[56, 72, 40], [92, 106, 58]], hold: 1 }, 1: { ...PINE, shapes: ['sla1', 'sla2'], summer: [[58, 78, 40], [96, 116, 58]] }, 2: { shapes: ['shr2'], summer: [[62, 82, 42], [100, 116, 58]], hold: 1 }, 4: { shapes: ['palm'], summer: [[66, 86, 38], [108, 124, 56]], hold: 1 }, 5: { shapes: ['pmt1'], summer: [[72, 92, 44], [116, 130, 66]], hold: 1 } } };
 /* turf: target colour in sRGB and how far towards it (0..1). ref is the summer colour in js/world.js, so light and dark patches keep their contrast */
 const REF = { coast: { rough: [68, 92, 45], fairway: [90, 120, 50], green: [112, 145, 70], tee: [88, 124, 52], fringe: [94, 128, 54], heavy: [146, 130, 70], ob: [112, 110, 60] },
   piedmont: { rough: [62, 92, 40], fairway: [86, 123, 48], green: [112, 145, 70], tee: [88, 124, 52], fringe: [94, 128, 54], heavy: [98, 110, 50], ob: [78, 92, 42] },
@@ -42,9 +44,9 @@ const SURF = ['rough', 'fairway', 'green', 'tee', 'heavy', 'fringe', 'ob'];
    the summer crown the ball meets, by tree kind */
 const ALL = {
   piedmont: {
-    spring: { file: 'spring', trees: 1, pines: [1.06, 1.08, .95], woods: [1.7, 1.55, 1.1], floor: [1.15, 1.25, .95], litter: { a: [236, 232, 218], m: [236, 200, 208], b: [206, 128, 168], amount: .34, straw: 0, open: 0 }, drift: { n: 90, size: .022, speed: .55, a: [240, 226, 226], b: [226, 176, 198] }, flowers: .35, air: { sat: 1.02, fog: 1.25, tint: [1.02, 1.01, .97] }, density: [1, 1, 1, .7], bark: [[124, 108, 92], [150, 136, 120]] },
-    fall: { file: 'broad', trees: 1, pines: [1.02, .98, .92], woods: [4.0, 1.25, .75], floor: [2.1, 1.05, .8], litter: { a: [132, 88, 48], m: [204, 148, 52], b: [178, 62, 32], amount: 1, straw: .4, open: 1 }, drift: { n: 240, size: .055, speed: .9, a: [196, 140, 48], b: [176, 62, 30] }, air: { sat: 1.03, power: 1.02, tint: [1.02, 1, .97] }, density: [1, 1, 1, .75], bark: [[122, 104, 86], [150, 134, 116]] },
-    winter: { file: 'broad', trees: 0, pines: [.92, .92, .92], woods: [2.9, 1.65, 3.2], floor: [2.7, 1.7, 2.4], litter: { a: [122, 94, 64], m: [138, 106, 72], b: [140, 98, 66], amount: .30, straw: .5, open: .35 }, air: { sat: .84, power: .9, env: 1.08, tint: [.98, 1, 1.03], con: -.05 }, density: [1, 1, 1, .22], bark: [[112, 98, 84], [142, 128, 112]] } },
+    spring: { trees: 1, pines: [1.06, 1.08, .95], woods: [1.7, 1.55, 1.1], floor: [1.15, 1.25, .95], litter: { a: [236, 232, 218], m: [236, 200, 208], b: [206, 128, 168], amount: .34, straw: 0, open: 0 }, drift: { n: 90, size: .022, speed: .55, a: [240, 226, 226], b: [226, 176, 198] }, flowers: .35, air: { sat: 1.02, fog: 1.25, tint: [1.02, 1.01, .97] }, density: [1, 1, 1, .7] },
+    fall: { trees: 1, pines: [1.02, .98, .92], woods: [4.0, 1.25, .75], floor: [2.1, 1.05, .8], litter: { a: [132, 88, 48], m: [204, 148, 52], b: [178, 62, 32], amount: 1, straw: .4, open: 1 }, drift: { n: 240, size: .055, speed: .9, a: [196, 140, 48], b: [176, 62, 30] }, air: { sat: 1.03, power: 1.02, tint: [1.02, 1, .97] }, density: [1, 1, 1, .75] },
+    winter: { trees: 0, pines: [.92, .92, .92], woods: [2.9, 1.65, 3.2], floor: [2.7, 1.7, 2.4], litter: { a: [122, 94, 64], m: [138, 106, 72], b: [140, 98, 66], amount: .30, straw: .5, open: .35 }, air: { sat: .84, power: .9, env: 1.08, tint: [.98, 1, 1.03], con: -.05 }, density: [1, 1, 1, .22] } },
   coast: {
     spring: { pines: [1.06, 1.08, .95], shrub: [.92, 1.15, .85], hills: [.62, 1.04, .72], flowers: 1, air: { sat: 1.03 } },
     fall: { pines: [1, .97, .92], shrub: [1.12, .98, .85], hills: [1.08, .98, .86] },
@@ -58,8 +60,8 @@ const MAP = { piedmont: {
   coast: { spring: { surf: { 7: [122, 146, 74], 11: [104, 128, 68] } }, fall: { surf: { 7: [158, 142, 88] } }, winter: { surf: { 7: [124, 138, 78], 11: [104, 122, 70] } } } };
 
 for (const k of ['fall','winter','spring']) {
-  const {file, trees, litter, drift, bark} = ALL.piedmont[k];
-  Object.assign(ALL.range[k], {file, trees, litter, drift, bark});
+  const {trees, litter, drift} = ALL.piedmont[k];
+  Object.assign(ALL.range[k], {trees, litter, drift});
 }
 ALL.coast.fall.litter = { ...ALL.piedmont.fall.litter, straw: .65 };
 const hash = (x, z, k) => { const s = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453; return s - Math.floor(s); };
@@ -83,33 +85,15 @@ function mapPalette(region, season) {
 }
 /** all a renderer needs to know. region: 'range' | 'coast' | 'piedmont' */
 function look(season, region) {
-  const D = ALL[region]?.[season] || {}, L = D.litter; return { key: season, region, file: D.file || null, trees: season === 'fall' ? Season.leaves.trees : D.trees ?? 1, turf: turf(region, season), pines: D.pines || [1, 1, 1], shrub: D.shrub || D.pines || [1, 1, 1], woods: D.woods || [1, 1, 1], floor: D.floor || [1, 1, 1], hills: D.hills || [1, 1, 1], flowers: D.flowers || 0,
-    litter: L ? { a: rgb(...L.a), m: rgb(...L.m), b: rgb(...L.b), amount: season === 'fall' ? Season.leaves.ground : L.amount, straw: L.straw, open: L.open } : { a: [0, 0, 0], m: [0, 0, 0], b: [0, 0, 0], amount: 0, straw: 0, open: 0 }, drift: D.drift ? { ...D.drift, a: rgb(...D.drift.a), b: rgb(...D.drift.b) } : null, bark: (D.bark || [[112, 102, 92], [140, 130, 118]]).map(c => rgb(...c)), air: D.air || {}, density: season === 'fall' && D.density ? [1, 1, 1, .22 + .6 * Season.leaves.trees] : D.density || [1, 1, 1, 1], map: mapPalette(region, season) };
+  const D = ALL[region]?.[season] || {}, L = D.litter; return { key: season, region, trees: season === 'fall' ? Season.leaves.trees : D.trees ?? 1, turf: turf(region, season), pines: D.pines || [1, 1, 1], shrub: D.shrub || D.pines || [1, 1, 1], woods: D.woods || [1, 1, 1], floor: D.floor || [1, 1, 1], hills: D.hills || [1, 1, 1], flowers: D.flowers || 0,
+    litter: L ? { a: rgb(...L.a), m: rgb(...L.m), b: rgb(...L.b), amount: season === 'fall' ? Season.leaves.ground : L.amount, straw: L.straw, open: L.open } : { a: [0, 0, 0], m: [0, 0, 0], b: [0, 0, 0], amount: 0, straw: 0, open: 0 }, drift: D.drift ? { ...D.drift, a: rgb(...D.drift.a), b: rgb(...D.drift.b) } : null, air: D.air || {}, density: season === 'fall' && D.density ? [1, 1, 1, .22 + .6 * Season.leaves.trees] : D.density || [1, 1, 1, 1], map: mapPalette(region, season) };
 }
-/** one broadleaf (h its height): which sprite cell and colours it wears. The same tree is always the same species. null: keep the summer sprite */
-function broadleaf(L, x, z, h) {
-  const T = L.key === 'fall' ? FALL : L.key === 'winter' ? WINTER : L.key === 'spring' ? h < 11 ? SPRING.small : SPRING.tall : null; if (!T) return null;
-  const s = pick(T, hash(x, z, 1)), j = hash(x, z, 2), q = hash(x, z, 3), o = { litter: s.litter || 0, hue: s.hue || 0, late: (hash(x, z, 4) - .5) * 2, hold: s.hold || 0 }; // late: how far ahead of or behind the others it sheds. hold: leaves it keeps all winter
-  if (s.tint) return { ...o, tint: s.tint.map((v, i) => v * (i ? 1 : .9 + .25 * j)) };
-  let a = rgb(...(s.a || [90, 74, 58])), b = rgb(...(s.b || [90, 74, 58])); if (L.key === 'fall') { const g = Math.max(0, j - .72) * 1.5; a = mixC(a, rgb(92, 104, 40), g); b = mixC(b, a, q * .45); } const v = .86 + .30 * q; // some trees are only part way through turning
-  return { ...o, cell: s.cells[Math.min(s.cells.length - 1, j * s.cells.length | 0)], a: a.map(c => c * v), b: b.map(c => c * v) };
+/** what a tree is and wears this season: {shapes, a, b leaf colours, late, hold, litter, hue}. The same tree is always the same species. late: how far ahead of or behind the others it sheds, hold: leaves it keeps all winter */
+function species(L, { x, z, h, kind }) {
+  const j = hash(x, z, 2), q = hash(x, z, 3), v = 1.04 + .24 * q, late = (hash(x, z, 4) - .5) * 2, e = EVER[L.region]?.[kind]; if (e) { const k = e.tint ? L[e.tint] : L.pines, c = i => rgb(...e.summer[i]).map((y, n) => y * k[n] * v * (n === 1 ? 1 : .88 + .24 * j)); return { shapes: e.shapes, a: c(0), b: c(1), late: 0, hold: e.hold, litter: e.litter === 'straw' ? L.litter.straw : 0, hue: e.hue || 0 }; }
+  const s = pick(h < 11 ? SMALL : TALL, hash(x, z, 1)), C = s[L.key === 'winter' ? 'fall' : L.key]; let a = rgb(...C[0]), b = rgb(...C[1]); if (L.key === 'fall') { const g = Math.max(0, j - .72) * 1.5; a = mixC(a, rgb(92, 104, 40), g); b = mixC(b, a, q * .45); } else if (L.key === 'winter') { a = rgb(138, 106, 74); b = rgb(160, 122, 84); } // some are only part way through turning; what still hangs in winter is brown
+  const w = L.key === 'summer' ? .86 + .28 * j : 1; return { shapes: s.shapes, a: a.map((y, n) => y * v * (n === 0 ? w : 1)), b: b.map((y, n) => y * v * (n === 0 ? w : 1)), late, hold: L.key === 'winter' ? s.hold || 0 : 0, litter: L.key === 'spring' && h >= 11 ? 0 : L.key === 'winter' ? .45 : s.litter, hue: s.hue };
 }
-
-/** The sprite sheet of a season: {col, nor, fit, ready}, fetched and decoded once. Resolves to null if the place needs none or the download failed. */
-const sheets = {}, waiting = {};
-const load = (season, region) => { const f = ALL[region]?.[season]?.file; if (!f) return Promise.resolve(null); return waiting[f] ??= (async () => {
-  await (window.Boot ? Boot.load(`js/data/season-${f}.js`) : loadScript(`js/data/season-${f}.js`)); const D = window.SEASON_TEX[f], t = { fit: D.fit, bare: blank() }; for (const k of ['col', 'aux', 'bare']) { if (!D[k]) continue; const x = t[k] = Golf.tex(D[k], false, false, Golf.texMax); x.anisotropy = 4; } await Promise.all([t.col.ready, t.aux.ready, t.bare.ready]); delete window.SEASON_TEX[f]; return sheets[f] = t; })().catch(e => { delete waiting[f]; console.warn('no season sprites', e); return null; }); };
-const blank = () => shared.blank ??= (() => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; })(), shared = {};
-const sheet = L => L.file && sheets[L.file] || null;
-
-/* reads the season sheets (tools/bake_season.py says how they are packed). a, b: the tree's two leaf colours; lev: the share of its leaves still on, 0..1 */
-const SHADE = `const vec3 LUMA = vec3(.299, .587, .114); uniform sampler2D auxT, bareT; float seasonLev(float k, float late, float hold){ return max(clamp(k + late * min(k, 1. - k) * .55, 0., 1.), hold); }
-  vec3 seasonPaint(float shade, float which, float leaf, vec3 a, vec3 b, vec3 bark){ return mix(bark, mix(a, b, smoothstep(.12, .88, which)), leaf) * shade; }
-  /** which leaves are still there: each has its place in the order of falling. Far away, where leaves blur together, the crown thins evenly instead */
-  float seasonKeep(vec2 uv, float order, float lev){ vec2 d = max(abs(dFdx(uv)), abs(dFdy(uv))) * vec2(1024., 256.); float w = mix(.05, .5, smoothstep(.8, 3.5, max(d.x, d.y))); return lev > .995 ? 1. : clamp((mix(-.06, 1.06, lev) - order) / (2. * w) + .5, 0., 1.); }
-  vec4 seasonTree(sampler2D map, vec2 uv, float bias, vec3 a, vec3 b, vec3 bark, float lev, out float leaf){ vec4 t = texture2D(map, uv, bias), n = texture2D(bareT, uv, bias); float y = dot(t.rgb, LUMA), l = smoothstep(.30, .70, (t.r - y) / .20 + .5), keep = 1. - max(smoothstep(.12, .40, (t.r - y) / .20 + .5), step(lev, .02)) * (1. - seasonKeep(uv, (dot(texture2D(auxT, uv).rgb, LUMA) - .25) * 2., lev));
-    vec3 c = seasonPaint((y - .10) * 1.6, (t.b - y) / .20 + .5, l, a, b, bark); float on = smoothstep(.06, .80, t.a) * keep, near = smoothstep(1.1, .35, max(length(dFdx(uv)), length(dFdy(uv))) * 2048.), under = mix(min(n.a * 1.25, 1.), smoothstep(.24, .40, n.a), near) * (1. - on), al = on + under; leaf = l * on / max(al, .01); return vec4(mix(bark * (dot(n.rgb, LUMA) - .10) * 1.6, c, on / max(al, .01)), al); }
-  vec3 seasonNormal(vec2 uv){ vec3 t = texture2D(auxT, uv).rgb; vec2 n = (t.rb - dot(t, LUMA)) / .22; return vec3(n, sqrt(max(1. - dot(n, n), .05))); }`;
 
 /* How thickly leaves lie at a spot, 0..1, for the ground shader and the loose leaves alike. gb: the shade map's green and blue (what the trees above and the banks near by drop there, see World.paintShade), pr: the prop map (grass height, sand, path), putt: 1 on a green */
 const LIE = `float litterAt(vec2 p, vec2 gb, vec4 pr, float putt, float amt){ if (amt <= 0.) return 0.; vec4 n = textureLod(noiseT, p / 900., 0.), m = textureLod(noiseT, p / 5200. + .2, 0.); float gh = pr.r * 1.275, drift = smoothstep(.25, .75, n.r * .55 + m.g * .45), edge = smoothstep(.16, .34, gh) * (1. - smoothstep(.55, .85, gh)) * (1. - pr.g);
@@ -147,5 +131,5 @@ class Leaves {
   light(T) { this.uni.sky.value.setRGB(.42 * T.env, .47 * T.env, .52 * T.env); }
   dispose() { this.group.removeFromParent(); for (const m of this.group.children) { m.geometry.dispose(); m.material.dispose(); } }
 }
-window.Season = { KEYS, NAMES, current: 'summer', leaves: { trees: .7, ground: .4 }, look, broadleaf, load, sheet, blank, SHADE, LIE, GROUND, Leaves }; // current and leaves (fall: share left on the trees, how much lies on the ground) are the player's choice, set by js/game.js
+window.Season = { KEYS, NAMES, current: 'summer', leaves: { trees: .7, ground: .4 }, look, species, load: () => Promise.resolve(), LIE, GROUND, Leaves }; // current and leaves (fall: share left on the trees, how much lies on the ground) are the player's choice, set by js/game.js
 })();

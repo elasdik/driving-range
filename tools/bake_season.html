@@ -1,8 +1,0 @@
-<!doctype html><body><script src="/vendor/three.bundle.js"></script><script src="/js/flora.js"></script><script src="/js/data/season-trees.js"></script><script>
-/* used by bake_season.cjs: one tree, straight on, as data pictures. bare is the same tree in the same frame without its leaves */
-const R = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); R.setClearColor(0, 0);
-const M = f => new THREE.ShaderMaterial({ side: 2, vertexColors: true, vertexShader: 'varying vec3 n, c; varying vec2 u; void main(){ n = normalMatrix * normal; c = color; u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec3 n, c; varying vec2 u; void main(){ ${f} }` });
-const MAT = { data: M('gl_FragColor = vec4(c, 1.);'), aux: M('vec3 k = normalize(n); if (k.z < 0.) k.z = -k.z; gl_FragColor = vec4(k.xy * .5 + .5, c.b > .5 ? u.x : 0., 1.);') };
-window.shoot = (sheet, i, px) => { const t = SeasonTrees[sheet][i](1), g = new THREE.Group(), a = new THREE.Mesh(t.trunk), b = new THREE.Mesh(t.leaf), sc = new THREE.Scene(); g.add(a, b); sc.add(g); const bx = new THREE.Box3().setFromObject(g), z = bx.getSize(new THREE.Vector3()), c = bx.getCenter(new THREE.Vector3()), S = Math.max(z.x, z.y) * 1.02, cam = new THREE.OrthographicCamera(-S / 2, S / 2, S, 0, .01, 500); cam.position.set(c.x, bx.min.y, c.z + 100); R.setSize(px, px);
-  const out = { size: S, fit: [z.y / S, z.x / S], tris: [t.trunk.index.count / 3, t.leaf.index.count / 3] }, draw = m => { a.material = b.material = MAT[m]; R.render(sc, cam); return R.domElement.toDataURL('image/png'); }; out.data = draw('data'); out.aux = draw('aux'); b.visible = false; out.bare = draw('data'); return out; };
-</script>
