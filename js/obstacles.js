@@ -16,9 +16,9 @@ function crown(kind, h, y, r) {
   return (r || widest(K, h)) * (t < K.wide ? K.low + (1 - K.low) * Math.sin(t / K.wide * Math.PI / 2) : Math.sqrt(1 - ((t - K.wide) / (1 - K.wide)) ** 2));
 }
 
-function build(site, rng = Math.random) {
+function build(site, rng = Math.random, density = [1, 1, 1, 1]) {
   const cells = new Map(), put = (o, x0, z0, x1, z1) => { for (let i = Math.floor((x0 - STEP) / CELL); i <= Math.floor((x1 + STEP) / CELL); i++) for (let j = Math.floor((z0 - STEP) / CELL); j <= Math.floor((z1 + STEP) / CELL); j++) { const k = i * 4096 + j, c = cells.get(k); c ? c.push(o) : cells.set(k, [o]); } };
-  for (const [x, z, h, kind, wide] of site.trees || []) { const K = KIND[kind] || KIND[0], r = wide || widest(K, h); put({ x, z, h, kind, K, r, y: site.height(x, z), tr: K.trunk * h }, x - r, z - r, x + r, z + r); }
+  for (const [x, z, h, kind, wide] of site.trees || []) { const q = density[kind] ?? 1, K = q < 1 ? { ...(KIND[kind] || KIND[0]), leaves: (KIND[kind] || KIND[0]).leaves * q, branch: Math.min(.7, (KIND[kind] || KIND[0]).branch / q) } : KIND[kind] || KIND[0], r = wide || widest(K, h); put({ x, z, h, kind, K, r, y: site.height(x, z), tr: K.trunk * h }, x - r, z - r, x + r, z + r); }
   for (const { p, h } of site.buildings || []) { const xs = p.map(q => q[0]), zs = p.map(q => q[1]); put({ p, top: p.reduce((s, q) => s + site.height(q[0], q[1]), 0) / p.length + h }, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)); }
   if (!cells.size) return { hit: () => null };
 

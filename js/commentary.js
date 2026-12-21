@@ -27,6 +27,7 @@ const env = {
 /* ------------------------------------------------------------------ packs */
 const packs = () => W.VOICES || {};
 function load(name) {
+  if (name === 'bryan' || name === 'meadowlands') return Promise.resolve(false); // use the shared course recordings
   if (packs()[name]) return Promise.resolve(true);
   return loading[name] = loading[name] || (W.loadScript ? W.loadScript(`js/data/voice-${name}.js`) : new Promise((ok, no) => { if (!D) return no(); const s = D.createElement('script'); s.src = `js/data/voice-${name}.js`; s.onload = ok; s.onerror = no; D.head.append(s); })).then(() => !!packs()[name], () => { delete loading[name]; return false; });
 }
@@ -48,7 +49,7 @@ const near = (v, list, tol) => { const b = list.reduce((a, x) => Math.abs(x - v)
 const secs = l => l.reduce((s, c) => s + c[2] + .25, 0);
 
 /* ------------------------------------------------------------------ what to say for each event: returns clips, or null for silence */
-const RANGE = ['practice', 'target', 'ctp', 'drive'], isRange = i => i.mode ? i.mode === 'range' || RANGE.includes(i.mode) : st.mode !== 'course', here = p => `${st.course}.${p}`, holes = i => i.holes || (st.course === 'gillespie' ? 18 : 9), sub = i => RANGE.includes(i.mode) ? i.mode : null;
+const RANGE = ['practice', 'target', 'ctp', 'drive'], isRange = i => i.mode ? i.mode === 'range' || RANGE.includes(i.mode) : st.mode !== 'course', here = p => `${st.course}.${p}`, holes = i => i.holes || (st.course === 'pebble' ? 9 : 18), sub = i => RANGE.includes(i.mode) ? i.mode : null;
 const EV = {
   welcome(i) { st.mode = i.mode === 'course' || i.course && !isRange(i) ? 'course' : 'range'; st.start = env.now(); st.n = 0; st.intro = null; st.last = null; st.six = 0; return st.mode === 'range' ? pick('welcome.range') : pick(here('welcome')); },
   hole(i) { st.mode = 'course'; st.n = i.n; st.par = i.par; st.putts = 0; st.last = null; const g = st.course === 'gillespie';
