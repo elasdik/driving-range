@@ -5,10 +5,16 @@
 <title>Matt Lojko’s Driving Range</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="Play as Matt Lojko on the driving range or across 81 holes at Meadowlands, Bryan Park Players and Champions, Gillespie and Pebble Beach.">
+<meta name="description" content="Play as Matt Lojko on the driving range or across 99 holes at Greensboro National, Meadowlands, Bryan Park Players and Champions, Gillespie and Pebble Beach.">
 <meta name="theme-color" content="#10231b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Matt’s Golf">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="assets/app.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -72,6 +78,7 @@
     <div id="meterBox">
       <div id="hint"></div>
       <div id="meter"><i id="mFill"></i><i id="mOk"></i><i id="mZone"></i><div id="feet"></div><i id="mFull"></i><i id="mNeed" title="Power to reach the target"></i><i id="mSet"></i><i id="mDot"></i><span id="lHit">HIT</span><span id="l100">100%</span></div>
+      <button id="aimBack" hidden></button>
       <button id="btnLine" title="Aim along the caddie’s line (L)">Caddie’s line</button>
       <div id="shape">
         <button data-shape="-1">Draw</button><button data-shape="0">Straight</button><button data-shape="1">Fade</button>
@@ -81,10 +88,12 @@
       </div>
     </div>
     <div id="aimBox">
-      <button id="aimL" aria-label="Aim left">&#9664;</button><button id="resetAim" title="Reset aim" aria-label="Reset aim"><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></button><button id="aimR" aria-label="Aim right">&#9654;</button>
+      <div id="aimRow"><button id="aimL" aria-label="Aim left">&#9664;</button><button id="resetAim" title="Reset aim" aria-label="Reset aim"><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></button><button id="aimR" aria-label="Aim right">&#9654;</button></div>
       <div class="wide pair"><button id="btnCam">Camera</button><button id="btnRange" title="See the flag up close: tap, or hold (R)" aria-pressed="false">Rangefinder</button></div>
       <button id="btnSwing" class="wide go">Swing</button>
     </div>
+    <button id="btnMore" aria-expanded="false" aria-controls="tray">Shot</button>
+    <div id="tray"></div>
   </footer>
 </div>
 
@@ -92,6 +101,6 @@
 
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=11"></script>
+<script src="js/boot.js?v=13"></script>
 </body>
 </html>

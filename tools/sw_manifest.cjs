@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..'), dirs = ['js', 'vendor', 'fonts', 'assets'], files = ['index.html', 'style.css'];
 const walk = d => fs.readdirSync(path.join(root, d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(d + '/' + e.name) : [d + '/' + e.name]);
-const list = [...files, ...dirs.flatMap(walk)].filter(f => /\.(html|js|css|woff2|svg|png|jpg|webp|mp3|json)$/.test(f)).sort();
+const list = [...files, ...dirs.flatMap(walk)].filter(f => /\.(html|js|css|woff2|svg|png|jpg|webp|mp3|json|webmanifest)$/.test(f)).sort();
 // git (core.autocrlf) stores and serves text files with LF line ends whatever the working copy has, so hash them that way
 const bytes = f => { const b = fs.readFileSync(path.join(root, f)); return /\.(html|js|css|svg|json)$/.test(f) ? Buffer.from(b.toString('latin1').replace(/\r\n/g, '\n'), 'latin1') : b; };
 const hash = b => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);

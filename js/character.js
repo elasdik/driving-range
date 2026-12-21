@@ -38,6 +38,16 @@ function skin(m) {
   };
   m.customProgramCacheKey = () => 'mattSkin2'; return m;
 }
+/** His face: two skins, relaxed and smiling, each with its own creases, mixed by how much he smiles. */
+function face(m, map, normal) {
+  skin(m); const base = m.onBeforeCompile; m.smile = { value: 0 };
+  m.onBeforeCompile = s => {
+    base(s); Object.assign(s.uniforms, { smileK: m.smile, mapS: { value: map }, normalS: { value: normal } });
+    s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D mapS, normalS; uniform float smileK;').replace('#include <map_fragment>', 'diffuseColor *= mix(texture2D(map, vMapUv), texture2D(mapS, vMapUv), smileK);')
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( normalS, vNormalMapUv ).xyz, smileK )'));
+  };
+  m.customProgramCacheKey = () => 'mattFace1'; return m;
+}
 /** Hair cards: n strands of seg segments, two vertices per row, roots first, drawn strand by strand. Per strand: texture column (one of 8 tufts) and skin weights. */
 function strands(d, A, g) {
   const [n, seg] = d.strands, K = (seg + 1) * 2, col = decode(d.col, Uint8Array), j = decode(d.j, Uint8Array), w = decode(d.w, Uint8Array);
@@ -102,13 +112,13 @@ class Golfer {
     const t = this.textures, n2 = v => new THREE.Vector2(v, v), P = o => new THREE.MeshPhysicalMaterial(o), C = (...c) => new THREE.Color(...c), D2 = THREE.DoubleSide;
     this.mats = {
       skin: skin(P({ map: t.skin, normalMap: t.skinN, normalScale: n2(.9), roughness: .58, sheen: .25, sheenColor: C(.75, .55, .45), sheenRoughness: .5, specularIntensity: .55 })),
+      face: face(P({ map: t.face, normalMap: t.faceN, normalScale: n2(.8), roughness: .56, sheen: .2, sheenColor: C(.75, .55, .45), sheenRoughness: .5, specularIntensity: .5 }), t.faceS, t.faceSN),
       glove: P({ map: t.glove, normalMap: t.skinN, normalScale: n2(.55), roughness: .55, sheen: .3, sheenColor: C(1, 1, 1), sheenRoughness: .6 }), // off-white leather, stitched, creased at the knuckles
       shirt: P({ color: 0xf1efef, map: t.shirt, normalMap: t.clothN, normalScale: n2(.78), roughness: .86, sheen: .25, sheenRoughness: .6, side: D2 }),
       shorts: P({ map: t.shorts, normalMap: t.clothN, normalScale: n2(.75), roughness: .8, sheen: .3, sheenColor: C(.35, .45, .65), sheenRoughness: .5, side: D2 }),
       shoes: P({ map: t.shoes, roughness: .62, side: D2 }),
       hair: hair(P({ map: t.hair, roughness: .55, alphaTest: .35, side: D2, specularIntensity: .35, anisotropy: small ? 0 : .6, anisotropyRotation: Math.PI / 2, alphaToCoverage: !!window.Golf?.msaa })),
       eyes: P({ map: t.eyes, roughness: .1, clearcoat: 1, clearcoatRoughness: .03, alphaTest: .5 }),
-      brows: P({ map: t.brows, transparent: true, opacity: .34, depthWrite: false, roughness: .9 }),
       lashes: P({ map: t.lashes, transparent: true, opacity: .54, depthWrite: false, roughness: .9, side: D2 }),
       teeth: P({ map: t.teeth, roughness: .3 }) };
     this.mats.bare = this.mats.skin;
@@ -337,6 +347,7 @@ class Golfer {
       c.position.set(ankle.x + f.x * .45, (U.on ? U[s] + U.sz * this.step : 0) + .004, ankle.z + f.z * .45); c.quaternion.setFromAxisAngle(Y, Math.atan2(f.x, f.z)); if (U.on) c.quaternion.premultiply(Q().setFromUnitVectors(Y, V(-U.sx, 1, -U.sz).normalize())); /* lies on the slope */ c.material.opacity = .6 * clamp(1 - (lift || 0) / .1, 0, 1); c.visible = c.material.opacity > .01;
     }
     for (const k in this.mesh) { const m = this.mesh[k]; m.morphNames.forEach((n, i) => { m.morphTargetInfluences[i] = n === 'smile' ? lerp(this.smile, o.smile ?? this.smile, o.ease ?? 1) : this.blinkV || 0; }); }
+    this.mats.face.smile.value = clamp(this.mesh.face.morphTargetInfluences[0], 0, 1);
   }
   /** Where a foot goes for pose o: lead foot planted, trail foot up on the toe by o.heel, both flat on the slope. */
   footAt(o, s) {

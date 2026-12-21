@@ -45,12 +45,11 @@ for age, wa in (('old', AGE), ('young', 1 - AGE)):
         base += wa * ww * target(f'macrodetails/universal-male-{age}-averagemuscle-{wt}')
         base += wa * ww * TALL * target(f'macrodetails/height/male-{age}-averagemuscle-{wt}-maxheight')
 EX = 'expression/units/caucasian/'
-# his face: slider settings fitted to landmarks measured on a photo, and the smile that goes with it (no picture data is stored)
-FACE = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'matt_face.json'), encoding='utf8'))
-for k, w in {**FACE['shape'], 'neck/neck-double-incr': .35, 'stomach/stomach-pregnant-incr': .10}.items(): base += w * target(k)
-smile = sum(w * target(EX + k) for k, w in FACE['smile'].items())
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import likeness; likeness.grin(base, smile, np.unique(bf[bg == 'body']), base[np.unique(bf[bg == 'helper-l-eye'])].mean(0)[1])
-blink = target(EX + 'eye-left-closure') + target(EX + 'eye-right-closure')
+# his head: how far every vertex lies from the plain old man above, relaxed and smiling, fitted to points measured in five photos of him; and the layout of his face texture
+HERE = os.path.dirname(os.path.abspath(__file__)); HEAD = np.load(os.path.join(HERE, 'matt_head.npz')); smile = np.zeros_like(base)
+base[HEAD['i']] += HEAD['d']; smile[HEAD['i']] = HEAD['smile']; base += .10 * target('stomach/stomach-pregnant-incr')
+sys.path.insert(0, HERE); import likeness
+blink = target(EX + 'eye-left-closure') * HEAD['lids'][0] + target(EX + 'eye-right-closure') * HEAD['lids'][1]
 
 # ---------------------------------------------------------------- skeleton
 rig = json.load(open(os.path.join(DATA, 'rigs', 'default.mhskel'), encoding='utf8'))
@@ -154,5 +153,4 @@ def components(m):
 
 def sub(m, keep): return {**m, 'f': m['f'][keep], 'ft': m['ft'][keep]}
 
-HERE = os.path.dirname(os.path.abspath(__file__))
 exec(open(os.path.join(HERE, 'character_parts.py'), encoding='utf8').read())

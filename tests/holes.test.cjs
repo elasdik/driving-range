@@ -22,7 +22,7 @@ async function run(b, name, opts) {
   /* ---- any hole from the top bar */
   await ev(() => { GAME.title(); GAME.save.course = 'gillespie'; GAME.save.nine = false; delete GAME.rounds.gillespie; }); await tap('#play button'); await tap('#panel [data-act=start]'); await skip();
   await tap('#btnHole'); assert.equal(await p.locator('#holes button').count(), 18); const list = await p.locator('#panel').boundingBox(); assert.ok(list.x >= 0 && list.x + list.width <= vp.width + 1, 'the list fits the screen'); await tap('[data-hole="17"]'); await skip();
-  assert.deepEqual(await ev(() => [GAME.round.n, GAME.S.hole.n, GAME.S.hole.par]), [17, 17, 3]); assert.match(await p.textContent('#btnHole'), /^17Hole, par 3/);
+  assert.deepEqual(await ev(() => [GAME.round.n, GAME.S.hole.n, GAME.S.hole.par]), [17, 17, 3]); assert.match(await p.textContent('#btnHole'), /^17(Hole, p|P)ar 3/);
   await tap('#btnRange'); await p.waitForTimeout(400); l = await look(); assert.ok(l.view && l.d < 61, 'looks at the flag from close by'); const pinD = await ev(() => Math.round(Math.hypot(GAME.S.at.x - GAME.S.pin.x, GAME.S.at.z - GAME.S.pin.z) / .9144)); assert.equal(parseInt(await p.textContent('#scopeD')), pinD, 'reads the distance to the pin'); await tap('#btnRange');
 
   /* ---- a slow zoom on the green, back out when it is let go */

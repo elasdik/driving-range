@@ -1,0 +1,2 @@
+{ "name": "Matt Lojko's Driving Range", "short_name": "Matt's Golf", "start_url": "../", "scope": "../", "display": "fullscreen", "background_color": "#10231b", "theme_color": "#10231b",
+  "icons": [{ "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }] }

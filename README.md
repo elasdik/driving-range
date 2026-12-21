@@ -4,7 +4,7 @@
 
 [Play in your browser](https://elasdik.github.io/driving-range/) or download the project and open `index.html` to play offline.
 
-**Play the course.** Pick the front nine at Pebble Beach or play nine or 18 holes at Meadowlands in Wallburg, either Bryan Park course (Players or Champions) in Browns Summit, or Gillespie in Greensboro. Each course keeps its own saved round. Tap the hole number at the top to jump to any hole, in any order; scores you already have are kept. Choose your tees, wind, weather and ground conditions before you start.
+**Play the course.** Pick the front nine at Pebble Beach or play nine or 18 holes at Meadowlands in Wallburg, either Bryan Park course (Players or Champions) in Browns Summit, Greensboro National in Summerfield, or Gillespie in Greensboro. Each course keeps its own saved round. Tap the hole number at the top to jump to any hole, in any order; scores you already have are kept. Choose your tees, wind, weather and ground conditions before you start.
 
 **Seasons.** Pick a season before teeing off or change it in Settings during a round. In Fall, move **Leaves on trees** and **Leaves on the ground** independently. The tree control affects deciduous trees. Pines and cypress stay green. Both choices are saved on this device.
 
@@ -55,7 +55,7 @@ After changing game files, run `node tools/sw_manifest.cjs` to refresh the offli
 
 ## Credits
 
-three.js (MIT). Body, clothes and skin from MakeHuman (CC0). Skies, bark and surfaces from Poly Haven (CC0). Leaves from ambientCG (CC0). Tree shapes, needles, palm fronds and cypress sprays are our own, made in Blender. Barlow and Caveat fonts (OFL). Matt's character is built from adjustable 3D shapes; no photograph is included.
+three.js (MIT). Body and clothes from MakeHuman (CC0). Matt's face is his own: its skin was made from family photos and is not free to reuse. Skies, bark and surfaces from Poly Haven (CC0). Leaves from ambientCG (CC0). Tree shapes, needles, palm fronds and cypress sprays are our own, made in Blender. Barlow and Caveat fonts (OFL). Matt's character is built from adjustable 3D shapes; no photograph is included.
 
 Course maps © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Pebble Beach uses USGS elevation and imagery. Gillespie and Bryan Park use NC Emergency Management and NC CGIA lidar via NOAA. Meadowlands uses USGS 3DEP elevation. North Carolina imagery comes from NC OneMap and USGS NAIP.
 

@@ -85,16 +85,18 @@ body = dict(v=base, uv=buv, w=W, smile=smile, blink=blink, f=bf, ft=bft)
 handL = [BI['wrist.L']] + [BI[f'finger{i}-{j}.L'] for i in range(1, 6) for j in range(1, 4)]
 wr = joints['wrist.L'][0]; fa = wr - joints['lowerarm01.L'][0]; fa /= np.linalg.norm(fa); left = W[:, armBones].sum(1) * (base[:, 0] > 0) > .5
 past = np.where(left, (base - wr) @ fa + .12, -1.0)              # distance beyond the glove cuff
-bodyF = isb & ~hide[bf].all(1); skin = sub(body, bodyF & ~(past[bf] > .25).all(1))
+bodyF = isb & ~hide[bf].all(1); faceF = np.zeros(len(bf), bool); faceF[HEAD['tri']] = True; skin = sub(body, bodyF & ~faceF & ~(past[bf] > .25).all(1))
+k_ = bodyF[HEAD['tri']]; face = {**body, 'uv': HEAD['uv'].astype(float), 'f': bf[HEAD['tri'][k_]], 'ft': HEAD['ft'][k_]}   # head and neck, with the photo skin in its own layout
 bare = sub(body, bodyF & (past[bf] > .25).all(1))
 gn = np.zeros_like(base); fn = np.cross(base[bf[:, 1]] - base[bf[:, 0]], base[bf[:, 2]] - base[bf[:, 0]])
 for c in range(3): np.add.at(gn, bf[:, c], fn * isb[:, None])
+for m_ in (skin, face, bare): m_['n'] = gn / np.maximum(np.linalg.norm(gn, axis=1, keepdims=True), 1e-9)   # shaded as one surface across the seams
 glove = sub({**body, 'v': base + gn / np.maximum(np.linalg.norm(gn, axis=1, keepdims=True), 1e-9) * .03, 'dele': None}, bodyF & (past[bf] > -.9).all(1))
 glove = clip(glove, lambda p: past); glove.update(n0=len(base), up=lambda c: fa); hem(glove, .12, .03)
 
-parts = {'skin': skin, 'glove': glove, 'shirt': shirt, 'shorts': pants, 'shoes': shoes, 'eyes': clo('eyes', 'high-poly'), 'brows': clo('eyebrows', 'eyebrow008'), 'lashes': clo('eyelashes', 'eyelashes01'), 'teeth': clo('teeth', 'teeth_base')}
+parts = {'face': face, 'skin': skin, 'glove': glove, 'shirt': shirt, 'shorts': pants, 'shoes': shoes, 'eyes': clo('eyes', 'high-poly'), 'lashes': clo('eyelashes', 'eyelashes01'), 'teeth': clo('teeth', 'teeth_base')}
 th = parts['teeth']; tz = th['v'][th['f']][:, :, 2].mean(1); parts['teeth'] = sub(th, tz > tz.max() - .26)   # molars sit deep in the closed mouth: keep the front teeth the smile shows
-likeness.teeth(parts, base, smile); parts['brows']['v'] = parts['brows']['v'] + [0, .045, .028]
+likeness.teeth(parts, base, smile)
 parts['bare'] = bare
 
 # ---------------------------------------------------------------- textures
@@ -116,8 +118,17 @@ scalp = np.clip((xx - .72) * 8, 0, 1) * np.clip((.66 - low) * 7, 0, 1) * ((yy > 
 scalp = np.asarray(I(scalp, 'L').filter(ImageFilter.GaussianBlur(8)), float)[..., None] / 255
 a = a * (1 - scalp) + (np.array([.93, .87, .82]) * (1 + .10 * (L - low))[..., None]) * scalp
 lf = gaussian_filter(L, 40); a = a * np.clip(np.median(lf[low > .3]) / np.maximum(lf, .2), .8, 1.35)[..., None] ** .5   # even out the painted shadows round the mouth and eyes
-a = np.clip(a, 0, 1) ** 1.12 * np.array([.865, .82, .925])
-skinA = a; tex['skin'] = uri(I(a), 86)                                         # re-encoded by hair.py with the scalp tinted
+arm_ = np.zeros((H, H), bool); q_ = buv[bft[isb & (armW[bf].min(1) > .5)]].mean(1); arm_[np.clip(((1 - q_[:, 1]) * H).astype(int), 0, H - 1), np.clip((q_[:, 0] * H).astype(int), 0, H - 1)] = True
+a = np.clip(a, 0, 1) ** 1.12; a *= np.array(likeness.TONE) / 255 / np.median(a[arm_], 0)          # arms and legs in the colour of his face
+skinA = a; from PIL import ImageDraw as _D
+im_ = Image.new('L', (H, H), 0); cm = base[bf].mean(1); lip = base[likeness.UPPER]                # the inside of the mouth is dark
+for t_ in buv[bft[isb & (np.abs(cm[:, 0]) < .6) & (np.abs(cm[:, 1] - lip[1]) < .9) & (cm[:, 2] > 0) & ~faceF]]: _D.Draw(im_).polygon([(float(u_ * H), float((1 - v_) * H)) for u_, v_ in t_], fill=255)
+ch_ = Image.new('L', (H, H), 0); tor = isb & ~faceF & (np.abs(cm[:, 0]) < 1.3) & (cm[:, 1] > 5) & (cm[:, 1] < 8.6) & (armW[bf].max(1) < .5)      # the chest in the open collar carries on from the neck
+for t_ in buv[bft[tor]]: _D.Draw(ch_).polygon([(float(u_ * H), float((1 - v_) * H)) for u_, v_ in t_], fill=255)
+ch_ = gaussian_filter(np.asarray(ch_.filter(ImageFilter.MaxFilter(9)), float), 2)[..., None] / 255; sk_ = F(Image.open(os.path.join(HERE, 'matt_skin.webp'))); n_ = sk_.shape[0]; low_ = np.dstack([gaussian_filter(a[..., c], 40) for c in range(3)])
+a = a * (1 - ch_) + np.clip(a / np.maximum(low_, .05), .8, 1.2) * np.median(sk_[int(n_ * .84):int(n_ * .88), int(n_ * .4):int(n_ * .6)].reshape(-1, 3), 0) * ch_
+mo = gaussian_filter(np.asarray(im_, float), 2)[..., None] / 255; a = a * (1 - mo) + np.array([.30, .10, .09]) * mo; tex['skin'] = uri(I(a), 86, size=1024)
+for n_, p_ in (('face', 'matt_skin'), ('faceS', 'matt_skin_smile'), ('faceN', 'matt_relief'), ('faceSN', 'matt_relief_smile')): tex[n_] = 'data:image/webp;base64,' + base64.b64encode(open(os.path.join(HERE, p_ + '.webp'), 'rb').read()).decode()   # his own skin and its creases, relaxed and smiling
 d = np.clip((L - np.asarray(I(L, 'L').filter(ImageFilter.GaussianBlur(5)), float) / 255) * 3.2 + .5, 0, 1)
 gy, gx = np.gradient(np.asarray(I(d, 'L').filter(ImageFilter.GaussianBlur(1.0)), float) / 255); n = np.dstack([-gx * 5, gy * 5, np.ones_like(gx)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
 skinNA = n; tex['skinN'] = uri(I(n * .5 + .5), 86, size=1024)
@@ -149,11 +160,11 @@ tex['shirt'] = uri(img, 84)
 sh = (1 + (dl - blur) * .35 + weave * 3) * (.5 + .5 * ao); tex['shorts'] = uri(I(np.dstack([sh * .062, sh * .098, sh * .165])).resize((1024, 1024), Image.LANCZOS), 82)
 s = F(T('clothes', 'shoes05', 'shoes05_diffuse.png').resize((1024, 1024), Image.LANCZOS)); l = lum(s)[..., None]; tex['shoes'] = uri(I(np.clip(l * 1.25 + .06, 0, .95) * np.array([1, .995, .98])), 82)
 exec(open(os.path.join(HERE, 'hair.py'), encoding='utf8').read()); parts['hair'] = hairMesh
-e = T('eyes', 'materials', 'brown_eye.png').convert('RGBA').resize((512, 512), Image.LANCZOS); q = np.asarray(e, float); iris = np.clip((q[..., 0] - q[..., 2]) / 60, 0, 1)[..., None]; q[..., :3] *= 1 - iris * np.array([.52, .55, .50]); e = Image.fromarray(q.astype('uint8'), 'RGBA'); tex['eyes'] = uri(e, 92, 'WEBP')   # alpha hides the cornea shell
+e = T('eyes', 'materials', 'brown_eye.png').convert('RGBA').resize((512, 512), Image.LANCZOS); q = np.asarray(e, float); iris = np.clip((q[..., 0] - q[..., 2]) / 60, 0, 1)[..., None]; v_ = q[..., :3].max(2, keepdims=True); q[..., :3] = q[..., :3] * (1 - iris) + iris * v_ * np.array([.92, .60, .39]); e = Image.fromarray(q.astype('uint8'), 'RGBA'); tex['eyes'] = uri(e, 92, 'WEBP')   # alpha hides the cornea shell
 def tint(path, col, sz=512):
     b = np.asarray(T(*path).convert('RGBA').resize((sz, sz), Image.LANCZOS), float) / 255; return uri(Image.fromarray((np.dstack([np.full((sz, sz), c) for c in col] + [b[..., 3]]) * 255).astype('uint8'), 'RGBA'), 88, 'WEBP')
-tex['brows'] = tint(('eyebrows', 'eyebrow008', 'eyebrow008.png'), (.50, .46, .43)); tex['lashes'] = tint(('eyelashes', 'eyelashes01', 'eyelashes01.png'), (.31, .23, .2), 256)
-tex['teeth'] = uri(I(F(T('teeth', 'teeth_base', 'teeth.png').resize((256, 256))) * np.array([1, .95, .84])), 82)
+tex['lashes'] = tint(('eyelashes', 'eyelashes01', 'eyelashes01.png'), (.31, .23, .2), 256)
+tex['teeth'] = uri(I(F(T('teeth', 'teeth_base', 'teeth.png').resize((256, 256))) * np.array([.98, .925, .82])), 82)
 # golf glove: off-white leather in the hand's own uv island (body uvs), stitched along the island edges (the sides of the
 # fingers, as on a real glove); mapped through a texture transform so only the hand area is stored
 from scipy.ndimage import gaussian_filter
@@ -175,7 +186,7 @@ tex['glove'] = uri(I(np.dstack([lv * .985, lv * .975, lv * .94])), 84)
 HEIGHT = 1.86; top = base[:13380, 1].max(); bot = shoes['v'][:, 1].min(); SC = HEIGHT / (top - bot)
 b64 = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode()
 geo = {}
-def q16(a): m_ = float(np.abs(a).max()) or 1.0; return [m_, b64(np.round(a / m_ * 32767), '<i2')]            # 16-bit, scaled
+def q16(a, m_=0): m_ = m_ or float(np.abs(a).max()) or 1.0; return [m_, b64(np.round(a / m_ * 32767), '<i2')]            # 16-bit, scaled
 def q255(w):
     """Skin weights to bytes that sum to exactly 255 (largest remainder). Plain rounding leaves sums of 253-257, and the
     shader does not renormalise, so those vertices were scaled towards the feet by up to 1 cm: the saw-toothed hems."""
@@ -189,18 +200,19 @@ def hwm(f):
     for k, x in enumerate(f.tolist()):
         out[k] = m_ - x; m_ += x == m_
     assert (out <= 65535).all(); return out
+SEAM = {'face', 'skin', 'bare'}; PM, SM = 2.0, float(np.abs(smile).max()) * SC   # parts that meet are rounded the same way, so no cracks show between them
 for name, m in parts.items():
     st = m.get('strands')
     g = flat(m) if not st else dict(p=m['v'], uv=m['uv'], w=m['w'], smile=m['smile'], blink=m['blink'], f=m['f'], src=np.arange(len(m['v'])))
     p = g['p'] * SC; p[:, 1] -= bot * SC; f = g['f']
     nn = m['n'][g['src']] if 'n' in m else normals(p, f, g['src']); top4 = np.argsort(-g['w'], 1)[:, :4]; w4 = np.take_along_axis(g['w'], top4, 1); w4 /= w4.sum(1, keepdims=True)
-    uv_ = np.clip(g['uv'], 0, 1); o = dict(p=q16(p), n=b64(np.round(nn * 127), 'i1')); assert st or len(p) < 65536      # int8 normals go to the GPU as they are
+    uv_ = np.clip(g['uv'], 0, 1); o = dict(p=q16(p, PM if name in SEAM else 0), n=b64(np.round(nn * 127), 'i1')); assert st or len(p) < 65536      # int8 normals go to the GPU as they are
     if st:                                           # hair: per strand only (uv, index and weights are regular)
         K = (st['seg'] + 1) * 2; assert np.allclose(g['w'].reshape(st['n'], K, -1), g['w'][::K][:, None]); o.update(strands=[st['n'], st['seg']], col=b64(st['col'], 'u1'), j=b64(top4[::K], 'u1'), w=b64(q255(w4[::K]), 'u1'))
     else: o.update(uv=b64(np.round(uv_ * 65535), '<u2'), j=b64(top4, 'u1'), w=b64(q255(w4), 'u1'), i=b64(hwm(f.ravel()), '<u2'))
     for mk_ in ('smile', 'blink'):
         dp = g[mk_] * SC
-        if np.abs(dp).max() > 1e-4: o[mk_] = q16(dp); o[mk_ + 'N'] = q16(normals(p + dp, f, g['src']) - nn)
+        if np.abs(dp).max() > 1e-4: o[mk_] = q16(dp, SM if name in SEAM and mk_ == 'smile' else 0); o[mk_ + 'N'] = q16(normals(p + dp, f, g['src']) - normals(p, f, g['src']))
     if name == 'glove': o['box'] = [round(float(x), 5) for x in GB]
     geo[name] = o; print(name, len(p), 'verts', len(f), 'tris')
 off = lambda v: [round(float(x), 5) for x in (v * SC - np.array([0, bot * SC, 0]))]
