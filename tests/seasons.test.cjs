@@ -49,7 +49,6 @@ const assert = require('node:assert/strict'), { pathToFileURL } = require('node:
     }
     await tap('#panel [data-act=close]');
     await tap('#play button');
-    await tap('#panel [data-assist=easy]');
     await tap('#courses [value=meadowlands]');
     await p.waitForSelector('.tees [value=black]');
     await check('mobile-setup');
@@ -58,6 +57,7 @@ const assert = require('node:assert/strict'), { pathToFileURL } = require('node:
     await p.press('#s_litter', 'End'); await foliage(0, 1);
     await check('mobile-sliders');
     await tap('#panel [data-act=start]');
+    await tap('#panel [data-assist=easy]');
     await p.waitForFunction(() => GAME.S.state === 'fly');
     await tap('#intro');
     await p.waitForFunction(() => GAME.S.state === 'address');

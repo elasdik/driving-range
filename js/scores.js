@@ -52,7 +52,14 @@ function book(storage) {
     read,
     finish(c) { last = c; write(read()); },
     /** puts the last finished round in the book. Gives back the recorded card, or null if there is no name or no round, or the browser won't store it; a round goes in only once */
-    record(name) { const b = read(), k = key(name), had = b.cards.find(c => c.id === b.last?.id); if (had) return had; if (!k || !b.last) return null; const c = { ...b.last, who: b.cards.find(c => key(c.who) === k)?.who || tidy(name) }; return write({ ...b, cards: [c, ...b.cards] }) ? c : null; },
+    record(name, card) {
+      const b = read(), k = key(name), source = card || b.last;
+      if (!k || !sound(source)) return null;
+      const had = b.cards.find(c => c.id === source.id);
+      if (had) return had;
+      const c = { ...source, who: b.cards.find(c => key(c.who) === k)?.who || tidy(name) };
+      return write({ ...b, cards: [c, ...b.cards] }) ? c : null;
+    },
     remove(id) { const b = read(); return write({ ...b, cards: b.cards.filter(c => c.id !== id) }); },
   };
 }
@@ -103,7 +110,7 @@ function ui({ body, open, kit, done, units }) {
     }
     if (a === 'remove') { if (sure !== b) { sure = b; b.textContent = 'Press again to remove it'; b.classList.add('sure'); } else if (B.remove(id)) paint(); else { $('#bookNote').textContent = 'This browser won’t save the change, so the round is still there.'; $('#bookNote').hidden = false; } }
   });
-  return { show: () => { who = null; show(); }, button, note, finish: B.finish, best: line, tag: course => { const t = line(course); return t && `<span class="best">${t}</span>`; } };
+  return { show: () => { who = null; show(); }, button, note, finish: B.finish, recordFor: B.record, best: line, tag: course => { const t = line(course); return t && `<span class="best">${t}</span>`; } };
 }
 const css = `
 #book{display:grid;gap:16px}#book h3{font:700 23px/1 var(--num);margin:6px 0 -8px}#book td{overflow-wrap:anywhere}#book td:nth-child(n+2){white-space:nowrap}

@@ -116,6 +116,45 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{f
 .gear small {position:absolute;right:12px;bottom:78px;pointer-events:none}
 #panel .fall[hidden] {display:none}
 #panel .set output {font-variant-numeric:tabular-nums;color:#23604d;margin-left:4px}
+
+/* Shared-device rounds */
+#playerCount{grid-template-columns:repeat(4,1fr)}
+#playerCount label{display:grid;grid-template-columns:1fr;justify-items:center;min-height:44px}
+#groupOptions,#continueRounds{display:grid;gap:12px}
+#playerNames,#turnOrder{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#playerNames label{display:grid;gap:4px;font-weight:600;font-size:14px}
+#playerNames input{font:600 16px Barlow,system-ui,sans-serif;min-height:44px;width:100%;padding:0 10px;border:1px solid #bdbcae;border-radius:6px;color:var(--ink);background:white;user-select:text;-webkit-user-select:text}
+#playerNames input:focus{outline:2px solid var(--green);outline-offset:1px}
+#groupError,#recordError{color:#982b1c;font-weight:600}
+#turnOrder label{grid-template-columns:1fr;align-content:start;gap:5px}
+#turnOrder span{grid-column:1}
+#continueRounds{gap:6px}
+#continueRounds button{line-height:1.25;height:auto;padding:10px;overflow-wrap:anywhere}
+#continueRounds small{display:block;margin-top:4px;font-weight:400}
+#turnBadge{position:absolute;top:76px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;padding:5px 14px 5px 6px;background:var(--ink);color:white;max-width:min(340px,calc(100vw - 530px));box-shadow:0 3px 12px #10231b36}
+#turnBadge b{background:var(--ball);color:var(--ink);padding:6px 8px;border-radius:4px;font:700 20px/1 var(--num);flex:none}
+#turnBadge span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.small #turnBadge{top:calc(max(8px,env(safe-area-inset-top)) + 48px);left:max(8px,env(safe-area-inset-left));transform:none;max-width:min(250px,100vw - 106px);font-size:14px;min-height:34px;padding:4px 10px 4px 4px;gap:7px}
+.small #turnBadge b{font-size:16px;padding:5px 7px}
+.small #turnBadge:not([hidden]) ~ #monitor{top:calc(max(8px,env(safe-area-inset-top)) + 88px)}
+.scoping #turnBadge{visibility:hidden}
+#call small:last-child:not(:first-child){color:var(--ball);overflow-wrap:anywhere}
+body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
+.playerCards{display:grid;gap:8px}
+.playerCards section{display:grid;grid-template-columns:1fr auto;background:#fff;border-radius:8px;align-items:center}
+.playerCards details{grid-column:1/-1;grid-row:1}
+.playerCards summary{display:flex;align-items:center;gap:10px;padding:12px;cursor:pointer}
+.playerCards summary::before{content:"";border:solid var(--green);border-width:0 2px 2px 0;padding:3px;transform:rotate(-45deg)}
+.playerCards details[open] summary::before{transform:rotate(45deg)}
+.playerCards summary span{flex:1;overflow-wrap:anywhere}
+.playerCards summary span small{display:block;color:var(--soft)}
+.playerCards summary strong{font:700 24px/1 var(--num);white-space:nowrap}
+.playerCards summary strong small{font-size:17px;color:var(--green)}
+.playerCards section:has(button) summary{padding-right:100px}
+#panelBody .playerCards button{grid-column:2;grid-row:1;align-self:start;justify-self:end;margin:9px 8px 0 0;background:var(--green);color:#fff;padding:0 10px;z-index:1;font-size:15px}
+#panelBody .playerCards button:disabled{background:var(--paper);color:var(--green)}
+.groupNote{overflow-wrap:anywhere}
+#panelBody .playerCards ~ footer{z-index:2}
 #panel #courses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 
 /* ---- small screens: phones held either way. A slim bar at the top, a slim row at the bottom, the course in between */

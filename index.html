@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -60,6 +60,7 @@
     <div id="wind" class="chip" title="Wind relative to your aim"><svg viewBox="-12 -12 24 24" width="26" height="26"><path id="windArrow" d="M0-9 6 5 0 2-6 5Z"/></svg><b id="windText">0 mph</b></div>
   </header>
 
+  <button id="turnBadge" aria-live="polite" title="View all scorecards" hidden></button>
   <aside id="monitor" aria-live="polite">
     <div class="mhead"><b id="shotName">Ready</b><span id="shotClub"></span></div>
     <div class="big"><div><b id="mCarry">–</b><span>Carry</span></div><div><b id="mTotal">–</b><span>Total</span></div></div>
@@ -103,6 +104,6 @@
 
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=16"></script>
+<script src="js/boot.js?v=17"></script>
 </body>
 </html>

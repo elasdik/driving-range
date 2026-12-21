@@ -6,7 +6,11 @@
 
 **Play the course.** Pick the front nine at Pebble Beach or play nine or 18 holes at eight courses around Greensboro: Gillespie, Forest Oaks, Greensboro National (Summerfield), Crooked Tree and both Bryan Park courses, Players and Champions (Browns Summit), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Each course keeps its own saved round. Tap the hole number at the top to jump to any hole, in any order; scores you already have are kept. Choose your tees, wind, weather and ground conditions before you start.
 
-**Scores.** After a full round, press **Record this scorecard** and type who played. **Scores** on the main menu keeps every recorded card, hole by hole, and the course list shows Matt's best on each course. Nothing is recorded unless you press the button. Scores stay on that device and browser.
+**Play together.** Select **Play the course**, choose 2–4 players and enter each name. Everyone plays on the same device with the same tees and conditions. Choose **After each shot** to rotate in name order, skipping anyone who has finished the hole. Choose **After each hole** to let each player finish before passing the controls to the next player on that same hole. The group moves on together. Select the current player's name to see everyone's scorecards.
+
+Each course saves one solo round and one group round separately in your browser. In a group, **Menu → Save and quit** keeps everyone's ball and whose turn comes next. Switching holes keeps unfinished group holes too. Restarting a hole clears it for everyone.
+
+**Scores.** After a full solo round, press **Record this scorecard** and type who played. For group rounds, select **Record** beside each name you want to save on the final screen. **Scores** on the main menu keeps every recorded card, hole by hole, and the course list shows Matt's best on each course. Nothing is recorded unless you press the button. Scores stay on that device and browser.
 
 **Seasons.** Pick a season before teeing off or change it in Settings during a round. In Fall, move **Leaves on trees** and **Leaves on the ground** independently. The tree control affects deciduous trees. Pines and cypress stay green. Both choices are saved on this device.
 
