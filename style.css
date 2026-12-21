@@ -61,7 +61,7 @@ h1{font:700 clamp(44px,6.4vw,84px)/.92 var(--num);margin:0;letter-spacing:-.005e
 
 #scope{position:absolute;inset:0;display:none;place-content:center;background:radial-gradient(circle at 50% 50%,transparent calc(42vmin - 1px),#050a08 calc(42vmin + 1px))}.scoping #scope{display:grid}
 #scope svg{width:84vmin;height:84vmin;fill:none;stroke:rgba(255,255,255,.85);stroke-width:.35}#scope circle{stroke:#050a08;stroke-width:1.6;opacity:.6}
-#scope p{position:absolute;left:50%;top:calc(50% + 21vmin);transform:translateX(-50%);margin:0;display:grid;justify-items:center;gap:2px;padding:6px 16px 8px;border-radius:6px;background:rgba(16,35,27,.82);color:#fff;white-space:nowrap}#scope b{font:700 clamp(30px,7vmin,56px)/1 var(--num);font-variant-numeric:tabular-nums}#scope b small{font-size:.55em}#scope span{font-size:15px;line-height:1.2}
+#scope p{position:absolute;left:50%;top:calc(50% + 21vmin);transform:translateX(-50%);margin:0;display:grid;justify-items:center;gap:2px;padding:6px 16px 8px;border-radius:6px;background:rgba(16,35,27,.82);color:#fff;white-space:nowrap}#scope b{font:700 clamp(30px,7vmin,56px)/1 var(--num);font-variant-numeric:tabular-nums}#scope b small{font-size:.55em}#scope span{font-size:15px;line-height:1.2}#scopeTip{font-size:13px;opacity:.85}#scopeTip:empty{display:none}.aiming #view{cursor:ew-resize}
 .scoping :is(#top,#monitor,#mapBox,#clubBox,#meterBox,#call,#caption,#btnSwing){visibility:hidden}
 
 dialog{border:0;border-radius:10px;background:var(--paper);color:var(--ink);padding:0;width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain}dialog::backdrop{background:rgba(8,20,14,.62)}

@@ -22,9 +22,9 @@ Two commentators talk you round. Meadowlands and Bryan Park use the shared golf 
 |---|---|
 | Swing | Drag down, then flick up through the start point. Or press Space three times: start, power, strike |
 | Forgiving mode | Choose Forgiving at the first prompt or in Settings for a slower meter, a wider timing window and help lining up putts |
-| Club / aim | Up and down / left and right arrows. The game suggests both on the course |
+| Club / aim | Up and down / left and right arrows. Dragging sideways on the view aims too. The game suggests both on the course |
 | Short shots | Full, Pitch or Chip under the meter. The yellow tick is the power you need |
-| Rangefinder | R, or the Rangefinder button. Tap for on and off, or hold it to look. On the green it zooms slowly in to the hole |
+| Rangefinder | R, or the Rangefinder button. Tap for on and off, or hold it to look. Move the mouse or drag to look around, wheel or pinch to zoom. On the green it zooms slowly in to the hole |
 | Putting | The meter is in feet, and the tick allows for the slope along your line |
 | Draw, fade | Q / E |
 | Camera, ball camera | C / F, right-drag to look around |

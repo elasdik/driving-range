@@ -176,33 +176,6 @@ class Golfer {
       const seal = new THREE.Mesh(new THREE.CylinderGeometry(.007, .0078, .0035, 24), gold);
       seal.rotation.x = Math.PI / 2; seal.position.z = .0115; g.add(seal);
     });
-    this.prize = this.envelope(); this.group.add(this.prize);
-  }
-
-  /** The closest-to-the-pin envelope from Matt's portrait, typeset locally. */
-  envelope() {
-    const c = document.createElement('canvas'); c.width = 768; c.height = 320;
-    const pen = c.getContext('2d'), paper = pen.createLinearGradient(0, 0, c.width, c.height);
-    paper.addColorStop(0, '#eee8df'); paper.addColorStop(.78, '#fffcf6'); paper.addColorStop(1, '#f0ece4');
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-    const write = () => {
-      pen.fillStyle = paper; pen.fillRect(0, 0, c.width, c.height);
-      pen.fillStyle = pen.strokeStyle = '#1b181f'; pen.lineWidth = 2.5; pen.textAlign = 'center'; const ink = (t, x, y) => { pen.fillText(t, x, y); pen.strokeText(t, x, y); };
-      pen.font = '600 48px Caveat, cursive'; ink('C T P   # 6', 391, 87);
-      pen.font = '600 57px Caveat, cursive'; ink('$20', 391, 174);
-      pen.font = '600 70px Caveat, cursive'; ink('Matt Lojko', 416, 250);
-      map.needsUpdate = true;
-    };
-    write(); document.fonts.load('600 48px Caveat').then(write).catch(() => {});
-    const geom = new THREE.PlaneGeometry(.224, .093, 24, 5), pos = geom.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const u = pos.getX(i) / .112, v = pos.getY(i) / .0465;
-      pos.setZ(i, .005 * (1 - u * u) + .002 * u * v);
-    }
-    geom.computeVertexNormals();
-    const paperMesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({ color: 0xcfcbc4, map, side: THREE.DoubleSide, roughness: .93 }));
-    paperMesh.name = 'Prize envelope'; paperMesh.castShadow = paperMesh.receiveShadow = true;
-    return paperMesh;
   }
 
   /** onTee false: ball on the turf, no peg. Puts him back on flat ground: call setFooting after this. */
@@ -295,7 +268,7 @@ class Golfer {
   /** live: {lookAt, lookW} lets the game steer his head */
   pose(o, live = {}) {
     if (this.mesh.bare) { this.mesh.bare.visible = !!o.stand; this.mesh.glove.visible = !o.stand; }
-    this.prize.visible = !!o.stand; this.club.visible = !o.stand;
+    this.club.visible = !o.stand;
     const U = this.foot.on && this.foot, m = U ? (U.L + U.R) / 2 : 0; this.last = o;
     if (U) { const a = Math.atan(U.sx) / rad, f = clamp(m * 38, -11, 15) + (o.bend || 0); o = { ...o, pl: o.pl + f * .6, cl: o.cl + f, ps: o.ps + a * .3, cs: o.cs + a * .5 }; } // lean with the slope, bend to a low ball
     const { idx, world, pos, rest } = this, W = (n, q) => world[idx[n]].copy(q), E = (l, s, y) => Q().setFromAxisAngle(X, l * rad).multiply(Q().setFromAxisAngle(Z, s * rad)).multiply(Q().setFromAxisAngle(Y, y * rad));
@@ -390,17 +363,10 @@ class Golfer {
     pos[idx[n('wrist')]].copy(wr); world[idx[n('wrist')]].copy(Qw);
   }
   handQ(s, f, c) { const h = this.hand[s], B = (x, y) => Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y))); return B(f, c).multiply(B(h.f, h.c).invert()); }
-  /** A bent elbow, right fingers around the edge of the envelope, left wrist relaxed. */
+  /** Both arms hanging easily at his sides, breathing a little. */
   standArms(sh, Qc) {
-    const note = this.prize, sway = Math.sin(this.time * 1.5);
-    note.position.set(.033, 1.401 + .003 * sway, .311 + .002 * sway);
-    note.rotation.set(-.04, -.15, .019 + .004 * sway);
-    const wr = V(-.186, -.080, .022).applyQuaternion(note.quaternion).add(note.position);
-    const f = V(.97, .22, .10).normalize(), c = V(-.22, .97, .06); c.addScaledVector(f, -c.dot(f)).normalize();
-    let q = this.handQ('R', f, c);
-    this.arm('R', sh.R, wr, V(-.45, -1, .12), q, Qc); this.grip('R', q, .62);
-    const g = V(-.10, -1, .01).normalize(), d = V(-.92, .08, .44); d.addScaledVector(g, -d.dot(g)).normalize(); q = this.handQ('L', g, d);
-    this.arm('L', sh.L, sh.L.clone().add(V(.114, -.564, .048)), V(.34, -.2, -1), q, Qc); this.grip('L', q, .27);
+    const sway = .004 * Math.sin(this.time * 1.5);
+    for (const [n, k, curl] of [['L', 1, .27], ['R', -1, .34]]) { const f = V(-.10 * k, -1, .01).normalize(), c = V(-.92 * k, .08, .44); c.addScaledVector(f, -c.dot(f)).normalize(); const q = this.handQ(n, f, c); this.arm(n, sh[n], sh[n].clone().add(V(.114 * k, -.564, .048 + sway * k)), V(.34 * k, -.2, -1), q, Qc); this.grip(n, q, curl); }
   }
   /** Left wrist by forward kinematics, and the club as held in it. */
   wristL() { const p = V(), q = Q(); for (let b = this.bones[this.idx['wrist.L']]; b.isBone; b = b.parent) { p.applyQuaternion(b.quaternion).add(b.position); q.premultiply(b.quaternion); } return { p, q }; }
