@@ -68,18 +68,41 @@ function paint(site, w, h, u, zoom, v) {
 
 const cache = new WeakMap(); // site -> painted maps by size; only the markers are drawn each time
 /** o: pin, ball, shots, aim, live, zoom ('green' for the putting close-up). The caller sets canvas.width and height (css size x pixel ratio); marker sizes follow the css width. */
-function draw(canvas, site, { pin, ball, shots = [], aim, live, zoom } = {}) {
+function draw(canvas, site, { pin, ball, shots = [], aim, live, zoom, players, seat, color = '#fff' } = {}) {
   const w = canvas.width, h = canvas.height, css = canvas.clientWidth || 150, u = w / css * clamp(css / 150, .72, 1.35), key = [zoom, w, h, u.toFixed(2), root.HoleMap.season?.key].join(); let all = cache.get(site); if (!all) cache.set(site, all = new Map()); let m = all.get(key);
   if (!m) { if (all.size > 5) all.clear(); const v = fit(site, w, h, u, zoom); all.set(key, m = { v, img: paint(site, w, h, u, zoom, v) }); }
   const g = canvas.getContext('2d'), P = (x, z) => [(x - m.v.x0) / m.v.mpp, (z - m.v.z0) / m.v.mpp], disc = (p, r) => { g.beginPath(); g.arc(p[0], p[1], r, 0, 6.2832); }, INK = 'rgba(12,26,18,.62)';
   const path = (pts, col, wd, dash = []) => { if (pts.length < 2) return; g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); g.strokeStyle = INK; g.lineWidth = wd + 1.5 * u; g.setLineDash([]); if (!dash.length) g.stroke(); g.strokeStyle = col; g.lineWidth = wd; g.setLineDash(dash); g.stroke(); g.setLineDash([]); };
   g.lineJoin = g.lineCap = 'round'; g.drawImage(m.img, 0, 0);
   for (const s of shots) path((s.path?.length ? s.path : []).map(p => P(...p)).concat(s.end ? [P(s.end.x, s.end.z)] : []), 'rgba(255,255,255,.86)', 1.1 * u);
-  for (const s of shots) if (s.end) { disc(P(s.end.x, s.end.z), 2.1 * u); g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = u; g.stroke(); g.fill(); }
+  // Historical shot paths stay as lines. Only current balls get markers.
   if (aim && ball) { const a = P(ball.x, ball.z), b = P(aim.x, aim.z), L = Math.hypot(b[0] - a[0], b[1] - a[1]), r = 5 * u, e = L > r ? [b[0] + (a[0] - b[0]) * r / L, b[1] + (a[1] - b[1]) * r / L] : b; g.lineCap = 'butt'; path([a, e], '#fff', 1.4 * u, [4 * u, 3 * u]); g.lineCap = 'round'; disc(b, r); g.strokeStyle = INK; g.lineWidth = 3.2 * u; g.stroke(); g.strokeStyle = '#ffd84a'; g.lineWidth = 1.7 * u; g.stroke(); disc(b, 1.1 * u); g.fillStyle = '#ffd84a'; g.fill(); }
   if (pin) { const [x, y] = P(pin.x, pin.z), q = zoom === 'green' ? 1.35 * u : u; disc([x, y], 1.9 * q); g.fillStyle = '#10231b'; g.fill(); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 13 * q); g.strokeStyle = INK; g.lineWidth = 2.6 * q; g.stroke(); g.beginPath(); g.moveTo(x, y - 13.4 * q); g.lineTo(x + 8.5 * q, y - 10.2 * q); g.lineTo(x, y - 7 * q); g.closePath(); g.lineWidth = 1.6 * q; g.stroke(); g.fillStyle = '#d8362a'; g.fill(); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 13.4 * q); g.strokeStyle = '#fff'; g.lineWidth = 1.2 * q; g.stroke(); }
   if (live) path(live.map(p => P(...p)), '#ffd84a', 1.8 * u);
-  if (ball) { const p = P(ball.x, ball.z); disc(p, 3.3 * u); g.strokeStyle = 'rgba(12,26,18,.85)'; g.lineWidth = 2 * u; g.stroke(); g.fillStyle = '#fff'; g.fill(); }
+  if (ball && !players) { const p = P(ball.x, ball.z); disc(p, 3.3 * u); g.strokeStyle = 'rgba(12,26,18,.85)'; g.lineWidth = 2 * u; g.stroke(); g.fillStyle = color; g.fill(); }
+  if (players) {
+    // Keep the active ball centered. Fan out numbered markers at a shared tee
+    // or scramble spot, with a line back to the true position.
+    const taken = [], r = 7 * u, margin = r + 3 * u;
+    g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold ' + 11 * u + 'px sans-serif';
+    for (const p of players.slice().sort((a, b) => (b.index === seat) - (a.index === seat))) {
+      const active = p.index === seat, spot = active && ball ? ball : p, home = P(spot.x, spot.z);
+      let x, y;
+      for (let i = 0; i <= 24; i++) {
+        const a = i * Math.PI / 4, d = Math.ceil(i / 8) * 18 * u;
+        x = clamp(home[0] + d * Math.cos(a), margin, w - margin);
+        y = clamp(home[1] + d * Math.sin(a), margin, h - margin);
+        if (taken.every(q => Math.hypot(q[0] - x, q[1] - y) > 16 * u)) break;
+      }
+      const pos = [x, y]; taken.push(pos);
+      if (Math.hypot(x - home[0], y - home[1]) > r) path([home, pos], p.color, u);
+      disc(pos, r); g.strokeStyle = '#10231b'; g.lineWidth = 2 * u; g.stroke();
+      if (active) { disc(pos, r + 2 * u); g.strokeStyle = '#fff'; g.lineWidth = 1.7 * u; g.stroke(); }
+      disc(pos, r); g.fillStyle = p.color; g.fill();
+      g.fillStyle = '#10231b'; g.fillText(String(p.index + 1), x, y + .5 * u);
+    }
+    g.restore();
+  }
 }
 root.HoleMap = { draw };
 })(globalThis);

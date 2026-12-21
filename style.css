@@ -122,7 +122,12 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{f
 #playerCount label{display:grid;grid-template-columns:1fr;justify-items:center;min-height:44px}
 #groupOptions,#continueRounds{display:grid;gap:12px}
 #playerNames,#turnOrder{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-#playerNames label{display:grid;gap:4px;font-weight:600;font-size:14px}
+#playerNames .playerEntry{display:grid;gap:5px;min-width:0;grid-template-columns:minmax(0,1fr) auto;align-items:end}
+#playerNames [data-outfit]{display:flex;justify-content:center;align-items:center;gap:5px;padding:0 11px;min-height:44px;font-size:15px;border-radius:6px}
+#playerNames [data-outfit] svg{width:22px;height:22px;stroke:#10231b80;stroke-width:1.2;stroke-linejoin:round}
+#panelBody .wear h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:610px){#playerNames .playerEntry{grid-template-columns:minmax(0,1fr)}}
+#playerNames label{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:4px;font-weight:600;font-size:14px}
 #playerNames input{font:600 16px Barlow,system-ui,sans-serif;min-height:44px;width:100%;padding:0 10px;border:1px solid #bdbcae;border-radius:6px;color:var(--ink);background:white;user-select:text;-webkit-user-select:text}
 #playerNames input:focus{outline:2px solid var(--green);outline-offset:1px}
 #groupError,#recordError{color:#982b1c;font-weight:600}
@@ -154,6 +159,34 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
 #panelBody .playerCards button{grid-column:2;grid-row:1;align-self:start;justify-self:end;margin:9px 8px 0 0;background:var(--green);color:#fff;padding:0 10px;z-index:1;font-size:15px}
 #panelBody .playerCards button:disabled{background:var(--paper);color:var(--green)}
 .groupNote{overflow-wrap:anywhere}
+#soloProfile select{max-width:44vw}
+.ballChip{display:inline-block;width:.86em;height:.86em;margin-right:4px;vertical-align:-.03em;border-radius:50%;box-shadow:inset 0 0 0 1px #10231b55,0 1px 2px #10231b33}
+#ballChoices,#profiles,.personalBag>div{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#panelBody #ballChoices button{display:grid;gap:7px;text-align:left;line-height:1.2;padding:14px;border:1px solid var(--line);background:white;overflow-wrap:anywhere}
+#panelBody #ballChoices button:hover,#panelBody #ballChoices button:focus-visible{background:var(--ball)}
+#ballChoices strong{font:700 25px/1 var(--num);color:var(--green)}
+#ballChoices span,.personalBag p{font-size:14px;color:var(--soft)}
+#addPlayer{display:flex;gap:8px}
+#newPlayer{flex:1;padding:8px 10px;font:600 16px Barlow,sans-serif;border-radius:6px;border:1px solid var(--line);user-select:text;-webkit-user-select:text}
+#profiles button{display:flex;align-items:center;gap:6px;text-align:left;line-height:1.2;padding:10px;overflow-wrap:anywhere}
+#profiles i{flex:none}#profiles strong{margin-left:auto;font-size:23px}
+.playerStats{background:var(--ink);color:white;display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:6px;padding:13px 6px;border-radius:8px;font-size:14px}
+.playerStats b{display:block;color:var(--ball);font:700 26px/1 var(--num);margin-bottom:4px}
+#ballColors{margin:0;border:0;padding:0;display:grid;grid-template-columns:repeat(8,1fr)}
+#ballColors legend,.personalBag summary{font-weight:600;padding:0}
+#ballColors label{display:grid;place-items:center;position:relative;height:44px;cursor:pointer}
+#ballColors input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+#ballColors label:before{content:'';background:var(--paint);width:min(6vw,29px);aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1px #10231b35}
+#ballColors label:has(:checked):before{outline:3px solid var(--green);outline-offset:2px}
+#ballColors label:focus-within{outline:2px solid var(--ink)}
+.personalBag summary{cursor:pointer;padding:10px 0}
+.personalBag>div{margin-top:8px}
+.personalBag label{display:flex;align-items:center;gap:5px;min-height:42px;background:white;border-radius:6px;padding:6px;flex-wrap:wrap}
+.personalBag input{accent-color:var(--green);width:18px;height:18px;margin:0}
+.personalBag small{margin-left:auto;color:var(--soft)}
+#profileError{color:var(--flag)}
+@media(max-width:480px){#panelBody #ballChoices button{padding:10px}#title .row{display:grid;grid-template-columns:repeat(3,1fr);width:100%}#title .row button{padding:0 5px}}
+@media(max-height:410px) and (orientation:landscape){#title .row button{padding:0 8px;font-size:14px}}
 #panelBody .playerCards ~ footer{z-index:2}
 #panel #courses {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 

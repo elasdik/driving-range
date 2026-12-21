@@ -33,7 +33,7 @@ const players = cards => { const m = new Map(); for (const c of cards) { const k
 const bests = cards => { const m = new Map(); for (const c of cards) { const k = c.holes.length + ' ' + c.course; m.set(k, [...(m.get(k) || []), c]); } return [...m.values()].map(best).sort((a, b) => a.name.localeCompare(b.name) || b.holes.length - a.holes.length); };
 /** one line for a course (as HTML): Matt's best, or anyone's where he has none; n: only rounds of so many holes */
 function bestLine(cards, course, n) {
-  const all = cards.filter(c => c.course === course && (!n || c.holes.length === n)), his = all.filter(isMatt), c = best(his.length ? his : all);
+  const all = cards.filter(c => !c.team && c.course === course && (!n || c.holes.length === n)), his = all.filter(isMatt), c = best(his.length ? his : all);
   return c ? `${his.length ? 'Matt’s best' : 'Best'} ${score(c)}${c.holes.length < 18 ? ', ' + length(c) : ''}${his.length ? '' : `, by ${esc(c.who)}`}` : '';
 }
 
@@ -82,7 +82,7 @@ function ui({ body, open, kit, done, units }) {
 
   function ask() {
     const b = B.read(), P = players(b.cards); if (!b.last) return;
-    open(`<h2>Who played this round?</h2><p class="which">${of(b.last)}, ${when(b.last)}.</p><form id="whoForm"><input id="player" type="text" maxlength="${LONG}" aria-label="Name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button class="go">Record</button></form><p id="whoNote" role="alert" hidden></p>${P.length ? `<p>Or choose a name from the book, then press Record.</p>${names(P)}` : ''}<footer><button data-score="back">Back</button></footer>`, true);
+    open(`<h2>Who played this round?</h2><p class="which">${of(b.last)}, ${when(b.last)}.</p><form id="whoForm"><input id="player" value="${esc(b.last.suggested || '')}" type="text" maxlength="${LONG}" aria-label="Name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"><button class="go">Record</button></form><p id="whoNote" role="alert" hidden></p>${P.length ? `<p>Or choose a name from the book, then press Record.</p>${names(P)}` : ''}<footer><button data-score="back">Back</button></footer>`, true);
     if (!document.body.classList.contains('touch')) $('#player').focus(); // on a phone the keyboard would cover the names
   }
   body.addEventListener('submit', e => {
