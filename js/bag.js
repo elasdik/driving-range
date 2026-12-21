@@ -1,4 +1,4 @@
-/* Matt's stand bag: white, black and red, the whole set in it, and headcovers that come off with the club in his hands.
+/* Matt's stand bag: the whole set in it, and headcovers that come off with the club in his hands.
    Everything that never moves on its own is merged: one mesh for bag and covers, one for the clubs, two legs and a soft shadow. */
 (() => {
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rad = Math.PI / 180, { clamp, lerp, smoothstep: smooth } = THREE.MathUtils, UP = V(0, 1), LEAN = 19 * rad, LEG = .86;
@@ -20,7 +20,13 @@ a => {
   };
   a.paint = () => {
     const [, W, K, RED] = Players.bagStyles[selected.bag], set = Players.clubSets[selected.clubs];
-    const brand = set.name.toUpperCase(), label = new THREE.Color(W).getHSL({}).l > .32 ? '#101113' : '#faf9f5';
+    const signature = selected.bag === 'titleistBlack';
+    const label = new THREE.Color(W).getHSL({}).l > .32 ? '#101113' : '#faf9f5';
+    // The signature bag keeps its own lettering, even with a mixed set of clubs.
+    const mark = (x, y, width, height, px, turn = 0) => {
+      if (signature) a.both(g => Golf.titleistMark(g, x, y, width, height, turn));
+      else a.text(set.name.toUpperCase(), x, y, px, width, turn);
+    };
     a.pen(RED, .5).fill(...a.cells.red);
     a.pen(W, .55).fill(...a.cells.white);
     a.pen(K, .62).fill(...a.cells.black);
@@ -29,14 +35,14 @@ a => {
     { // body, wrapped round once: u 0 and 1 at the front, .5 at the straps
       const [x, y, w, h] = C.wrap; cloth(C.wrap, W); const U = u => x + u * w; for (const [u0, u1] of [[0, .085], [.36, .64], [.915, 1]]) { cloth([U(u0) | 0, y, (u1 - u0) * w | 0, h], K); }
       for (const u of [.085, .36, .64, .915]) { a.pen(RED, .5, 0, .8).fill(U(u) - 3, y, 6, h); stitch('#8a8a86', [U(u) - 9, y], [U(u) - 9, y + h]); stitch('#8a8a86', [U(u) + 9, y], [U(u) + 9, y + h]); } a.pen(K, .6).fill(x, y + h - 26, w, 26); a.pen(RED, .5, 0, .8).fill(x, y + h - 31, w, 5); }
-    { const [x, y, w, h] = C.side; cloth(C.side, W); a.pen(K, .7).fill(x, y + h - 74, w, 74); a.pen(RED, .5, 0, .75).fill(x, y + h - 80, w, 6); a.pen(label, .55, 0, .68).text(brand, x + w * .56, y + (h - 80) / 2 + 4, 66, h - 120, -Math.PI / 2); zip([x + 22, y + h - 92], [x + 22, y + 34], [x + 40, y + 16], [x + w - 16, y + 16]); stitch('#9a9a95', [x + 7, y + 4], [x + 7, y + h - 4]); stitch('#9a9a95', [x + w - 7, y + 4], [x + w - 7, y + h - 4]); }
-    { const [x, y, w, h] = C.ball; cloth(C.ball, K); zip([x + 26, y + h - 40], [x + 26, y + 40], [x + 44, y + 24], [x + w - 44, y + 24], [x + w - 26, y + 40], [x + w - 26, y + h - 40]); a.pen('#f7f7f2', .5, 0, .7).text(brand, x + w / 2, y + h * .52, 40, 176); a.pen(RED, .5, 0, .7).fill(x + 50, y + h * .68, w - 100, 5); }
+    { const [x, y, w, h] = C.side; cloth(C.side, W); a.pen(K, .7).fill(x, y + h - 74, w, 74); a.pen(RED, .5, 0, .75).fill(x, y + h - 80, w, 6); a.pen(signature ? '#fff' : label, .55, 0, .68); mark(x + w * .56, y + (h - 80) / 2 + 4, h - 120, 110, 66, -Math.PI / 2); zip([x + 22, y + h - 92], [x + 22, y + 34], [x + 40, y + 16], [x + w - 16, y + 16]); stitch('#9a9a95', [x + 7, y + 4], [x + 7, y + h - 4]); stitch('#9a9a95', [x + w - 7, y + 4], [x + w - 7, y + h - 4]); }
+    { const [x, y, w, h] = C.ball; cloth(C.ball, K); zip([x + 26, y + h - 40], [x + 26, y + 40], [x + 44, y + 24], [x + w - 44, y + 24], [x + w - 26, y + 40], [x + w - 26, y + h - 40]); a.pen(signature ? '#fff' : '#f7f7f2', .5, 0, .7); mark(x + w / 2, y + h * .52, 176, 46, 40); a.pen(RED, .5, 0, .7).fill(x + 50, y + h * .68, w - 100, 5); }
     { const [x, y, w, h] = C.front; cloth(C.front, K); zip([x + 22, y + 26], [x + w - 22, y + 26]); a.pen(RED, .5, 0, .7).fill(x, y + h - 20, w, 8); stitch('#77777a', [x + 10, y + 12], [x + w - 10, y + 12]); }
     a.nameplate();
     { const [x, y, w, h] = C.knit; a.pen('#0f1012', .95, 0, .2).fill(x, y, w, h); for (let i = 0; i < 16; i++) for (let j = 0; j < 22; j++) { const X = x + i * 8 + 4, Y = y + j * 6, c = j % 22 < 4 ? W : j % 22 < 6 ? RED : '#1c1d20'; a.pen(c, .95, 0, .75).line(2.4, [X - 3, Y], [X, Y + 4], [X + 3, Y]); } }
-    { const [x, y, w, h] = C.towel; a.pen('#ecebe6', .97).fill(x, y, w, h); a.grain(C.towel, .5, .02, .10); a.pen(RED, .95, 0, .45).fill(x, y + h - 46, w, 10); a.pen(K, .95, 0, .45).fill(x, y + h - 32, w, 5).fill(x, y + h - 56, w, 5); a.pen(K, .95, 0, .4).text(brand, x + w / 2, y + h - 82, 24, w - 20); }
+    { const [x, y, w, h] = C.towel; a.pen('#ecebe6', .97).fill(x, y, w, h); a.grain(C.towel, .5, .02, .10); a.pen(RED, .95, 0, .45).fill(x, y + h - 46, w, 10); a.pen(K, .95, 0, .45).fill(x, y + h - 32, w, 5).fill(x, y + h - 56, w, 5); a.pen(K, .95, 0, .4); mark(x + w / 2, y + h - 82, w - 20, 24, 24); }
     { const [x, y, w, h] = C.strap; cloth(C.strap, K, .85); for (const j of [8, h - 9]) stitch('#8f8f8c', [x, y + j], [x + w, y + j]); a.pen(RED, .5, 0, .7).fill(x + 150, y, 5, h).fill(x + 356, y, 5, h); }
-    { const [x, y, w, h] = C.cuff; a.pen('#17181b', .5).fill(x, y, w, h); a.grain(C.cuff, .05, .08, .05); a.pen(RED, .5, 0, .7).fill(x, y + h - 9, w, 6); for (const u of [.25, .75]) a.pen('#eceae4', .5, 0, .65).text(brand, x + u * w, y + h * .44, 38, 170); }
+    { const [x, y, w, h] = C.cuff; a.pen('#17181b', .5).fill(x, y, w, h); a.grain(C.cuff, .05, .08, .05); a.pen(RED, .5, 0, .7).fill(x, y + h - 9, w, 6); a.pen(signature ? '#fff' : '#eceae4', .5, 0, .65); for (const u of [.25, .75]) mark(x + u * w, y + h * .44, 170, 65, 38); }
     for (const id in COVER) { // leather: black, a white band with the number, red piping
       const c = C['c' + id], [x, y, w, h] = c; a.pen(K, .46).fill(...c); a.grain(c, .10, .10, .06); a.pen('#ebe9e3', .5).fill(x, y + 62, w, 84); a.grain([x, y + 62, w, 84], .08, .08, .03); a.pen(RED, .45, 0, .7).fill(x, y + 55, w, 8).fill(x, y + 145, w, 8); for (const j of [50, 158]) stitch('#c9c8c2', [x, y + j], [x + w, y + j]);
       for (const u of [0, .5, 1]) a.pen('#0d0e10', .5, 0, .3).fill(x + u * w - 1, y, 2, h); for (const u of [.25, .75]) a.pen('#131416', .5, 0, .62).text(COVER[id][0], x + u * w, y + 105, id === 'D' || id === '5W' ? 84 : 62, 104); }
@@ -145,9 +151,13 @@ function follow(o) {
   else {
     const key = [site.hole?.n, site.course, at.x.toFixed(1), at.z.toFixed(1), !!o.putt, !!o.narrow].join(); let p = spot?.key === key && (o.putt || free(spot.x, spot.z)) ? spot : null;
     if (!p) {
-      const tries = [], [b, s] = o.narrow ? [1.7, -1.8] : [1.15, -2.1]; if (!o.putt) for (const [db, ds] of [[0, 0], [.9, 0], [-.9, 0], [0, -.8], [1.6, -.4], [-1.6, -.4], [.8, -1.6], [-.8, -1.6], [2.4, -1.4], [-2.4, -1.4], [0, -3], [2, -3.2], [-2, -3.2], [0, -4.6], [3.4, -2.6], [-3.4, -2.6]]) tries.push([b + db, s + ds]);
+      // The portrait range camera sits closer than the course camera.
+      const tries = [], [b, s] = o.narrow ? [site.course ? 1.7 : 3.4, -1.9] : [1.15, -2.1];
+      if (!o.putt) for (const [db, ds] of [[0, 0], [.9, 0], [-.9, 0], [0, -.8], [1.6, -.4], [-1.6, -.4], [.8, -1.6], [-.8, -1.6], [2.4, -1.4], [-2.4, -1.4], [0, -3], [2, -3.2], [-2, -3.2], [0, -4.6], [3.4, -2.6], [-3.4, -2.6]]) tries.push([b + db, s + ds]);
       else for (let r = 2.4; r < 34; r += .8) for (const q of [-95, -112, -130, -146, 95, 112, 130]) tries.push([Math.cos(q * rad) * r, Math.sin(q * rad) * r]); // nearest ground off the green: his side first, then the other, never ahead of the ball
-      const t = tries.find(t => { const [x, z] = P(...t); return room(site, x, z, at.y); }); if (t) { const [x, z] = P(...t); p = { x, z, yaw: Math.atan2(hx, hz) + (t[1] < 0 ? 205 : 25) * rad - Math.PI / 2, key }; }
+      const t = tries.find(t => { const [x, z] = P(...t); return room(site, x, z, at.y); });
+      // Face the side pocket toward the camera behind the ball, with the legs pointing infield.
+      if (t) { const [x, z] = P(...t); p = { x, z, yaw: (t[1] < 0 ? 0 : Math.PI) - a - (o.narrow ? 20 * rad : 0), key }; }
     }
     spot = p ? { ...p, key } : null;
   }
@@ -197,7 +207,8 @@ function equip(gear, name) {
 function gallery() {
   const set = Players.clubSets[selected.clubs], ball = Players.balls[selected.ball];
   return [
-    ['Bag', set.name + ' stand bag', Players.bagStyles[selected.bag][0] + ' · Matching headcovers'],
+    selected.bag === 'titleistBlack' ? ['Bag', 'Titleist stand bag', 'Black · White script and piping'] :
+      ['Bag', set.name + ' stand bag', Players.bagStyles[selected.bag][0] + ' · Matching headcovers'],
     ['Covers', set.name + ' headcovers', 'Driver, 5 wood, hybrids and putter'],
     ['Irons', set.name + ' ' + set.iron, set.feel, '7i'],
     ['Putter', set.putter, 'Blade putter', 'PT'],

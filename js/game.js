@@ -122,7 +122,12 @@ window.startGame = async progress => {
           vec3 A = .5 * (tx(v - d / 6.) + tx(v + d / 6.)), B = A * .5 + .25 * (tx(v - d * .5) + tx(v + d * .5)); float lB = lum(B); if (hi - lo > .04) c = lB < lo || lB > hi ? A : B; }
       #endif
       float l = lum(c); c = mix(vec3(l), c, sat / 1.22); c = clamp(c, 0., 1.); c = mix(c, c * c * (3. - 2. * c), con); c *= mix(lift, gain, smoothstep(.04, .75, l)); vec2 d = v - .5; c *= 1. - dot(d, d) * vig; c += (fract(sin(dot(gl_FragCoord.xy + t, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; gl_FragColor = vec4(c, 1.); }` }); Object.assign(grade.uniforms, World.grade); comp.addPass(grade); // ShaderPass copies its uniforms, so hand back the shared ones
-  let portrait = false; const size = () => { const w = innerWidth, h = innerHeight; portrait = w < h; R.setPixelRatio(dpr); R.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); grade.uniforms.px.value.set(1 / (w * dpr), 1 / (h * dpr)); cam.aspect = w / h; cam.updateProjectionMatrix(); }; addEventListener('resize', () => { size(); S.free = null; seatCaption(); });
+  let portrait = false; const size = () => { const w = innerWidth, h = innerHeight; portrait = w < h; R.setPixelRatio(dpr); R.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); grade.uniforms.px.value.set(1 / (w * dpr), 1 / (h * dpr)); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  addEventListener('resize', () => {
+    const wasPortrait = portrait;
+    size(); S.free = null; seatCaption();
+    if (wasPortrait !== portrait && Bag.group && (S.state === 'title' || S.state === 'address')) bag(S.state === 'title');
+  });
 
   /* ---------------------------------------------------------------- ball, tracer, particles */
   const ballM = new THREE.Mesh(W.ballGeo, W.ballMat.clone()); ballM.castShadow = true; stage.add(ballM);
@@ -1103,7 +1108,7 @@ window.startGame = async progress => {
     const balls = options(Players.balls, v => v.brand + ' ' + v.name);
     const swatches = Object.entries(Players.bagStyles).map(([id, [label, color, trim, line]]) =>
       `<label><input type="radio" name="bagStyle" value="${id}" ${id === pick.bag ? 'checked' : ''}>
-        <span style="--bag:${color};--trim:${trim};--line:${line}"></span>${label}</label>`).join('');
+        <span style="--bag:${color};--trim:${trim};--line:${line}">${id === 'titleistBlack' ? '<canvas aria-hidden="true" width="180" height="60"></canvas>' : ''}</span>${label}</label>`).join('');
     const rows = CLUBS.filter(c => save.bag[c.id]?.n);
     const averages = fromProfile ? '' : rows.length ? `<details class="bagStats"><summary>Practice averages</summary>
       <table><tr><th>Club</th><th>Balls</th><th>Avg carry</th><th>Best</th><th>Avg miss</th></tr>${rows.map(c => {
@@ -1116,11 +1121,14 @@ window.startGame = async progress => {
           ${sel('setClubs', 'Club set', '', sets, pick.clubs)}
           ${sel('setBall', 'Ball', '', balls, pick.ball)}
         </div>
-        <fieldset class="bagStyles"><legend>Bag style · ${Object.keys(Players.bagStyles).length} colors</legend>${swatches}</fieldset>
+        <fieldset class="bagStyles"><legend>Bag style</legend>${swatches}</fieldset>
         <p id="gearFeel" class="fine" aria-live="polite"></p>
       </div>${averages}
       <p id="equipmentError" role="alert" hidden>Couldn’t save on this device. Try again or cancel.</p>
       <footer><button class="go" id="saveGear">Save</button><button data-act="${fromProfile ? 'profileBack' : 'close'}">Cancel</button></footer>`);
+    const logo = body.querySelector('.bagStyles canvas').getContext('2d');
+    logo.fillStyle = '#fff';
+    Golf.titleistMark(logo, 90, 30, 174, 56);
     Bag.equip(pick, p.name);
     const preview = Bag.inspect($('gearView'), R, W.scene.environment, W.ballMat);
     function describe() {

@@ -279,13 +279,16 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
 .gearSelect{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;align-items:center}
 .gearSelect select{width:100%;min-width:0;font-size:16px;min-height:44px}
 .gearSelect label,.bagStyles legend,.bagStats summary{font-weight:600}
-.bagStyles{min-width:0;margin:0;padding:0;border:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.bagStyles{min-width:0;margin:0;padding:0;border:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
 .bagStyles legend{padding:0;margin-bottom:6px}
 .bagStyles label{cursor:pointer;position:relative;display:grid;place-items:center;text-align:center;gap:5px;border:2px solid transparent;border-radius:7px;padding:5px 1px;font-size:14px;line-height:1.1}
 .bagStyles label:has(:checked){border-color:var(--green);background:white;font-weight:600}
 .bagStyles label:focus-within{outline:2px solid var(--green);outline-offset:1px}
 .bagStyles input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0;width:100%;height:100%}
 .bagStyles span{width:88%;height:24px;border-radius:4px;background:linear-gradient(115deg,var(--bag) 62%,var(--line) 63% 70%,var(--trim) 71%);box-shadow:inset 0 0 0 1px #0002}
+.bagStyles label:has(canvas){grid-column:span 2}
+.bagStyles span:has(canvas){display:flex;align-items:center;justify-content:center;background:var(--bag)}
+.bagStyles canvas{height:80%;width:auto}
 .bagStats{overflow:auto}
 @media(max-width:410px){#panelBody .equipment .gear nav button,.bagStyles label{font-size:13px}.gearSelect{column-gap:8px}.bagStyles{gap:2px}}
 .mainActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -317,6 +320,7 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
  .equipment,.gearSelect{row-gap:7px}
  .equipment .gear figcaption{padding:4px 12px 8px}
  .equipment .gear figcaption b{font-size:20px}
+ .bagStyles{grid-template-columns:repeat(4,minmax(0,1fr))}
  .bagStyles label{padding-block:3px;gap:3px;font-size:13px}
  .bagStyles span{height:20px}
  .bagStyles legend{font-size:15px;margin-bottom:3px}

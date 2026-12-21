@@ -22,7 +22,7 @@ Each course saves one solo round and one group round separately in your browser.
 
 **Seasons.** Pick a season before teeing off or change it in Settings during a round. In Fall, move **Leaves on trees** and **Leaves on the ground** independently. The tree control affects deciduous trees. Pines and cypress stay green. Both choices are saved on this device.
 
-**My bag.** Open a player’s **My bag** or use **Menu → My bag** during play. Choose Titleist AP2, Callaway Apex Ai200 or TaylorMade P·790, one of ten bag styles, and a Titleist Pro V1 or Pro V1x, Callaway Chrome Tour, or TaylorMade TP5 or TP5x. Drag the preview to inspect the bag, headcovers, irons, putter and ball. **Save** applies your changes. The models share club geometry, with different markings and trim. Small differences in launch, spin and forgiveness are game settings. Practice averages include shots across equipment choices.
+**My bag.** Open a player’s **My bag** or use **Menu → My bag** during play. Choose Titleist AP2, Callaway Apex Ai200 or TaylorMade P·790, one of eleven bag styles, and a Titleist Pro V1 or Pro V1x, Callaway Chrome Tour, or TaylorMade TP5 or TP5x. Drag the preview to inspect the bag, headcovers, irons, putter and ball. **Titleist Black** keeps its white script and piping with any club set. **Save** applies your changes. The models share club geometry, with different markings and trim. Small differences in launch, spin and forgiveness are game settings. Practice averages include shots across equipment choices.
 
 **Wardrobe.** Open **Players → a player’s name → Wardrobe** for hats, shirts, jackets, pants or shorts, shoes, gloves, colors and ready-made outfits. Drag to turn the golfer. Changes are saved on this device.
 

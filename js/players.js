@@ -70,6 +70,7 @@ const clubSets = {
 };
 const bagStyles = {
   tour: ['Tour white', '#e4e3de', '#16171a', '#b5121b'],
+  titleistBlack: ['Titleist Black', '#141517', '#08090b', '#f4f4f2'],
   black: ['Black', '#1d2025', '#080a0c', '#a6acb5'],
   orange: ['Orange', '#f37724', '#162132', '#ffdab3'],
   navy: ['Navy', '#182f55', '#10182c', '#cb9741'],

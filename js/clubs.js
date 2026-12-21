@@ -27,6 +27,31 @@ for (const c of CLUBS) {
 }
 
 /* ------------------------------------------------------------------ atlas */
+// Shared hand lettering for the wardrobe, bag and swatch. Paint in the current
+// fill colour so the same strokes can also emboss the material's height map.
+function titleistMark(g, x, y, w, h, angle = 0) {
+  g.save();
+  g.translate(x, y); g.rotate(angle); g.scale(w / 300, h / 100);
+  g.translate(-158, -52); g.transform(1, 0, -.10, 1, 6, 0);
+  g.lineJoin = g.lineCap = 'round';
+  g.strokeStyle = g.fillStyle;
+  g.lineWidth = 9;
+  g.stroke(new Path2D(
+    'M15 21 C36 2 49 22 90 10 Q110 6 128 12 M74 14 C67 47 56 96 36 95 Q24 95 24 83 ' +
+    'M73 75 L89 52 C84 72 75 96 87 94 C102 92 116 51 126 22 ' +
+    'M126 22 C118 51 98 96 113 94 C129 92 173 12 156 12 C142 12 123 94 140 94 ' +
+    'C152 94 187 52 173 52 C159 52 146 94 169 94 Q187 94 202 53 ' +
+    'C198 69 187 95 201 94 Q215 94 232 52 C230 65 249 90 232 94 Q222 96 218 87 ' +
+    'C239 102 261 76 282 20 M282 20 C274 47 244 115 289 86 M104 47 L141 43 M259 44 L300 39'
+  ));
+  g.lineWidth = 13;
+  g.stroke(new Path2D('M72 19 Q63 60 55 76 M87 59 L82 82 M123 32 L110 78 M145 36 Q137 57 135 81 M164 61 Q156 73 159 85 M200 60 L195 82 M234 66 L238 83 M278 32 L263 80'));
+  for (const dx of [93, 207]) {
+    g.beginPath(); g.ellipse(dx, 36, 6.6, 5.6, 0, 0, 2 * Math.PI); g.fill();
+  }
+  g.restore();
+}
+
 /** Two canvases drawn together: colour, and height (red), roughness (green), metalness (blue). flats: { name: [colour, roughness, metalness] } small plain patches. */
 class Atlas {
   constructor(size, cells, flats, draw, bump = 1) {
@@ -224,5 +249,5 @@ function head(c) { if (heads[c.id]) return heads[c.id]; const f = new Forge(atla
 function buildClub(c = CLUBS[6]) {
   const f = new Forge(atlas()); shaft(f, c); const g = new THREE.Group(), geo = THREE.BufferGeometryUtils.mergeGeometries([head(c), f.geometry()]), m = new THREE.Mesh(geo, atlas().mat); m.castShadow = m.receiveShadow = true; g.add(m); g.userData = { club: c, lie: c.lie * rad }; return g;
 }
-window.Golf = Object.assign(window.Golf || {}, { CLUBS, buildClub, Forge, Atlas, head, shaft, clubAtlas: atlas });
+window.Golf = Object.assign(window.Golf || {}, { CLUBS, buildClub, Forge, Atlas, head, shaft, clubAtlas: atlas, titleistMark });
 })();
