@@ -403,7 +403,7 @@ window.startGame = async progress => {
   function playerOptions() {
     return `<fieldset class="pick" id="playerCount"><legend>How many players?</legend>
       ${[1, 2, 3, 4].map(n => `<label><input type="radio" name="players" value="${n}" ${group.count === n ? 'checked' : ''}><b>${n}</b></label>`).join('')}</fieldset>
-      <div id="soloProfile" class="set" ${group.count !== 1 ? 'hidden' : ''}><label for="soloPlayer">Play as</label><select id="soloPlayer">${roster.list.map(p => `<option ${p.name === group.solo ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <div id="soloProfile" class="set" ${group.count !== 1 ? 'hidden' : ''}><label for="soloPlayer">Play as<small id="soloStatus" role="status"></small></label><select id="soloPlayer">${roster.list.map(p => `<option ${p.name === group.solo ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
       <div id="groupOptions" ${group.count === 1 ? 'hidden' : ''}>
         <datalist id="playerList">${roster.list.map(p => `<option value="${esc(p.name)}"></option>`).join('')}</datalist>
         <div id="playerNames">${group.names.map((name, i) => `<div class="playerEntry" ${i >= group.count ? 'hidden' : ''}><label><span><i class="ballChip"></i> Player ${i + 1}</span><input type="text" list="playerList" data-player="${i}" maxlength="24" value="${esc(name)}" autocomplete="off" autocapitalize="words" placeholder="Enter name"></label>
@@ -425,12 +425,49 @@ window.startGame = async progress => {
     });
     body.querySelectorAll('#playerNames .ballChip').forEach((chip, i) => { chip.style.background = colors[i] || ''; });
   }
+  // Only swap the visible model and bag. Controls, ball and distances belong
+  // to the golfer who actually starts (or resumes) the round.
+  let soloPreview = null;
+  function endSoloPreview() {
+    if (!soloPreview) return;
+    const { shown } = soloPreview;
+    soloPreview = null;
+    document.body.classList.remove('soloPreview');
+    if (S.state === 'title' && shown !== roster.matt) {
+      dress(roster.matt);
+      Bag.equip(roster.matt.equipment, roster.matt.name);
+    }
+  }
+  async function previewSolo() {
+    if (group.count !== 1 || S.state !== 'title') return endSoloPreview();
+    const profile = roster.find(group.solo) || roster.matt;
+    // A later selection or closing the dialog invalidates any pending download.
+    const request = soloPreview = { shown: soloPreview?.shown || roster.matt };
+    document.body.classList.add('soloPreview');
+    const status = $('soloStatus');
+    status.textContent = '';
+    if (request.shown === profile) return;
+    const current = () => soloPreview === request && dlg.open && S.state === 'title';
+    try {
+      status.textContent = 'Loading…';
+      await Promise.all([Golf.avatars.prepare(matt, profile.appearance), loadOutfits([roster.clothing(profile)])]);
+      if (!current()) return;
+      request.shown = profile;
+      Bag.equip(profile.equipment, profile.name);
+      await dress(profile);
+      if (current()) status.textContent = '';
+    } catch (e) {
+      if (current()) status.textContent = 'Preview unavailable';
+      console.warn(e);
+    }
+  }
   function groupInput(input) {
-    if (input.id === 'soloPlayer') { group.solo = input.value; return; }
+    if (input.id === 'soloPlayer') { group.solo = input.value; return previewSolo(); }
     if (input.name === 'players') {
       group.count = +input.value;
       $('groupOptions').hidden = group.count === 1;
       $('soloProfile').hidden = group.count !== 1;
+      previewSolo();
       body.querySelector('[value="scramble"]').parentElement.hidden = group.count !== 4;
       if (group.count !== 4 && group.order === 'scramble') {
         group.order = 'shot'; body.querySelector('[name=order][value=shot]').checked = true;
@@ -489,6 +526,8 @@ window.startGame = async progress => {
       <div class="set" id="roundLength"></div>
       <div class="set">${conditionRows()}</div>
       <footer><button data-act="start">Start</button><button data-act="close">Back</button></footer>`);
+    hideGear = endSoloPreview;
+    previewSolo();
     colorNames();
     World.courseTextures?.().catch(() => { });
     const picker = $('courses'), search = $('courseSearch'), start = body.querySelector('[data-act=start]');
@@ -1486,9 +1525,21 @@ window.startGame = async progress => {
   /* ---------------------------------------------------------------- camera */
   let snapCam = true; const cp = V(0, 3, 6), cl = V(0, 1, -20); let fov = 38;
   const over = (p, m) => { p.y = Math.max(p.y, top(p.x, p.z) + m); return p; };
+  function soloCamera(teeH) {
+    // Frame the golfer in the space above the form on phones, beside it on desktop.
+    const rect = dlg.getBoundingClientRect(), above = innerWidth <= innerHeight || innerWidth < 480;
+    const height = above ? .62 * innerHeight / Math.max(1, rect.top) : 2.22;
+    const space = (innerWidth - rect.right) * height / innerHeight;
+    const bagRoom = clamp(space / 2 - .46, 0, .23);
+    const x = above ? 0 : -rect.right * height / (2 * innerHeight) - bagRoom;
+    const y = teeH + (above ? 1.97 - height / 2 : .92);
+    const z = height / (2 * Math.tan(16 * rad));
+    return [V(.12, y + .15, z), V(x, y, 0), 32, 8];
+  }
   function camTarget(dt) {
     const h = head(S.aim), r = V(-h.z, 0, h.x), wide = portrait ? 1.5 : 1, o = S.at, teeH = o.y, putt = onCourse() && putting(); let p, l, f = 38, k = 6;
     W.fill.intensity = S.state === 'title' ? 5.5 : 0; W.fill.position.copy(cp).add(V(.5, .5, .1));
+    if (soloPreview && dlg.open && S.state === 'title') return soloCamera(teeH);
     if (S.state === 'title') { const q = window.Wardrobe?.camera(teeH); if (q) return [...q, 7]; const a = Math.sin(W.uni.time.value * .12) * .10; p = V(-.62 + a, teeH + 1.52, 3.35); l = V(-.80, teeH + 1.28, 0); f = 36; k = 3; if (portrait) { const u = clamp($('title').firstElementChild.getBoundingClientRect().top / innerHeight, .12, .5), H = clamp(.74 / u, 1.5, 3), y = teeH + 1.95 - H / 2; f = 34; p.set(.2 + a, y + .22, H / 2 / Math.tan(17 * rad)); l.set(0, y, 0); } } // held upright, his head and shoulders fill the space above the menu
     else if (S.state === 'load') { p = over(V(o.x - h.x * 5.5, teeH + 2, o.z - h.z * 5.5), 1); l = V(o.x + h.x * 20, teeH, o.z + h.z * 20); }
     else if (S.state === 'fly') {

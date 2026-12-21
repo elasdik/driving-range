@@ -100,12 +100,52 @@ async function check(browser, phone) {
   await tap('[data-act=profileDress]'); await tap('[data-look="1"]');
   await p.waitForSelector('.wear:not(.busy)');
   assert.deepEqual(await ev(() => GAME.matt.appearance), look);
+  const clothes = await ev(() => Wardrobe.worn);
   await shot('clothed');
   await tap('[data-act=profileBack]'); await tap('#panel [data-open=players]');
   assert.ok(await portraits() !== original, 'saving an outfit refreshes the portrait');
   await shot('players-list');
   await tap('[data-act=close]');
   await load();
+  await tap('#play button');
+  const choose = label => p.selectOption('#soloPlayer', { label });
+  // Hold the first request until the user has already switched back to Matt.
+  await ev(() => {
+    const prepare = Golf.avatars.prepare;
+    Golf.avatars.prepare = (...args) => {
+      Golf.avatars.prepare = prepare;
+      return new Promise(resolve => { window.releaseLook = async () => resolve(await prepare(...args)); });
+    };
+  });
+  await choose('Alex');
+  await choose('Matt Lojko');
+  await ev(() => window.releaseLook());
+  const checkPreview = async () => {
+    await p.waitForFunction(() => GAME.matt.appearance.face === 'strong' && !document.querySelector('#soloStatus').textContent);
+    assert.deepEqual(await ev(() => GAME.matt.appearance), look);
+    assert.deepEqual(await ev(() => Wardrobe.worn), clothes);
+    assert.deepEqual(await ev(() => [GAME.S.state, GAME.save.mouseSensitivity, GAME.save.units, Golf.clubAtlas().set.name]),
+      ['title', 100, 'yd', 'Callaway'], 'preview the golfer and bag without applying playing preferences');
+    await p.waitForFunction(() => {
+      const { matt, cam } = GAME, rect = document.querySelector('#panel').getBoundingClientRect();
+      const head = matt.bones[matt.idx.head].getWorldPosition(new THREE.Vector3()).project(cam);
+      const x = (head.x + 1) * innerWidth / 2, y = (1 - head.y) * innerHeight / 2;
+      return x < innerWidth && y > 0 && (x > rect.right || y < rect.top);
+    });
+  };
+  await p.waitForFunction(() => !!window.WARDROBE_DATA);
+  assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
+  await choose('Alex'); await checkPreview(); await shot('play-as');
+  await p.selectOption('#courses', 'champions');
+  await checkPreview();
+  await tap('#playerCount [value="2"]');
+  assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
+  await tap('#playerCount [value="1"]');
+  await checkPreview();
+  await tap('[data-act=close]');
+  await p.waitForSelector('#title [data-open=players]');
+  assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
+  await verify(false);
   await tap('#title [data-open=players]');
   await portraits();
   await tap('[data-act=close]');
@@ -122,7 +162,7 @@ async function check(browser, phone) {
   await tap('#btnMenu'); await tap('[data-act=title]');
   await verify(false);
   await tap('#play button');
-  await p.selectOption('#soloPlayer', { label: 'Alex' }); await tap('[data-act=start]');
+  await choose('Alex'); await checkPreview(); await tap('[data-act=start]');
   await p.waitForFunction(() => GAME.S.state === 'fly'); await tap('#intro');
   await p.waitForFunction(() => GAME.S.state === 'address');
   assert.deepEqual(await ev(() => GAME.matt.appearance), look);
