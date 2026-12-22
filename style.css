@@ -144,13 +144,59 @@ body:not(.small) :is(#btnMenu,#clubBox button,#aimRow button,#aimBox .pair butto
 body:not(.small) #hud :is(#aimL,#aimR,#clubPrev,#clubNext){color:#ffdf73;font-size:11px}
 body:not(.small) #clubNow{border-left:3px solid var(--ball)}
 body:not(.small) :is(#clubNow span,#aimNote){letter-spacing:.02em}
-body:not(.small) #btnFlyover::after{content:"R";display:inline-block;vertical-align:1px;color:#ffdf73;border:1px solid #ffdf7375;border-radius:3px;margin-left:8px;padding:1px 4px;font:600 12px/1 Barlow,sans-serif}
-.touch:not(.small) #btnFlyover::after{display:none}
+#menuTools{display:flex;gap:6px;flex:none}
+#btnRangefinder{gap:7px;background:var(--panel);color:var(--paper);outline:var(--edge);outline-offset:-1px}
+#btnRangefinder svg{color:var(--ball)}
+#btnRangefinder:hover{background:#24563e}
+body:not(.small,.touch) :is(#btnFlyover,#btnRangefinder,#rangeBack)::after{content:attr(aria-keyshortcuts);font:600 12px/1 Barlow,sans-serif;color:#ffdf73;border:1px solid #ffdf7375;border-radius:3px;padding:1px 4px}
+body:not(.small,.touch) #btnFlyover::after{display:inline-block;vertical-align:1px;margin-left:8px}
+body:not(.small,.touch) #rangeBack::after{content:"R"}
+@media(max-width:990px){
+  #menuTools #btnRangefinder span{display:none}
+  #menuTools #btnRangefinder{padding-inline:10px}
+}
+.small #shotViews{display:grid;grid-template-columns:1fr 1.2fr;gap:6px}
+.small #shotViews button{background:#f6f5ef24;color:var(--paper);font-size:15px;padding:0 4px;justify-content:center}
+.small #shotViews svg{display:none}
+:is(.flying,.dragging) #btnRangefinder{visibility:hidden}
 body:not(.small) #hud :is(#btnMenu,#clubBox button,#aimRow button,#aimBox .pair button,#shape button:not(.on)):hover{background:#24563e}
 body:not(.small) #shape button.on{background:#f6f4e9;box-shadow:inset 0 -3px var(--ball)}
 body:not(.small) #monitor{background:var(--panel);outline:var(--edge);outline-offset:-1px;color:#fff;--soft:#c0d5ca;--line:#edf7ee35}
 body:not(.small) #meter{background:#0a231fd9}
 body:not(.small) #hint:not(:empty){font-weight:600;font-size:15px;background:#071f1acc;border-radius:5px;text-shadow:none;padding:5px 12px}
+/* The view takes the measuring gestures. Labels and the reticle never intercept a shot. */
+#rangefinder{position:fixed;inset:0;z-index:5;color:var(--paper);pointer-events:none;overflow:hidden;--inset:clamp(8px,2.3vmin,22px);--glass:#09241eee;--rim:1px solid #ffffff38}
+#scopeView{position:absolute;inset:0;touch-action:none;cursor:none;pointer-events:auto;outline:none;background:radial-gradient(ellipse at center,transparent 53%,#05181226 78%,#03120ee0 113%)}
+#scopeView.panning{cursor:grabbing}
+#reticle,#rangeMark{position:absolute;left:0;top:0;filter:drop-shadow(0 1px 1px black) drop-shadow(0 0 1px #000b)}
+#reticle{margin:-34px;will-change:transform}
+#rangeMark{margin:-15px}
+#rangeBack,#rangeZoom,#rangePanel{position:absolute;background:var(--glass);border:var(--rim);box-shadow:0 2px 8px #06211929;border-radius:8px}
+#rangeBack,#rangeZoom{top:max(var(--inset),env(safe-area-inset-top));display:flex;align-items:center;pointer-events:auto;height:46px}
+#rangeBack{left:max(var(--inset),env(safe-area-inset-left));gap:8px;padding:0 14px}
+#rangeZoom{right:max(var(--inset),env(safe-area-inset-right))}
+#rangeZoom button{background:transparent;font-size:24px;font-weight:400;padding:0;width:44px}
+#rangeZoom button:disabled{opacity:.4;cursor:default}
+#rangeZoom b{width:42px;text-align:center;color:var(--ball);font:600 22px/1 var(--num)}
+#rangefinder button:enabled:hover{background:#24563e}
+#rangePanel{bottom:max(var(--inset),env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:calc(100% - 16px);padding:13px 22px}
+#rangePanel.lift{bottom:auto;top:calc(max(var(--inset),env(safe-area-inset-top)) + 54px)}
+#rangeReading{display:flex;justify-content:center;align-items:center;line-height:1;font-variant-numeric:tabular-nums}
+#rangeReading>b{font:700 48px/.98 var(--num);color:var(--ball);margin-right:16px;padding-right:16px;border-right:1px solid #ffffff45}
+#rangeReading>span{display:grid;gap:5px;text-align:left}
+#rangeReading strong{font:600 24px/1 var(--num)}
+#rangeReading span span{font-size:14px}
+#rangeReading :empty{display:none}
+#rangeHint{font:500 15px/1.2 Barlow,sans-serif;margin:9px 0 0;color:#d3e4dc}
+#rangefinder:not([hidden]) ~ #caption{visibility:hidden}
+@media(max-width:530px),(max-height:440px){
+  #rangeBack{padding:0 10px;font-size:15px}
+  #rangeZoom b{width:36px}
+  #rangePanel{padding:9px 13px}
+  #rangeReading>b{font-size:37px;margin-right:12px;padding-right:12px}
+  #rangeReading strong{font-size:21px}
+  #rangeHint{margin-top:6px;font-size:13px}
+}
 #hole{position:fixed;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;background:var(--ink);color:var(--paper);text-align:center}
 #hole h2,#intro h2{font:700 clamp(56px,9vw,112px)/.9 var(--num);margin:0}#hole p{margin:0 0 8px;font-size:20px}
 #intro{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;justify-content:flex-end;padding:24px max(24px,5vw) max(32px,env(safe-area-inset-bottom));color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.6);cursor:pointer;background:linear-gradient(0deg,rgba(10,24,18,.6),rgba(10,24,18,0) 45%)}

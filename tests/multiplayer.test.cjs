@@ -91,6 +91,10 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     assert.deepEqual(await current(), [1, ...tee.slice(1)]);
     assert.match(await p.textContent('#turnBadge'), /Jo <b>/);
     const beforeFlyover = await current();
+    await tap('#btnRangefinder'); await state('scope'); await p.touchscreen.tap(605, 501);
+    await p.waitForFunction(() => document.querySelector('#rangeDistance').textContent);
+    await tap('#rangeBack'); await state('address');
+    assert.deepEqual(await current(), beforeFlyover, 'a measurement preserves the active golfer and ball');
     await tap('#btnFlyover'); await state('fly'); await tap('#introSkip'); await state('address');
     assert.deepEqual(await current(), beforeFlyover, 'a flyover never rotates the group or moves the active ball');
     assert.match(await p.textContent('#turnBadge'), /Jo <b>/);

@@ -103,7 +103,7 @@ async function check(browser, mobile) {
     await state('address');
     if (mobile) await track('range');
     else {
-      await page.keyboard.press('f');
+      await page.keyboard.press('b');
       assert.equal(await page.evaluate(() => GAME.save.follow), false);
       await track('tee', false);
       await page.reload();

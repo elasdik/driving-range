@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -64,7 +64,14 @@
 <div id="hud" hidden>
   <div id="ballLabels" aria-hidden="true"></div>
   <header id="top">
-    <button id="btnMenu" class="chip">Menu</button>
+    <div id="menuTools">
+      <button id="btnMenu" class="chip">Menu</button>
+      <button id="btnRangefinder" class="chip" title="Measure a distance (R)" aria-keyshortcuts="R" aria-label="Rangefinder">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1" fill="currentColor"/>
+        </svg><span>Rangefinder</span>
+      </button>
+    </div>
     <div id="score"></div>
     <div id="wind" class="chip" title="Wind relative to your aim"><svg viewBox="-12 -12 24 24" width="26" height="26"><path id="windArrow" d="M0-9 6 5 0 2-6 5Z"/></svg><b id="windText">0 mph</b></div>
   </header>
@@ -104,13 +111,33 @@
     </div>
     <div id="aimBox">
       <div id="aimRow"><button id="aimL" aria-label="Aim left">&#9664;</button><button id="resetAim" title="Reset aim" aria-label="Reset aim"><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></button><button id="aimR" aria-label="Aim right">&#9654;</button></div>
-      <div class="wide pair"><button id="btnCam">Camera</button><button id="btnFlyover" title="Fly from the ball to the flag (R)" aria-keyshortcuts="R">Flyover</button></div>
+      <div class="wide pair"><button id="btnCam">Camera</button><button id="btnFlyover" title="Fly from the ball to the flag (F)" aria-keyshortcuts="F">Flyover</button></div>
       <button id="btnSwing" class="wide go">Swing</button>
     </div>
     <button id="btnMore" aria-expanded="false" aria-controls="tray">Shot</button>
-    <div id="tray"></div>
+    <div id="tray"><div id="shotViews"></div></div>
   </footer>
 </div>
+
+<section id="rangefinder" hidden aria-label="Rangefinder">
+  <div id="scopeView" tabindex="-1" aria-describedby="rangeHint"></div>
+  <svg id="reticle" width="68" height="68" viewBox="-34 -34 68 68" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+    <circle r="17" stroke-opacity=".68" stroke-width="1"/>
+    <path d="M-32 0h26M6 0h26M0-32v26M0 6v26M-24-3v6M24-3v6M-3-24h6M-3 24h6"/>
+    <circle r="2" stroke="var(--ball)"/>
+  </svg>
+  <svg id="rangeMark" width="30" height="30" viewBox="-15 -15 30 30" stroke="var(--ball)" stroke-width="2.5" fill="none" aria-hidden="true">
+    <path d="M-12-5v-7h7M5-12h7v7M12 5v7H5M-5 12h-7V5"/>
+  </svg>
+  <button id="rangeBack" aria-keyshortcuts="R Escape"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 3l-7 7 7 7M2 10h16"/></svg>Back to shot</button>
+  <div id="rangeZoom">
+    <button id="zoomOut" aria-label="Zoom out">−</button><b id="zoomLevel"></b><button id="zoomIn" aria-label="Zoom in">+</button>
+  </div>
+  <div id="rangePanel">
+    <output id="rangeReading" aria-live="polite" aria-atomic="true"><b id="rangeDistance"></b><span><strong id="rangeTarget"></strong><span id="rangeDetail"></span></span></output>
+    <p id="rangeHint"></p>
+  </div>
+</section>
 
 <p id="caption" aria-live="off"></p>
 
@@ -124,6 +151,6 @@
 </section>
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=36"></script>
+<script src="js/boot.js?v=37"></script>
 </body>
 </html>

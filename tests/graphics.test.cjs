@@ -1,4 +1,4 @@
-// Smoke-test the common Ultra renderer and on-demand flyover on every course.
+// Smoke-test the common Ultra renderer, rangefinder and on-demand flyover on every course.
 // PLAYWRIGHT=<module> node tests/graphics.test.cjs [url]   SHOTS=<optional directory>
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const assert = require('node:assert/strict');
@@ -42,15 +42,20 @@ const { pathToFileURL } = require('node:url');
       assert.equal(scene.id, id);
       assert.ok(scene.ultra && scene.range >= 300 && scene.flag && scene.water && !scene.lost, JSON.stringify(scene));
       await capture(id);
-      await p.keyboard.press('r'); await state('fly');
-      await p.waitForFunction(() => GAME.S.t > .55 && GAME.cam.position.toArray().every(Number.isFinite));
+      await p.keyboard.press('r'); await state('scope');
+      await p.mouse.click(718, 526);
+      await p.waitForFunction(() => document.querySelector('#rangeDistance').textContent);
       await p.keyboard.press('r'); await state('address');
+      assert.deepEqual(await p.evaluate(() => [GAME.S.club.id, GAME.S.aim, GAME.S.stroke]), [scene.club, scene.aim, scene.stroke]);
+      await p.keyboard.press('f'); await state('fly');
+      await p.waitForFunction(() => GAME.S.t > .55 && GAME.cam.position.toArray().every(Number.isFinite));
+      await p.keyboard.press('f'); await state('address');
       assert.deepEqual(await p.evaluate(() => [GAME.S.club.id, GAME.S.aim, GAME.S.stroke]), [scene.club, scene.aim, scene.stroke]);
       assert.deepEqual(errors, []);
       console.log(id, 'passed');
       await p.evaluate(() => GAME.title());
       await p.click('#play button');
     }
-    console.log(courses.length, 'course renderers and flyovers passed');
+    console.log(courses.length, 'course renderers, rangefinders and flyovers passed');
   } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

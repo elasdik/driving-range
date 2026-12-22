@@ -12,7 +12,7 @@ async function run(b, name, opts) {
     return [at.x, at.y, at.z, aim, club.id, stroke, lie, shape, height, scale, GAME.round?.n];
   });
   const moved = (a, b) => Math.hypot(...a.map((x, i) => x - b[i]));
-  const toggle = () => touch ? tap('#btnFlyover') : p.keyboard.press('r');
+  const toggle = () => touch ? tap('#btnFlyover') : p.keyboard.press('f');
   const airborne = () => S(() => GAME.S.state === 'fly' && GAME.S.t > GAME.S.flyT * .38);
   await p.goto(url); await p.waitForSelector('body:not(.loading) #play button', { timeout: 120000 }); await ev(() => { GAME.save.asked = true; GAME.save.talk = false; GAME.save.wind = 'calm'; });
   const skip = async () => { await S(() => GAME.S.state === 'fly'); await ev(() => document.getElementById('intro').click()); await address(); await p.waitForTimeout(250); };
@@ -24,7 +24,7 @@ async function run(b, name, opts) {
   assert.ok(moved(await pose(), home) > 10);
   assert.match(await p.textContent('#introText'), /to the flag/);
   assert.equal(await p.isVisible('#hud'), false);
-  if (touch) await tap('#introSkip'); else await p.keyboard.press('r');
+  if (touch) await tap('#introSkip'); else await p.keyboard.press('f');
   await address(); await p.waitForTimeout(250);
   assert.ok(moved(await pose(), home) < .5);
   assert.deepEqual(await state(), practice);
@@ -41,8 +41,8 @@ async function run(b, name, opts) {
   await p.waitForTimeout(200);
   const address17 = await state(), start = await pose();
   if (touch) await toggle(); else {
-    await p.keyboard.down('r'); await p.keyboard.down('r');
-    await p.waitForTimeout(650); await p.keyboard.up('r');
+    await p.keyboard.down('f'); await p.keyboard.down('f');
+    await p.waitForTimeout(650); await p.keyboard.up('f');
   }
   await airborne();
   assert.ok((await pose())[1] > start[1] + 4, 'fly above the fairway');

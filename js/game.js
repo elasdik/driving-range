@@ -98,6 +98,8 @@ window.startGame = async progress => {
   // buffer regardless of the number of post passes enabled on this device.
   comp.renderTarget1.samples = 0;
   comp.renderTarget1.depthBuffer = false;
+  // The rangefinder also needs the scene depth on phones without post effects.
+  comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4);
   function renderScene(dt) {
     if (comp.readBuffer !== comp.renderTarget2) comp.swapBuffers();
     comp.render(dt);
@@ -106,7 +108,6 @@ window.startGame = async progress => {
      light shafts round a low sun (quarter size), and a sun-tinted haze that thickens with distance. One pass object; its small targets are its own. */
   const ART_ = window.ART || {}; Q.post = (Q.ultra || level === 'high' || level === 'medium') && (ART_.ao || ART_.atmo) ? { ao: ART_.ao ? 1 : 0, contact: ART_.ao && ART_.contact !== 0 ? 1 : 0, atmo: ART_.atmo ? 1 : 0, taps: Q.ultra ? 14 : level === 'high' ? 10 : 6 } : null;
   if (Q.post) {
-    comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4);
     const VS = 'varying vec2 v; void main(){ v = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }', tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     const qs = new THREE.Scene(), qc = new THREE.Camera(), qm = new THREE.Mesh(tri); qm.frustumCulled = false; qs.add(qm);
     const mk = (frag, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: frag, uniforms, defines, depthTest: false, depthWrite: false, toneMapped: false });
@@ -848,7 +849,7 @@ window.startGame = async progress => {
     const holeName = course && S.hole.name ? S.hole.name + ' · ' : '';
     if (preview) {
       $('introText').textContent = holeName + (green ? U.green(D) + ' to the cup' : U.yd(D / YD) + ' to the flag');
-      $('introSkip').textContent = coarse ? 'Back to shot' : 'Back to shot  (R)';
+      $('introSkip').textContent = coarse ? 'Back to shot' : 'Back to shot  (F)';
       $('flyProgress').style.transform = 'scaleX(0)';
     } else {
       $('introText').textContent = `${holeName}Par ${S.hole.par}. ${U.n(S.hole.yards[round.tee])} ${save.units === 'm' ? 'metres' : 'yards'} from the ${info.tees?.find(t => t.key === round.tee)?.name || round.tee} tees.`;
@@ -873,12 +874,50 @@ window.startGame = async progress => {
     clearMonitor();
     if (round.players) takeTurn(); else ready();
   }
+  const canPreview = () => S.state === 'address' && !dialogOpen && !meter && !drag && !playback;
   function previewHole() {
-    if (S.state !== 'address' || dialogOpen || meter || drag || playback) return;
+    if (!canPreview()) return;
     tray(false); releaseAim();
     if (S.needAim !== S.aim || S.needClub !== S.club) need();
     Sound.click(); flyover(true);
   }
+  function rangeUnits(d, elevation, green, water) {
+    const distance = (green && d < 25) || d < 1 ? U.green(d) : U.yd(d / YD);
+    if (water?.near != null) {
+      const near = 'Near ' + U.yd(water.near / YD);
+      const far = water.far == null ? '' : '  ·  Far ' + U.yd(water.far / YD);
+      return { distance, detail: near + far };
+    }
+    const metric = save.units === 'm', h = Math.round(elevation / (metric ? 1 : FT));
+    const detail = h ? Math.abs(h) + (metric ? ' m' : ' ft') + (h > 0 ? ' above ball' : ' below ball') : 'Level with ball';
+    return { distance, detail };
+  }
+  const scope = new Rangefinder(comp, cam, coarse, rangeUnits, closeRangefinder);
+  let stowed;
+  function openRangefinder() {
+    if (!canPreview()) return;
+    tray(false); releaseAim();
+    if (S.needAim !== S.aim || S.needClub !== S.club) need();
+    stowed = [matt.group, ballM, W.peg, Bag.group, guide, grid?.mesh, ...W.pins.map(p => p.ring)].filter(o => o?.visible);
+    for (const o of stowed) o.visible = false;
+    S.state = 'scope';
+    $('hud').hidden = true;
+    const green = putting() || S.lie === 'green';
+    scope.show(W, S.at, S.aim, green && S.pin ? dist2pin() : guideD(), green);
+    Sound.click();
+  }
+  function closeRangefinder() {
+    if (S.state !== 'scope') return;
+    scope.hide();
+    for (const o of stowed) o.visible = true;
+    stowed = null;
+    S.state = 'address';
+    $('hud').hidden = false;
+    snapCam = true; S.free = null;
+    canvas.focus({ preventScroll: true });
+    seatCaption(); hud();
+  }
+  $('btnRangefinder').onclick = openRangefinder;
   function takeTurn() {
     const progress = round.progress[S.hole.n], tee = site.hole.tees[round.tee];
     seat = progress?.turn ?? Multiplayer.first(round, S.hole.n);
@@ -1398,17 +1437,34 @@ window.startGame = async progress => {
   addEventListener('keydown', e => {
     if (dialogOpen || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || S.state === 'title' || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    if (S.state === 'scope') {
+      if (k === 'tab' || (e.target.tagName === 'BUTTON' && (k === ' ' || k === 'enter'))) return;
+      e.preventDefault();
+      if (e.repeat && !k.startsWith('arrow')) return;
+      if (k === 'r' || k === 'escape') return closeRangefinder();
+      if (k === 'f') { closeRangefinder(); previewHole(); return; }
+      scope.key(k);
+      return;
+    }
     if (S.state === 'fly') {
-      if (['r', 'escape', ' ', 'enter'].includes(k)) {
+      if (['f', 'r', 'escape', ' ', 'enter'].includes(k)) {
         e.preventDefault();
-        if (!e.repeat) finishFlyover();
+        if (!e.repeat) {
+          finishFlyover();
+          if (k === 'r') openRangefinder();
+        }
       }
       return;
     }
-    if (k === 'r') { if (!e.repeat) previewHole(); return; }
+    if (k === 'f' || k === 'r') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (k === 'f') previewHole(); else openRangefinder();
+      return;
+    }
     if (e.target.id === 'ballMap') return;
     if (k === ' ' || k === 'enter') {
-      if (e.target.id === 'btnFlyover') return;
+      if (e.target.id === 'btnFlyover' || e.target.id === 'btnRangefinder') return;
       e.preventDefault();
       if (!e.repeat) { if (document.activeElement !== canvas) canvas.focus({ preventScroll: true }); click3(); }
       return;
@@ -1424,7 +1480,7 @@ window.startGame = async progress => {
     if (k === 'q') shape(-1);
     if (k === 'e') shape(1);
     if (k === 'l') caddie();
-    if (k === 'f') { saveControl('follow', !save.follow); store(); say(save.follow ? 'Ball Follow' : 'Stay with golfer', '', 1200); }
+    if (k === 'b') { saveControl('follow', !save.follow); store(); say(save.follow ? 'Ball Follow' : 'Stay with golfer', '', 1200); }
   });
   addEventListener('keyup', e => { HOLD[e.key.toLowerCase()] = false; });
   addEventListener('blur', releaseAim);
@@ -1593,7 +1649,7 @@ window.startGame = async progress => {
   const panels = {
     practice, feedback,
     settings() { open(`<h2>Settings</h2><div class="set">${conditionRows()}<hr><b class="settingsOwner">Playing as ${esc(golfer.name)}</b>${controlRows(save)}${sel('s_quality', 'Graphics', 'Ultra adds detail and adapts to frame rate. Changing this reloads the game.', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], save.quality)}${sel('s_greenSpeed', 'Green speed', 'Base speed in feet. Rain and soft ground slow putts.', [[0, 'Course default'], [8, 'Slow · 8'], [10, 'Medium · 10'], [11, 'Fast · 11'], [12, 'Tournament · 12']], save.greenSpeed)}${sel('s_broadcast', 'TV cameras', 'Allow Ball Follow to cut to a close-up near the cup', [[false, 'Off'], [true, 'On']], save.broadcast)}${sel('s_gallery', 'Tournament crowds', 'Spectators and reactions near the green', [[true, 'On'], [false, 'Off']], save.gallery)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div><footer><button class="go" data-act="close">Done</button>${reloadAction()}</footer>`); },
-    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p><p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and the tick allows for the slope along the line you are aiming. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} aims along the line that rolls in; on Forgiving the caddie lines every putt up for you.</p><p><b>Flyover.</b> ${touch ? 'Tap Flyover' : 'Press R or click Flyover'} before a swing to fly from your ball to the flag. On the green, the camera follows the putt to the cup. Tap the view${touch ? '' : ' or press R again'} to return early. Your shot stays set.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, make a birdie or hole one from off the green.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Fly over the hole or return to your shot</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>F</dt><dd>Ball Follow or stay with the golfer</dd><dt>P</dt><dd>Replay last shot</dd><dt>Esc</dt><dd>Menu or exit replay</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University or Titleist. Callaway and TaylorMade are also unaffiliated.<br>Swing motion from CMU. Adapted golf recordings by CGEffex and klankbeeld (CC BY 4.0), Bluesy1905 (CC BY 3.0), Scottrex05, inbeeld and lmbubec (CC0). <a href="https://github.com/elasdik/driving-range#motion-and-sound-credits" target="_blank" rel="noopener noreferrer">Sources and licenses</a></p>${done}`); },
+    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p><p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and the tick allows for the slope along the line you are aiming. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} aims along the line that rolls in; on Forgiving the caddie lines every putt up for you.</p><p><b>Rangefinder.</b> ${touch ? (small ? 'Open Shot and tap Rangefinder.' : 'Tap Rangefinder.') + ' Tap a target' : 'Press R, then click a target'} to measure from the ball. Drag to pan and ${touch ? 'use + or −' : 'scroll'} to zoom. Measure again or ${touch ? 'tap Back to shot' : 'press R or Esc to return'}.</p><p><b>Flyover.</b> ${touch ? 'Tap Flyover' : 'Press F or click Flyover'} before a swing to fly from your ball to the flag. On the green, the camera follows the putt to the cup. Tap the view${touch ? '' : ' or press F again'} to return early. Your shot stays set.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, make a birdie or hole one from off the green.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Rangefinder</dd><dt>F</dt><dd>Fly over the hole or return to your shot</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>B</dt><dd>Ball Follow or stay with the golfer</dd><dt>P</dt><dd>Replay last shot</dd><dt>Esc</dt><dd>Menu or exit replay</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University or Titleist. Callaway and TaylorMade are also unaffiliated.<br>Swing motion from CMU. Adapted golf recordings by CGEffex and klankbeeld (CC BY 4.0), Bluesy1905 (CC BY 3.0), Scottrex05, inbeeld and lmbubec (CC0). <a href="https://github.com/elasdik/driving-range#motion-and-sound-credits" target="_blank" rel="noopener noreferrer">Sources and licenses</a></p>${done}`); },
     bag() { gearPanel(golfer); },
     holes() { const back = dialogOpen && locked, cut = !round.players && S.stroke && !S.over && round.scores[S.hole.n - 1] == null; open(`<h2>Choose a hole</h2><p>${esc(info.short || info.name)}. Play them in any order.${round.players ? ' Everyone moves together. Unfinished holes keep each player’s ball.' : ''}${cut ? ` Leaving hole ${S.hole.n} now drops ${S.stroke === 1 ? 'the stroke' : `the ${S.stroke} strokes`} you’ve played on it.` : ''}</p><div id="holes">${info.holes.map((h, i) => `<button data-hole="${h.n}" class="${h.n === S.hole.n ? 'on' : ''}"${h.n === S.hole.n ? ' aria-current="true"' : ''}><b>${h.n}${h.name ? ' · ' + esc(h.name) : ''}</b>${round.players ? groupHoleMark(h.n) : round.scores[i] == null ? '' : `<em>${round.scores[i]}</em>`}<span>Par ${h.par}, ${U.n(h.yards[round.tee])} ${U.u()}</span></button>`).join('')}</div>${back ? '<footer><button data-act="card">Back</button></footer>' : done}`, back); },
     card() {
@@ -1799,7 +1855,7 @@ window.startGame = async progress => {
   const openPanel = k => k === 'wear' ? wardrobe() : k === 'help' ? courseKit().catch(() => { }).then(() => panels.help()) : panels[k](); // the credits come with the course files
   /** once per player, before the first game: how much help he wants. Its own flag, so a save made before the question existed is asked too */
   function ask(next) { if (save.asked) return next(); ask.next = next; open(`<h2>How do you want to play?</h2><div id="assist">${ASSIST.map(([k, n, t]) => `<button data-assist="${k}" class="${k === 'easy' ? 'go' : ''}"><b>${n}</b>${k === 'easy' ? '<em>Best to start with</em>' : ''}<span>${t}</span></button>`).join('')}</div><p class="fine">You can change this any time in Settings, under Forgiveness.</p>`, true); }
-  const busy = () => !!playback || dialogOpen || meter || ['load', 'fly', 'back', 'down', 'title'].includes(S.state); // no dialogs now
+  const busy = () => !!playback || dialogOpen || meter || ['load', 'fly', 'scope', 'back', 'down', 'title'].includes(S.state); // no dialogs now
   $('turnBadge').onclick = () => { if (!busy()) panels.card(); };
   $('ballMap').onclick = () => {
     if (busy() || S.state !== 'address' || !onCourse() || !round.players) return;
@@ -1920,7 +1976,18 @@ window.startGame = async progress => {
   // small screens: one slim row at the bottom, and everything he rarely touches waits in the Shot tray above it
   const SMALL = matchMedia('(max-width: 700px), (max-height: 520px)'); let small = false;
   const tray = on => { document.body.classList.toggle('tray', on); $('btnMore').setAttribute('aria-expanded', on); };
-  const fitScreen = () => { small = SMALL.matches; document.body.classList.toggle('small', small); tray(false); if (small) $('tray').append($('shape'), $('aimRow'), $('btnCam')); else { $('meterBox').append($('shape')); $('aimBox').prepend($('aimRow')); $('btnFlyover').before($('btnCam')); } S.free = null; if (S.state === 'address') hud(); }; SMALL.addEventListener('change', fitScreen); fitScreen();
+  const fitScreen = () => {
+    small = SMALL.matches; document.body.classList.toggle('small', small); tray(false);
+    if (small) {
+      $('tray').prepend($('shape'), $('aimRow'));
+      $('shotViews').append($('btnCam'), $('btnRangefinder'));
+    } else {
+      $('meterBox').append($('shape')); $('aimBox').prepend($('aimRow'));
+      $('btnFlyover').before($('btnCam')); $('menuTools').append($('btnRangefinder'));
+    }
+    S.free = null; if (S.state === 'address') hud();
+  };
+  SMALL.addEventListener('change', fitScreen); fitScreen();
   $('btnMore').onclick = () => { if (S.state === 'address') tray(!document.body.classList.contains('tray')); Sound.click(); }; $('aimBack').onclick = () => $('resetAim').onclick(); $('monitor').onclick = () => { if (small) $('monitor').classList.toggle('open'); };
   const bar = p => { $('mFill').style.width = p * 72 + '%'; };
   const defaultAim = () => !onCourse() && S.target >= 0 && S.goal ? heading(S.at, S.goal) : S.base;
@@ -2028,6 +2095,7 @@ window.startGame = async progress => {
     const h = head(S.aim), r = V(-h.z, 0, h.x), wide = portrait ? 1.5 : 1, o = S.at, teeH = o.y, putt = onCourse() && putting(); let p, l, f = 38, k = 6;
     W.fill.intensity = S.state === 'title' ? 2.45 : S.state === 'fly' ? 0 : Math.min(9.6, cp.distanceTo(o) ** 2 * .29);
     W.fill.position.copy(cp).add(S.state === 'title' ? V(1.35,1.08,.23) : V(.51,1,.1));
+    if (S.state === 'scope') { W.fill.intensity = 0; return scope.pose; }
     if (soloPreview && dlg.open && S.state === 'title') return soloCamera(teeH);
     if (S.state === 'title') { const q = window.Wardrobe?.camera(teeH); if (q) return [...q, 7]; const a = Math.sin(W.uni.time.value * .12) * .10; const zoom = smoothstep(cam.aspect,1.18,1.65);
       p = V(-.59 + a * .68 - .06 * zoom, teeH + 1.48, 3.35);
@@ -2178,8 +2246,9 @@ window.startGame = async progress => {
     if (playback) return replayFrame(dt);
     if (S.state === 'address' && !dialogOpen) { const a = (HOLD.arrowright || HOLD.d || S.hold > 0 ? 1 : 0) - (HOLD.arrowleft || HOLD.a || S.hold < 0 ? 1 : 0); place.hold = !!a || !!drag?.aim; if (a) aim(a * dt * (putting() ? 3 : 7)); S.idle += dt; if (S.idle > 30) { S.idle = -60; talk('idle', { mode: S.mode }); } }
     if (!dialogOpen || S.state === 'title') { updateGolfer(dt); flight(dt); } const ft = S.t - (S.fwAt || 0), lit = S.state === 'result' && S.fw && S.fwSent && ft > .35 && ft < 6.2 ? 1 : 0; S.dim = damp(S.dim || 0, lit, 2.6, dt); const ex = 1 - .74 * S.dim; R.toneMappingExposure = (W.time?.exp || 1) * ex; grade.uniforms.sat.value = 1.22 * (W.time?.sat ?? 1); sky.m.uniforms.gain.value = 1 / ex; sky.update(dt, innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2))); stepParts(dt); if (S.state !== 'flight' && S.state !== 'result') { S.cutM = S.greenCut = false; S.fd = S.pd = null; }
-    const [p, l, f, k] = camTarget(dt), e = snapCam || k > 1e8 ? 1 : 1 - Math.exp(-k * dt); cp.lerp(p, e); cl.lerp(l, snapCam || k > 1e8 ? 1 : 1 - Math.exp(-(k + 3) * dt)); fov = snapCam || k > 1e8 ? f : lerp(fov, f, e); snapCam = false; cam.position.copy(cp); cam.lookAt(cl); const near = site.course && (S.state === 'fly' || (S.state === 'flight' && !putting())) ? .2 : .05; if (Math.abs(cam.fov - fov) > .01 || cam.near !== near) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
-    if (marks.length && S.state !== 'fly') markBalls();
+    const [p, l, f, k] = camTarget(dt), e = snapCam || k > 1e8 ? 1 : 1 - Math.exp(-k * dt); cp.lerp(p, e); cl.lerp(l, snapCam || k > 1e8 ? 1 : 1 - Math.exp(-(k + 3) * dt)); fov = snapCam || k > 1e8 ? f : lerp(fov, f, e); snapCam = false; cam.position.copy(cp); cam.lookAt(cl); const near = S.state === 'scope' ? .4 : site.course && (S.state === 'fly' || (S.state === 'flight' && !putting())) ? .2 : .05; if (Math.abs(cam.fov - fov) > .01 || cam.near !== near) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
+    if (S.state === 'scope') scope.updateMark();
+    else if (marks.length && S.state !== 'fly') markBalls();
     const o = S.at, off = Math.hypot(cp.x - o.x, cp.z - o.z) > 22, c = ball ? V(ball.p.x, top(ball.p.x, ball.p.z), ball.p.z) : S.state === 'fly' ? V(cl.x, top(cl.x, cl.z), cl.z) : V(o.x, o.y, o.z); W.focus(off ? c : V(o.x, o.y, o.z), S.state === 'fly' ? 60 : off ? 22 : S.state === 'title' ? 7 : 12); W.ringDim = S.state === 'flight' || S.state === 'result'; W.update(dt, cam, S.wind); if (Q.reflect) W.grounds.mirror(cam, dpr); rain.update(dt, cam, S.wind); grid?.update(dt); if ((S.snd = (S.snd || 0) + dt) > .5) { S.snd = 0; sounds(); } grade.uniforms.t.value = (grade.uniforms.t.value + 1.7) % 97; R.getDrawingBufferSize(tm.uniforms.res.value); tm.uniforms.w.value = (putting() ? 2.4 : save.follow ? 3.2 : 5.5) * dpr; pm.uniforms.h.value = innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2)); renderScene(dt);
   }
   function loop(now) {
