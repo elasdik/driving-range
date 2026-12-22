@@ -1,6 +1,7 @@
 /* Weather: how the sky, sun and air look for each time of day and forecast, plus the falling rain. */
 (() => {
 const TIME = { // sun azimuth in degrees clockwise: from downrange on the range, from north (Monterey) on the course
+  morning: { az: 130, bearing: 98, el: 14, sun: [1, .89, .72] },
   afternoon: { az: -142, bearing: 225, el: 44, sun: [1, .95, .86] }, golden: { az: -118, bearing: 262, el: 13, sun: [1, .80, .55] }, sunset: { az: -38, bearing: 285, el: 9, sun: [1, .62, .36] } };
 /* power sun strength, env sky light, exp exposure (Neutral tone mapping), fog density per metre, gain and tint colour the sky picture (and the light it gives), sat colourfulness of the final picture, shade strength of shadows,
    con S-curve, vig vignette, lift and gain tint the shadows and the highlights of the final picture */
@@ -26,8 +27,9 @@ const GRADE = { afternoon: { lift: [.99, 1, 1.02], gain: [1.01, 1, .98], con: .2
 
 /** course holes are longer than the range, so the air there is clearer. wet is the ground, on the physics scale: -1 firm, 0 normal, 1 soft, 2 soaked */
 function look(time, weather, wet = 0, course = false) {
-  const T = TIME[time] || TIME.afternoon, L = (LOOK[weather] || LOOK.partly)[time] || LOOK.partly.afternoon, rain = weather === 'rain' ? 1 : 0, g = GRADE[time] || GRADE.afternoon, soft = weather === 'cloudy' || rain ? .5 : 1, tone = c => c.map(v => 1 + (v - 1) * soft);
-  return { lift: tone(g.lift), gain: tone(g.gain), con: L.con ?? g.con, vig: L.vig ?? .2, sky: L.sky, az: course ? T.bearing : T.az, el: T.el, sun: L.sun || T.sun, power: L.power, env: L.env, exp: L.exp, fog: L.fog * (course ? .7 : 1), skyGain: L.gain ?? 1, tint: L.tint || [1, 1, 1], sat: L.sat ?? 1, shade: L.shade ?? 1, cloud: L.cloud ?? (weather === 'partly' ? .62 : 0), wet: Math.max(rain * .8, Math.min(1, Math.max(0, wet) / 2)), rain };
+  const preset = time === 'morning' ? 'golden' : time;
+  const T = TIME[time] || TIME.afternoon, L = (LOOK[weather] || LOOK.partly)[preset] || LOOK.partly.afternoon, rain = weather === 'rain' ? 1 : 0, g = GRADE[preset] || GRADE.afternoon, soft = weather === 'cloudy' || rain ? .5 : 1, tone = c => c.map(v => 1 + (v - 1) * soft);
+  return { dew: time === 'morning' && !rain ? 1 : 0, lift: tone(g.lift), gain: tone(g.gain), con: L.con ?? g.con, vig: L.vig ?? .2, sky: L.sky, az: course ? T.bearing : T.az, el: T.el, sun: L.sun || T.sun, power: L.power, env: L.env, exp: L.exp, fog: (L.fog + (time === 'morning' ? .00075 : 0)) * (course ? .7 : 1), skyGain: L.gain ?? 1, tint: L.tint || [1, 1, 1], sat: L.sat ?? 1, shade: L.shade ?? 1, cloud: L.cloud ?? (weather === 'partly' ? .62 : 0), wet: Math.max(rain * .8, Math.min(1, Math.max(0, wet) / 2)), rain };
 }
 
 /* Streaks fill a box that wraps around the camera and are moved entirely in the vertex shader; splashes are scattered on the ground just ahead. */

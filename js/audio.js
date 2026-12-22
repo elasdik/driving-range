@@ -1,12 +1,31 @@
-/* Every sound is synthesised, so there is nothing to download. start() must be called from a user gesture. */
+/* Decode the small recording pack after the first gesture. Synthesis remains
+   available offline or while the browser is still decoding. */
 (() => {
-let ctx, out, noise, wash, amb, bed, vol = .8; const on = { surf: 0, rain: 0, scene: 'range' }; // what should be playing, remembered even before start()
+const recordings = Object.create(null);
+function samples(pack) {
+  for (const [key, encoded] of Object.entries(pack)) {
+    const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    ctx.decodeAudioData(bytes.buffer, b => { recordings[key] = b; }, () => {});
+  }
+}
+function play(key, gain, rate = 1, cutoff = 16000, dest = out) {
+  const b = recordings[key];
+  if (!b) return false;
+  const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+  s.buffer = b; s.playbackRate.value = rate;
+  f.type = 'lowpass'; f.frequency.value = cutoff; f.Q.value = .4;
+  g.gain.value = gain; s.connect(f).connect(g).connect(dest);
+  s.start(now(), key === 'birds' ? 0 : .031);
+  return true;
+}
+let ctx, out, noise, wash, amb, bed, vol = .8; const on = { surf: 0, creek: 0, rain: 0, scene: 'range' }; // what should be playing, remembered even before start()
 const now = () => ctx.currentTime, rnd = (a, b) => a + Math.random() * (b - a);
 function start() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
   out = ctx.createGain(); out.gain.value = vol; const c = ctx.createDynamicsCompressor(); c.threshold.value = -10; const half = ctx.createGain(), soft = ctx.createWaveShaper(), cv = new Float32Array(2049); half.gain.value = .5; for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 2, a = Math.abs(x); cv[i] = Math.sign(x) * (a < .7 ? a : .7 + .28 * Math.tanh((a - .7) / .28)); } soft.curve = cv; out.connect(c).connect(half).connect(soft).connect(ctx.destination); // rounds off the sharpest clicks instead of clipping them
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ambience();
+  window.Boot?.load('js/data/strikes.js').catch(() => {});
   document.addEventListener('visibilitychange', () => document.hidden ? ctx.suspend() : ctx.resume()); // no surf from a tab nobody is looking at
 }
 /** long stereo pink noise for water: no audible repeat, and the ends are blended so it loops cleanly. drops adds the patter of rain */
@@ -31,19 +50,32 @@ function hiss(t, dur, f, q, g, type = 'bandpass', f2 = f, dest = out) { const s 
 function tone(t, dur, f, g, type = 'sine', f2 = f, dest = out) { const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .002); a.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(a).connect(dest); o.start(t); o.stop(t + dur + .02); }
 const S = {
   whoosh(p) { const t = now(), s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), a = ctx.createGain(); s.buffer = noise; b.type = 'bandpass'; b.Q.value = 1.1; b.frequency.setValueAtTime(260, t); b.frequency.exponentialRampToValueAtTime(1500 + 700 * p, t + .24); b.frequency.exponentialRampToValueAtTime(380, t + .52); a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(.32 * p, t + .24); a.gain.exponentialRampToValueAtTime(.0001, t + .55); s.connect(b).connect(a).connect(out); s.start(t); s.stop(t + .6); },
-  hit(kind, p, pure) {
+  hit(kind, p, pure, lie, thin = 0) {
+    const wood = kind === 'driver' || kind === 'wood' || kind === 'hybrid';
+    const key = lie === 'sand' ? 'sand' : pure < .72 && !wood ? 'miss' : wood ? 'driver' : kind;
+    const rate = (kind === 'hybrid' ? .78 : kind === 'wood' ? .87 : kind === 'wedge' ? 1.01 : 1) * rnd(.98, 1.02);
+    if (play(key, (.55 + p * .94) * (lie === 'sand' ? .58 : 1),
+        rate * (.88 + .12 * pure + .08 * thin), 3200 + 12200 * pure)) {
+      if (lie === 'sand') hiss(now(), .36, 3200, .38, .72, 'bandpass', 430);
+      if (pure < .89 || lie === 'rough' || lie === 'heavy') {
+        const t = now();
+        tone(t, .125, thin > 0 ? 1850 : 155, .42 * (1 - pure), 'triangle', thin > 0 ? 1200 : 66);
+        hiss(t, .15, 950, .52, .33, 'lowpass', 150);
+      }
+      return;
+    }
     const t = now(), g = .35 + .65 * p; hiss(t, .012, 4200, .7, 1.3 * g, 'highpass');
     if (kind === 'driver') { tone(t, .20, 3350, .20 * g * pure, 'sine', 3290); tone(t, .13, 4870, .11 * g * pure, 'sine', 4800); tone(t, .09, 1650, .34 * g, 'triangle', 1180); hiss(t, .05, 2300, 1.4, 1.5 * g); tone(t, .09, 240, .55 * g, 'sine', 95); }
     else if (kind === 'wood' || kind === 'hybrid') { tone(t, .11, 2450, .16 * g * pure, 'sine', 2380); tone(t, .07, 1250, .32 * g, 'triangle', 900); hiss(t, .045, 1900, 1.2, 1.3 * g); tone(t, .10, 190, .55 * g, 'sine', 80); }
     else { tone(t, .045, 1900, .30 * g * pure, 'triangle', 1500); hiss(t, .030, 2700, 1.6, 1.5 * g * pure + .2); hiss(t + .004, .16, 520, .7, .95 * g, 'lowpass', 180); tone(t, .11, 130, .7 * g, 'sine', 58); }
     hiss(t + .03, .5, 900, .4, .05 * g, 'bandpass', 400);
   },
-  land(lie, v, dist) { const t = now() + Math.min(.4, dist / 343), k = Math.min(1, v / 22) * Math.max(.15, 1 - dist / 260); if (lie === 'water') { hiss(t, .5, 900, .6, .9 * k, 'bandpass', 2400); tone(t, .22, 320, .4 * k, 'sine', 90); tone(t + .12, .18, 520, .2 * k, 'sine', 1100); } else if (lie === 'sand') hiss(t, .16, 1500, .5, .8 * k, 'bandpass', 600); else if (lie === 'path') { hiss(t, .02, 3000, 1, .8 * k); tone(t, .04, 1400, .3 * k, 'triangle', 1000); } else { tone(t, .10, 150, .8 * k, 'sine', 60); hiss(t, .07, 700, .6, .5 * k, 'lowpass'); } },
+  land(lie, v, dist) { if (lie === 'sand' && play('plug', Math.min(.67, v * .05) / (1 + dist / 55), rnd(.86, 1.03))) return; const t = now() + Math.min(.4, dist / 343), k = Math.min(1, v / 22) * Math.max(.15, 1 - dist / 260); if (lie === 'water') { hiss(t, .5, 900, .6, .9 * k, 'bandpass', 2400); tone(t, .22, 320, .4 * k, 'sine', 90); tone(t + .12, .18, 520, .2 * k, 'sine', 1100); } else if (lie === 'sand') hiss(t, .16, 1500, .5, .8 * k, 'bandpass', 600); else if (lie === 'path') { hiss(t, .02, 3000, 1, .8 * k); tone(t, .04, 1400, .3 * k, 'triangle', 1000); } else { tone(t, .10, 150, .8 * k, 'sine', 60); hiss(t, .07, 700, .6, .5 * k, 'lowpass'); } },
   pin() { const t = now(); for (const f of [1180, 2730, 4420]) tone(t, .5, f, .12, 'sine', f * .995); hiss(t, .02, 3500, 1, .6); },
   cup() { S.drop(); },
   /** falls on the bottom of the cup, then rattles round faster and quieter until it settles */
-  drop() { let t = now(), gap = .105, g = .55; tone(t, .12, 165, .5, 'sine', 90); for (let i = 0; i < 8; i++) { const k = rnd(.96, 1.05) * (i % 2 ? 1.12 : 1); tone(t, .085, 540 * k, g * .55, 'sine', 515 * k); tone(t, .05, 1270 * k, g * .34, 'sine', 1240 * k); tone(t, .03, 2350 * k, g * .18, 'triangle', 2300 * k); hiss(t, .014, 2600, 1, g * .5); t += gap * rnd(.9, 1.1); gap *= .76; g *= i ? .74 : .62; } },
-  putt(p = .5) { const t = now(), g = .28 + .34 * Math.min(1, p); tone(t, .030, 1480, g * .55, 'triangle', 1250); tone(t, .055, 610, g * .6, 'sine', 520); tone(t, .05, 210, g * .5, 'sine', 120); hiss(t, .009, 3000, .8, g * .8); },
+  drop() { if (play('cup', 1.1, rnd(.96, 1.05))) return; let t = now(), gap = .105, g = .55; tone(t, .12, 165, .5, 'sine', 90); for (let i = 0; i < 8; i++) { const k = rnd(.96, 1.05) * (i % 2 ? 1.12 : 1); tone(t, .085, 540 * k, g * .55, 'sine', 515 * k); tone(t, .05, 1270 * k, g * .34, 'sine', 1240 * k); tone(t, .03, 2350 * k, g * .18, 'triangle', 2300 * k); hiss(t, .014, 2600, 1, g * .5); t += gap * rnd(.9, 1.1); gap *= .76; g *= i ? .74 : .62; } },
+  putt(p = .5) { if (play('putt', .38 + p * .73, rnd(.97, 1.03), 7300 + 6100 * p)) return; const t = now(), g = .28 + .34 * Math.min(1, p); tone(t, .030, 1480, g * .55, 'triangle', 1250); tone(t, .055, 610, g * .6, 'sine', 520); tone(t, .05, 210, g * .5, 'sine', 120); hiss(t, .009, 3000, .8, g * .8); },
   thunk() { const t = now(), k = rnd(.9, 1.1); tone(t, .09, 390 * k, .5, 'sine', 330 * k); tone(t, .055, 815 * k, .26, 'triangle', 760 * k); tone(t, .03, 1500 * k, .12, 'triangle', 1400 * k); tone(t, .10, 150, .4, 'sine', 80); hiss(t, .02, 1700, .8, .8); hiss(t + .05, .25, 2600, .7, .05); },
   gull() { const p = pan(rnd(-.9, .9)), f = rnd(820, 1050), n = 2 + Math.random() * 5 | 0, g = rnd(.10, .24); let t = now() + .05; for (let i = 0; i < n; i++) { const d = i ? rnd(.16, .24) : rnd(.32, .5), h = f * (1 - i * .025); voice(t, [[0, h * .86], [d * .22, h * 1.42], [d * .5, h * 1.25], [d, h * .78]], g, 'sawtooth', 2300, 1.3, p); t += d + rnd(.05, .12); } },
   clank() { const t = now(); for (const f of [410, 905, 1570, 2310]) tone(t, .6, f * rnd(.98, 1.02), .16, 'square', f * .98); hiss(t, .06, 2000, .6, .9); },
@@ -60,16 +92,18 @@ function ambience() {
   often(() => { if (on.scene !== 'range' || on.rain > .7) return; const t = now(), p = pan(Math.random() < .5 ? -.8 : .8); hiss(t, .03, 1700, 1.2, .07, 'bandpass', 1700, p); tone(t, .05, 1500, .02, 'triangle', 1100, p); }, 6000, 17000); // others hitting balls
   often(() => { if (sea()) S.gull(); return 1 + on.rain; }, 7000, 24000); often(() => { if (sea()) seaLions(); return 1 + on.rain; }, 22000, 60000);
   often(() => { if (sea() && on.surf > .03) wave(on.surf); }, 3200, 7500); often(() => { if (on.rain > .6) thunder(); }, 24000, 75000);
+  often(() => { if (!sea() && !api.dusk && on.rain < .5) play('birds', .25, rnd(.91, 1.04), 11500, amb); }, 18000, 34000);
   often(() => { if (park()) songbird(); return (api.dusk ? 1.6 : 1) * (1 + 2 * on.rain); }, 3000, 11000); often(() => { if (park() && bed) { fade(bed.trees, rnd(.015, .085), 1.6); fade(bed.road, rnd(.02, .05), 4); } }, 3500, 8000); beds(); // gusts in the leaves, cars far away
 }
 /** continuous water, wind in the trees and far traffic, made the first time it is needed */
 function beds() {
   if (!ctx || !bed && !on.surf && !on.rain && on.scene !== 'park') return; wash ??= water(7);
-  bed ??= { surf: loop(wash, amb, ['lowpass', 520]), rain: loop(wash, amb, ['highpass', 700], ['lowpass', 7500]), low: loop(wash, amb, ['bandpass', 260]), trees: loop(wash, amb, ['highpass', 500], ['lowpass', 3200]), road: loop(wash, amb, ['highpass', 70], ['lowpass', 190]), drops: loop(water(6, 260), amb) };
+  bed ??= { creek: loop(wash, amb, ['highpass', 710], ['lowpass', 3550]), surf: loop(wash, amb, ['lowpass', 520]), rain: loop(wash, amb, ['highpass', 700], ['lowpass', 7500]), low: loop(wash, amb, ['bandpass', 260]), trees: loop(wash, amb, ['highpass', 500], ['lowpass', 3200]), road: loop(wash, amb, ['highpass', 70], ['lowpass', 190]), drops: loop(water(6, 260), amb) };
+  fade(bed.creek, on.scene === 'park' ? on.creek * .17 : 0);
   fade(bed.surf, on.scene === 'course' ? .12 * on.surf : 0); fade(bed.rain, .13 * on.rain); fade(bed.low, .07 * on.rain); fade(bed.drops, .07 * on.rain); const park = on.scene === 'park'; fade(bed.trees, park ? .04 : 0); fade(bed.road, park ? .035 : 0);
 }
 const set = (k, v) => { if (v === on[k] || v && Math.abs(v - on[k]) < .03) return; on[k] = v; beds(); };
-const api = { start, dusk: false, volume(v) { vol = v; if (out) fade(out.gain, v, .03); },
+const api = { start, samples, creek: v => set('creek', v), dusk: false, volume(v) { vol = v; if (out) fade(out.gain, v, .03); },
   surf: v => set('surf', v), rain: v => set('rain', v), scene: v => set('scene', v) }; // surf is only heard on the course; safe to call every frame
 for (const k in S) api[k] = (...a) => { if (ctx && ctx.state === 'running' && vol > 0) S[k](...a); };
 window.Sound = api;

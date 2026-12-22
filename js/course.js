@@ -77,8 +77,16 @@ async function build(key) {
   }
   /** what a ball meets: the turf, or the water surface (height() is the bed there) */
   function ground(x, z) { if (bridges.length) { const b = deck(x, z); if (b) return b; } const t = type(x, z); if (t === 'water') return { h: waterY(x, z), nx: 0, ny: 1, nz: 0, type: t }; const h = height(x, z), l = Math.hypot(G[0], 1, G[1]); return { h, nx: -G[0] / l, ny: 1 / l, nz: -G[1] / l, type: t }; }
+  // Locate clubhouse footprints in the local coordinates of each hole. Use the
+  // same improved roof height for the renderer and for obstacle collisions.
+  const hall = { 'augusta-1': [75, 8], 'augusta-9': [-110, -441], 'bryan-18': [-102, -425] }[d.id];
+  const buildings = !hall ? d.buildings : d.buildings.map(b => {
+    const x = b.p.reduce((a, p) => a + p[0], 0) / b.p.length;
+    const z = b.p.reduce((a, p) => a + p[1], 0) / b.p.length;
+    return Math.hypot(x - hall[0], z - hall[1]) < 4 ? { ...b, clubhouse: true, h: Math.max(8.2, b.h) } : b;
+  });
   return { id: d.id, course: true, sea, ponds: d.ponds || [], bridges, region: d.region || 'coast', waterY, X0, Z0, W, D, height, type, ground, smooth, hole: d.hole, pin: k => { const p = d.hole.pins[(k || 0) % d.hole.pins.length]; return { x: p[0], z: p[1], h: height(p[0], p[1]) }; },
-    codes, tw, th, res, H, hw, hh, hres, trees: d.trees, buildings: d.buildings, geo: d.geo, macro: rgb && { w: d.macro.w, h: d.macro.h, rgb: undiff(rgb, d.macro.w, d.macro.h) } };
+    codes, tw, th, res, H, hw, hh, hres, trees: d.trees, buildings, geo: d.geo, macro: rgb && { w: d.macro.w, h: d.macro.h, rgb: undiff(rgb, d.macro.w, d.macro.h) } };
 }
 /** surrounding country, geographic (row 0 north, samples at cell centres); colour is stored at half size, 6 bits */
 async function buildFar(key) {

@@ -125,6 +125,11 @@ function roster(storage, scores, main) {
     const p = { name, color, outfit, appearance: appearance(data.appearance), equipment: equipment(data.equipment),
       controls: controls(data.controls || main), omit: Array.isArray(data.omit) ? data.omit.filter(k => !required(k)) : [],
       stats: { shots: 0, putts: 0, longest: 0, clubs: {}, ...data.stats } };
+    // Older saved bags can hide Matt's stock hybrid. Restore it once, keeping later edits.
+    if (scores.key(name) === scores.key(scores.MATT)) {
+      if (!data.hybridRestored) p.omit = p.omit.filter(id => id !== '21H');
+      p.hybridRestored = true;
+    }
     list.push(p); return p;
   }
   try { for (const data of JSON.parse(storage().getItem(KEY) || '[]')) add(data.name, data); } catch { }

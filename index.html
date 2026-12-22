@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -74,6 +74,7 @@
     <button id="ballMap" hidden aria-label="See all players’ balls" title="See all players’ balls"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 9V4H9 M11 4H16V9 M16 11V16H11 M9 16H4V11"/></svg></button>
   </aside>
 
+  <button id="replayShot" hidden title="Replay shot (P)"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9a7 7 0 1 1 1 5 M3 3v6h6"/></svg>Replay</button>
   <div id="call" role="status"></div>
   <div id="swing" aria-live="polite"></div>
 
@@ -107,8 +108,16 @@
 
 <p id="caption" aria-live="off"></p>
 
+<section id="replayTV" hidden aria-label="Shot replay">
+  <div>
+    <strong>Replay</strong><span id="replayLabel"></span>
+    <select id="replaySpeed" aria-label="Replay speed"><option value=".25">¼×</option><option value="0.5">½×</option><option value="1">1×</option><option value="2">2×</option></select>
+    <button id="replayStop">Exit replay</button>
+    <progress max="1" value="0" aria-label="Replay progress" id="replayProgress"></progress>
+  </div>
+</section>
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=28"></script>
+<script src="js/boot.js?v=29"></script>
 </body>
 </html>

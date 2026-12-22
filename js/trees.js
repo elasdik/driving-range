@@ -100,8 +100,11 @@ const NEARV = `attribute vec4 iPos, iScl, iA, iB, iC, aDir, aNrm, aux; uniform f
   vec3 treeVertex(vec3 eye){
     float s = sin(iPos.w), c = cos(iPos.w), d = length(tree3.xy - iPos.xz), K = mix(1., lod.z, smoothstep(lod.x, lod.y, d)), y = position.y, g = length(wind) * .25 + .5; vec3 k = iScl.yxy, w; vN = normalize(turn(normal / k, s, c)); vT = normalize(turn(aDir.xyz * k, s, c)); vAux = aux; fade = vec2(iScl.w, 1.); lev = ${LEV}; cA = vec4(iA.rgb, iScl.z); cB = iB.rgb; cC = iC.rgb;
     w = turn(position * k, s, c) + iPos.xyz; w.xz += vec2(sin(time * 1.1 + iPos.x + y * 2.), cos(time * .9 + iPos.z + y * 2.3)) * .005 * g * y * y * iScl.x;
-    if (aNrm.w > .5) { vec3 v = eye - w; float far = length(v), ph = aux.y * 40. + iPos.x, size = aDir.w * .12 * iScl.x * smoothstep(K * 1.07, K * 1.07 - .07, aux.y) * pow(K, -.40); v /= far; float along = dot(v, vT); vT = normalize(vT - v * along * .6 * smoothstep(.5, 1., abs(along))); v = normalize(v - vT * dot(v, vT)); vec3 n = turn(aNrm.xyz, s, c); n = normalize(n - vT * dot(n, vT)); n = normalize(n * (dot(n, v) < 0. ? -1. : 1.) + v * .75); vX = cross(vT, n); vec2 e = uv - vec2(.5, 0.);
-      w += (vX * (e.x * 1.1 + sin(time * 2.3 + ph) * .018 * g * uv.y) + vT * (uv.y * 1.1 - .05) + n * (sin(time * 1.7 + ph * 1.3) * .022 * g * uv.y - e.x * e.x * .5)) * size; cC *= 1. + iC.w * vec3(.2, 0., -.28); float cell = floor(aux.w * 16. + .5); vUv2 = vec4((vec2(mod(cell, cells.x), cells.y - 1. - floor(cell / cells.x)) + mix(vec2(.004), vec2(.996), uv)) / cells, 1., 0.); fade.y = smoothstep(1.2, 3.2, far); }
+    // Branch-scale bending follows the wind. Individual tips flutter out of phase.
+    float branch = sin(dot(position.xz, vec2(13., 19.)) + iPos.x + time * 1.52);
+    w.xz += wind * (.008 + .005 * branch) * y * y * iScl.x;
+    if (aNrm.w > .5) { vec3 v = eye - w; float far = length(v), ph = aux.y * 40. + iPos.x + dot(position.xz, vec2(127., 47.)), size = aDir.w * .12 * iScl.x * smoothstep(K * 1.07, K * 1.07 - .07, aux.y) * pow(K, -.40); v /= far; float along = dot(v, vT); vT = normalize(vT - v * along * .6 * smoothstep(.5, 1., abs(along))); v = normalize(v - vT * dot(v, vT)); vec3 n = turn(aNrm.xyz, s, c); n = normalize(n - vT * dot(n, vT)); n = normalize(n * (dot(n, v) < 0. ? -1. : 1.) + v * .75); vX = cross(vT, n); vec2 e = uv - vec2(.5, 0.);
+      w += (vX * (e.x * 1.1 + (sin(time * 2.3 + ph) + .4 * sin(time * 6.4 + ph * 3.)) * .029 * g * uv.y) + vT * (uv.y * 1.1 - .05) + n * (sin(time * 1.7 + ph * 1.3) * .022 * g * uv.y - e.x * e.x * .5)) * size; cC *= 1. + iC.w * vec3(.2, 0., -.28); float cell = floor(aux.w * 16. + .5); vUv2 = vec4((vec2(mod(cell, cells.x), cells.y - 1. - floor(cell / cells.x)) + mix(vec2(.004), vec2(.996), uv)) / cells, 1., 0.); fade.y = smoothstep(1.2, 3.2, far); }
     else { fade.y = smoothstep(.3, 1., length(eye - w)); vX = normalize(cross(vT, vN)); vUv2 = vec4(uv.x, uv.y * iScl.x / 22., 0., floor(aux.w * 4. + .5)); }
     return w; }`;
 const NEARF = `uniform sampler2D N0, N1, barkT; uniform float barks; varying vec4 vUv2, vAux, cA; varying vec3 vN, vT, vX, wp, cB, cC; varying vec2 fade; varying float lev; ${LEAF}`, NEARVS = { '#include <common>': '#include <common>\n' + NEARV, '#include <begin_vertex>': 'vec3 transformed = wp = treeVertex(cameraPosition);' };
@@ -118,7 +121,7 @@ function nearMaterials(w, p) { // the one you see, and the one that throws the s
 
 /* ---- the trees of one place. By shadow map size: how far the models reach and how many, where their cards thin out (from, to, share left), how far off they still throw real shadows, and which of the three lists does that */
 const NEAR = { 4096: { r: 150, n: 420, lod: [8, 80, .24], cast: 60, shade: 1 }, 2048: { r: 70, n: 110, lod: [-14, 38, .24], cast: 36, shade: 2 } };
-const reach = w => NEAR[w.q.shadow] || (w.course ? null : { r: 60, n: 20, lod: [30, 60, .6], cast: 45, shade: 1, part: 'palm' });
+const reach = w => w.q.ultra ? { r: 190, n: 540, lod: [12, 96, .33], cast: 70, shade: 1 } : NEAR[w.q.shadow] || (w.course ? null : { r: 60, n: 20, lod: [30, 60, .6], cast: 45, shade: 1, part: 'palm' });
 class Grove {
   constructor(w, region) {
     this.w = w; this.region = region; this.lists = []; this.p = pack(region); const u = w.uni.tree3 ??= { value: new THREE.Vector4() }; u.value.set(0, 0, -2, -1); this.near = reach(w); this.group = new THREE.Group(); w.scene.add(this.group); this.farM = farMaterial(w, this.p); if (this.near) this.nearM = nearMaterials(w, this.p); this.stub(); this.ready = this.fetch();

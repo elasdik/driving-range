@@ -25,6 +25,27 @@ h1{font:700 clamp(44px,6.4vw,84px)/.92 var(--num);margin:0;letter-spacing:-.005e
 #modes button:hover,#modes button:focus-visible{background:var(--ball)}#modes button:hover span{color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap}#title .row{width:max-content;max-width:calc(100vw - 2*max(24px,5vw))}.quiet{background:rgba(246,245,239,.16);color:var(--paper)}.quiet:hover{background:rgba(246,245,239,.3)}
 
+/* Keep the green and landing area clear during play and replay. */
+#replayShot{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:var(--pad);display:flex;align-items:center;gap:7px;background:#112e26e8;color:white;border:1px solid #ffffff54;min-height:44px;padding:0 15px}
+#replayShot[hidden],#replayTV[hidden]{display:none}
+#replayTV{position:fixed;inset:0;z-index:8;display:flex;align-items:flex-end;justify-content:center;padding:12px 10px max(12px,env(safe-area-inset-bottom));touch-action:none}
+#replayTV>div{background:#0c261fef;color:white;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;border-radius:10px;padding:9px 12px;width:min(100%,530px);box-shadow:0 4px 18px #09211342}
+#replayTV strong{font:700 20px var(--num);letter-spacing:.06em;text-transform:uppercase;color:#ffda4f}
+#replayLabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+#replayTV :is(button,select){width:auto;min-height:42px;border:0;border-radius:6px;font:600 16px Barlow,sans-serif;padding:6px 12px;background:var(--paper);color:#183227}
+#replayTV select{background:#305246;color:#fff;padding:6px}
+#replayProgress{grid-column:1/-1;height:3px;accent-color:var(--ball);width:100%;border:0}
+.replaying :is(#hud,#caption){visibility:hidden}
+body.flying.tv #mapBox{opacity:.72}
+body.flying.tv #monitor dl{display:none}
+body.flying.tv #monitor{background:#faf9f1e6}
+@media(max-width:680px),(max-height:480px){
+  #replayShot{bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:4}
+  body.flying:has(#replayShot:not([hidden])) #swing{visibility:hidden}
+  #replayTV>div{gap:7px;padding:8px}
+  #replayTV strong{font-size:17px}
+  #replayTV :is(button,select){font-size:15px;padding:6px 8px}
+}
 #hud{position:fixed;inset:0;pointer-events:none}#hud button{pointer-events:auto}
 #top{position:absolute;top:max(14px,env(safe-area-inset-top));left:var(--pad);right:var(--pad);display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .chip{background:var(--paper);border-radius:6px;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px}

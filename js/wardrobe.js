@@ -94,6 +94,7 @@ function garment(matt, id) {
   const q = vest ? P.q.filter((_, i) => !P.arm[i >> 2]) : P.q, nmap = cache['n' + from] ??= Golf.tex(d.n, false, false, max), shade = cache['s' + from] ??= Golf.tex(d.s, true, false, max), out = { id, neck: d.neck, meshes: [], ready: [nmap.ready, shade.ready], hem: Infinity, end: { puff: .99, wind: .99, zip: .865, tee: .39, vest: 0 }[id] };
   for (let v = 1; v < low.length; v += 3) out.hem = Math.min(out.hem, low[v]);
   const main = threads(new THREE.MeshPhysicalMaterial({ map: shade, normalMap: nmap, side: D2, ...look }), t, d.m, k), add = (g, m, name) => { const o = new THREE.SkinnedMesh(g, m); o.name = 'wear-' + id + name; o.morphNames = []; o.bind(matt.mesh.skin.skeleton, new THREE.Matrix4()); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.visible = false; o.full = g.index.array; matt.group.add(o); out.meshes.push(o); return o; };
+  if (['tee', 'zip', 'wind'].includes(id)) matt.fabric(main);
   out.main = add(geometry(p, nn, P.uv, P.J, P.W, tris(q), D.bones, matt), main, '');
   // trims: every point knows its part: 0 second colour, 1 main colour, 2 lining, 3 zip tape, 4 zip
   const T = [d.trim, ...(vest ? [D.armhole] : [])].map(t => { const p = i16(t.p), f = u16(t.f), uv3 = i16(t.uv); return { p, f: vest && t === d.trim ? f.filter((_, i) => Math.abs(p[f[i - i % 4] * 3]) < .3) : f, uv: Float32Array.from({ length: p.length / 3 * 2 }, (_, i) => uv3[(i >> 1) * 3 + i % 2]), part: u8(t.part), J: u8(t.j), W: Float32Array.from(u8(t.w)) }; });

@@ -67,7 +67,15 @@ function hair(m) {
   m.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
   };
-  m.customProgramCacheKey = () => 'mattHair2'; return m;
+  // Fine fibres scatter light along the silhouette.
+  const shader = m.onBeforeCompile;
+  m.onBeforeCompile = s => {
+    shader(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+      outgoingLight += diffuseColor.rgb * .15 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.);
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'mattHair3'; return m;
 }
 /** Orthonormal basis (as quaternion) with +x along a and +y as close to b as possible. */
 function basis(a, b) {
@@ -93,6 +101,10 @@ const K = [
   { t: 1.48, p: [.14, .012, 0], py: 82, pl: 4, ps: 0, cy: 100, cl: 13, cs: 8, h: [.44, 1.66, -.22], r: .80, s: [-.63, .72, .28], f: [.39, .61, -.69], heel: .165, lk: .92, lh: 0 },
   { t: 1.75, p: [.145, .010, -.01], py: 90, pl: 2, ps: 0, cy: 112, cl: 5, cs: 3, h: [.26, 1.64, -.30], r: .60, s: [-.72, -.30, .62], f: [-.67, .73, .08], heel: .185, lk: 1, lh: 0 },
   { t: END, p: [.145, .010, -.01], py: 90, pl: 2, ps: 0, cy: 110, cl: 4, cs: 2, h: [.27, 1.60, -.29], r: .60, s: [-.70, -.36, .62], f: [-.67, .73, .08], heel: .185, lk: 1, lh: 0 }];
+function captured(track, t) {
+  const u = clamp(t * 100, 0, track.length - 1), i = Math.floor(u), next = track[i + 1] || track[i];
+  return track[i].map((v, j) => lerp(v, next[j], u - i));
+}
 const flat = { L: 0, R: 0, sx: 0, sz: 0, on: false };
 const NUM = ['py', 'pl', 'ps', 'cy', 'cl', 'cs', 'r', 'heel', 'lk', 'lh'];
 
@@ -135,6 +147,24 @@ class Golfer {
       lashes: P({ map: t.lashes, transparent: true, opacity: .54, depthWrite: false, roughness: .9, side: D2 }),
       teeth: P({ map: t.teeth, roughness: .3 }) };
     this.mats.bare = this.mats.skin;
+    // Rest-space folds run diagonally from the seams. Increase their relief
+    // as the shirt winds up with the shoulders, before skeletal deformation.
+    this.twist = { value: 0 };
+    this.fabric = m => {
+      const base = m.onBeforeCompile, key = m.customProgramCacheKey();
+      m.customProgramCacheKey = () => key + '-folds';
+      m.onBeforeCompile = s => {
+        base.call(m, s);
+        s.uniforms.fabricTwist = this.twist;
+        s.vertexShader = 'uniform float fabricTwist;\n' + s.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float rib = sin(position.y*89. + position.x*23. + position.z*31.);
+        float hem = smoothstep(.95, 1.08, position.y) * (1. - smoothstep(1.21, 1.38, position.y));
+        transformed += normal * (.0011 + .0022 * fabricTwist) * hem * rib;
+      `);
+      };
+    };
+    this.fabric(this.mats.shirt);
     for (const [k, data] of Object.entries(D.geo)) {
       const mesh = modelPart(k, data, this.mats[k], sk);
       this.group.add(mesh);
@@ -288,6 +318,27 @@ class Golfer {
     const { top, hit, end } = this.T; t = clamp(t, 0, end); if (t < top) this.back = t / top; else if (this.back < .02) this.back = 1; p ??= this.back; // straight from address into the downswing: a full one
     return this.putting ? this.putt(t, p) : t < top || p > .93 ? this.key(t) : this.partial(t, p);
   }
+  /** Move with the player's delivery. Coordinate the wrist release, shoulders and
+   * recovery with the calculated spin axis, keeping the clubhead pinned at impact. */
+  through(t, p, shot) {
+    const o = this.sample(t, p);
+    if (this.putting || !shot) return o;
+    const dt = t - this.T.hit, lift = smooth(dt, 0, .34);
+    const curve = clamp((shot.axis || 0) / 20, -1, 1);
+    const miss = Math.min(1, Math.hypot(shot.o.toe || 0, shot.o.high || 0) * 1.7);
+    const w = lift * smooth(p, .1, .72);
+    o.cy += (curve * 9 - miss * 8) * w;
+    o.py -= miss * w * 5;
+    o.p.x -= miss * w * .023;
+    o.h.y += (.10 * curve - .145 * miss) * w;
+    o.h.z -= curve * .085 * w;
+    o.q.premultiply(Q().setFromAxisAngle(Y, (-curve * .28 + miss * .22) * w));
+    o.q.multiply(Q().setFromAxisAngle(X, (curve * .35 + Math.sin(32 * dt) * miss * .15 * Math.exp(-dt * 6)) * smooth(dt, 0, .09)));
+    o.heel *= 1 - .20 * miss * lift;
+    o.r = clamp(o.r - .06 * w * miss, .52, 1);
+    o.smile = lerp(this.smile, miss > .55 ? 0 : shot.o.pure ? .4 : .14, lift * (1 - smooth(dt, .5, .85)));
+    return o;
+  }
   /** Latest timeline time to play to after a swing of this power: short swings already settle by themselves in sample(). */
   finish() { return this.T.end; }
   /** Chips and pitches: from where the club stopped down the last part of the downswing, quieter body, finish to match. */
@@ -311,8 +362,9 @@ class Golfer {
     const x = t <= top ? -A * Math.min(1, t / top / Math.max(p, .03)) : t <= hit ? -A * Math.cos((t - top) / (hit - top) * Math.PI / 2) : v / w * Math.sin(Math.min(s, Math.PI / 2));
     const up = smooth(t, 1.25, end), th = Math.asin(x / 1.31) / rad, gap = .007 * clamp((hit - t) / (hit - top), 0, 1);
     const tip = this.headAt.clone().add(V(x - gap, .0015 + x * x / 5.2, -x * x * .13)), h = this.address.clone().add(V(x * .39, 0, -x * x * .05)), d = tip.clone().sub(h).normalize();
+    const [hip, turn, shift] = window.SwingCapture ? captured(SwingCapture.putt, t) : [0, 0, 0];
     const f = V(1, 0, -x * .26).applyAxisAngle(Z, Math.atan2(d.x, -d.y)); // square to a slightly curved path, lofted by the rock of the shoulders
-    return { p: V(x * -.03, 0, 0), h: tip.clone().addScaledVector(d, -this.spec.len), q: basis(d, f), tip, fix: V(), near: 1, py: th * .08, pl: 35 - 2 * up, ps: 0, cy: th * 1.35, cl: 38 - 2 * up, cs: 4, r: 1, heel: 0, lk: up * .95, lh: 0, bend: this.bend };
+    return { p: V(x * -.03 + shift * p * .45, 0, 0), h: tip.clone().addScaledVector(d, -this.spec.len), q: basis(d, f), tip, fix: V(), near: 1, py: th * .06 + hip * p * .18, pl: 35 - 2 * up, ps: 0, cy: th * 1.12 + turn * p * .26, cl: 38 - 2 * up, cs: 4, r: 1, heel: 0, lk: up * .95, lh: 0, bend: this.bend };
   }
   /** Pose of the full swing at time t (cubic Hermite through the keys). */
   key(t) {
@@ -322,6 +374,28 @@ class Golfer {
     const H = (A, B, C, D) => { const m0 = still(b) ? 0 : (C - A) / (c.t - a.t) * dt, m1 = still(c) ? 0 : (D - B) / (d.t - b.t) * dt; return (2 * u3 - 3 * u2 + 1) * B + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * C + (u3 - u2) * m1; };
     const o = { p: V(), h: V(), q: Q() }; NUM.forEach(n => o[n] = H(a[n], b[n], c[n], d[n]));
     for (const n of ['p', 'h']) for (const x of 'xyz') o[n][x] = H(a[n][x], b[n][x], c[n][x], d[n][x]);
+    // Blend measured shifts and rotations with the calibrated club delivery.
+    // Keep the wrist path fixed around contact so every club still meets the ball.
+    if (window.SwingCapture) {
+      const [hips, shoulders, shift, lift, lateral, height, heel] = captured(SwingCapture.full, t);
+      const open = smooth(Math.abs(t - HIT), .01, .16);
+      const k = smooth(t, 0, .21) * (.30 + .70 * open);
+      // Scale the backswing to the hard 5-iron rotation means of the
+      // professional group in Meister et al., Table 3. The hips unwind first.
+      const transition = smooth(t, .93, 1.16);
+      const pelvis = hips * lerp(46 / 51, 1, transition);
+      const torso = shoulders * lerp(99 / 78, .89, transition);
+      o.py = lerp(o.py, pelvis, .71 * k);
+      o.cy = lerp(o.cy, torso, .68 * k);
+      const hit = 1 - smooth(Math.abs(t - HIT), .002, .085);
+      o.cy = lerp(o.cy, o.py - 33, hit);
+      o.p.x = lerp(o.p.x, shift * (shift < 0 ? .32 : .76), .55 * k);
+      o.p.y += clamp(lift, -.014, .012) * k;
+      o.heel = lerp(o.heel, Math.max(0, heel * 1.21), .63 * k);
+      const hand = k * open * .32;
+      o.h.x = lerp(o.h.x, this.address.x + lateral * 1.27, hand);
+      o.h.y = lerp(o.h.y, this.address.y + height * 1.12, hand);
+    }
     const near = (q, r) => q.dot(r) < 0 ? new THREE.Quaternion(-q.x, -q.y, -q.z, -q.w) : q, qb = b.q, qa = near(a.q, qb), qc = near(c.q, qb), qd = near(d.q, qc);
     for (const x of 'xyzw') o.q[x] = H(qa[x], qb[x], qc[x], qd[x]); o.q.normalize();
     const w = smooth; o.near = 1 - w(Math.min(t, Math.abs(t - HIT)), .03, .16); o.fix = this.miss.a.clone().multiplyScalar(1 - w(t, 0, .25)).addScaledVector(this.miss.h, 1 - w(Math.abs(t - HIT), 0, .16)); o.bend = this.bend * (1 - w(t, 1.2, 1.6)); return o;
@@ -331,6 +405,7 @@ class Golfer {
   place(name) { const i = this.idx[name], p = this.rest[i].parent, a = this.rest[p].head, b = this.rest[i].head; return this.pos[i].set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).applyQuaternion(this.world[p]).add(this.pos[p]); }
   /** live: {lookAt, lookW} lets the game steer his head */
   pose(o, live = {}) {
+    this.twist.value = clamp(Math.abs(o.cy - o.py) / 45, 0, 1);
     if (this.mesh.bare) { this.mesh.bare.visible = !!o.stand; this.mesh.glove.visible = !o.stand; }
     this.club.visible = !o.stand;
     const U = this.foot.on && this.foot, m = U ? (U.L + U.R) / 2 : 0; this.last = o;
@@ -416,9 +491,9 @@ class Golfer {
       const c = this.contact[s], { ankle, Qf } = feet[s], U = this.foot, f = this.R('toe1-1.' + s).sub(this.R('foot.' + s)).applyQuaternion(Qf), lift = s === 'L' ? o.lh : o.heel;
       c.position.set(ankle.x + f.x * .45, (U.on ? U[s] + U.sz * this.step : 0) + .004, ankle.z + f.z * .45); c.quaternion.setFromAxisAngle(Y, Math.atan2(f.x, f.z)); if (U.on) c.quaternion.premultiply(Q().setFromUnitVectors(Y, V(-U.sx, 1, -U.sz).normalize())); /* lies on the slope */ c.material.opacity = .6 * clamp(1 - (lift || 0) / .1, 0, 1); c.visible = c.material.opacity > .01;
     }
-    const expression = lerp(this.smile, o.smile ?? this.smile, o.ease ?? 1);
+    const expression = clamp(lerp(this.smile, o.smile ?? this.smile, o.ease ?? 1) + .017 * Math.sin(this.time * 2.4), 0, 1);
     for (const m of this.expressionMeshes) {
-      m.morphNames.forEach((n, i) => { m.morphTargetInfluences[i] = n === 'smile' ? expression : this.blinkV || 0; });
+      m.morphNames.forEach((n, i) => { m.morphTargetInfluences[i] = n === 'smile' ? expression : Math.max(this.blinkV || 0, .075 * (o.lk || 0) * (1 - expression)); });
     }
     this.mats.face.smile.value = clamp(this.mesh.face.morphTargetInfluences[0], 0, 1);
   }
@@ -510,7 +585,7 @@ class Golfer {
       return;
     }
     const h = this.hand[s], ax = h.f.clone().cross(h.n).normalize(), C = { 2: [52, 62, 34], 3: [64, 66, 38], 4: [68, 68, 38], 5: [66, 66, 38] }, fist = clamp((k - 1) / .15, 0, 1);
-    for (let i = 2; i <= 5; i++) { let sum = 0; for (let j = 1; j <= 3; j++) { const n = `finger${i}-${j}.${s}`; this.place(n); sum += C[i][j - 1] * k + fist * [10, 24, 24][j - 1]; this.world[this.idx[n]].copy(Qw).multiply(Q().setFromAxisAngle(ax, sum * rad)); } }
+    for (let i = 2; i <= 5; i++) { let sum = 0; for (let j = 1; j <= 3; j++) { const n = `finger${i}-${j}.${s}`; this.place(n); sum += C[i][j - 1] * k * (shaft ? 1 + (press - .4) * .13 - (i === 2 && s === 'R' ? .07 : 0) : 1) + fist * [10, 24, 24][j - 1]; this.world[this.idx[n]].copy(Qw).multiply(Q().setFromAxisAngle(ax, sum * rad)); } }
     if (shaft) {
       // Lay each thumb down the grip with the pad on the shaft.
       const lead = s === 'L', tip = V(lead ? .142 : .215, lead ? .004 : .012, .019).applyQuaternion(shaft).add(this.club.position);

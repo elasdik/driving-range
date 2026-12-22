@@ -29,13 +29,56 @@ const BASE = {
 const WET = { '-1': [1.08, .95, .8, .8], 0: [1, 1, 1, 1], 1: [.78, 1.02, 1.3, 1.35], 2: [.45, 1.05, 1.5, 2.1] };
 const TURF = {}, COND = { wet: 0, rain: false, drag: 1, spin: 1 };
 /** wet -1 firm, 0 normal, 1 soft, 2 soaked. Rain thickens the drag and lubricates the face. {0, false} is the calibrated baseline. */
-function setConditions({ wet = 0, rain = false } = {}) {
+// Gameplay presets in feet. These are course character, not measured daily readings.
+const GREEN_PACE = { augusta: 11.8, pebble: 11, champions: 10.8, bryan: 10, beachwood: 9.4, gillespie: 9.2, pine: 9.6, meadowlands: 10.4, national: 10.2, oaks: 10.5, crooked: 9.7 };
+function setConditions({ wet = 0, rain = false, course, greenSpeed = 0 } = {}) {
   wet = Math.max(-1, Math.min(2, Math.round(wet))); Object.assign(COND, { wet, rain: !!rain, drag: rain ? 1.035 : 1, spin: rain ? .93 : 1 }); const [e, mu, soft, roll] = WET[wet];
-  for (const k in BASE) { const t = { ...BASE[k] }; if (GRASS.has(k)) { t.e *= e; t.mu *= mu; t.soft *= soft; t.roll = k === 'green' ? stimpRoll(STIMP[wet]) : t.roll * roll; } TURF[k] = t; }
+  COND.stimp = Math.max(7, Math.min(13, (greenSpeed || GREEN_PACE[course] || 10) * STIMP[wet] / 10));
+  for (const k in BASE) { const t = { ...BASE[k] }; if (GRASS.has(k)) { t.e *= e; t.mu *= mu; t.soft *= soft; t.roll = k === 'green' ? stimpRoll(COND.stimp) : t.roll * roll; } TURF[k] = t; }
 }
-const GRASS = new Set(['fairway', 'tee', 'green', 'fringe', 'rough', 'ob', 'heavy']), stimp = () => STIMP[COND.wet]; setConditions();
+const GRASS = new Set(['fairway', 'tee', 'green', 'fringe', 'rough', 'ob', 'heavy']), stimp = () => COND.stimp; setConditions();
 
 const HOLE = .054, CATCH = 1.63; // hole radius (m); fastest dead-centre ball that still drops (m/s, Holmes 1991)
+/** Average the stance plane over a club length, avoiding isolated bumps at the ball.
+ * Up is the slope toward the target. Cross rises away from a right-hander's feet. */
+function stance(site, at, aim, lie, buried = 0) {
+  if (lie === 'tee' || lie === 'green' || !site) return {};
+  const a = aim * rad, x = Math.sin(a), z = -Math.cos(a);
+  const rise = (u, v) => {
+    const h = d => site.height(at.x + u * d, at.z + v * d);
+    return Math.max(-.25, Math.min(.25, (h(.56) - h(-.56)) / 1.12));
+  };
+  const grain = .5 + .27 * Math.sin(.58 * at.x + .24 * at.z) + .23 * Math.cos(.91 * at.z - .36 * at.x);
+  const depth = lie === 'rough' ? grain : lie === 'heavy' ? .45 + grain * .55 : 0;
+  return { up: rise(x, z), cross: rise(-z, x), depth, buried: lie === 'sand' ? buried : 0 };
+}
+
+/** Rasterize the lee of each crown once per wind direction. Gusts are sampled along
+ * the flight so a predicted shot and an actual swing see the same moving air. */
+function windField(site, wind, foliage = 1) {
+  const speed = Math.hypot(wind.x, wind.z);
+  if (!speed) return wind;
+  const dx = wind.x / speed, dz = wind.z / speed, shade = new Map();
+  const cell = (x, z) => Math.floor(x / 5) * 4096 + Math.floor(z / 5);
+  for (const [x, z, h, , width] of site.trees || []) {
+    if (h < 3) continue;
+    for (let d = 0; d < h * 1.8; d += 4) {
+      const roof = h - d * .54;
+      for (let j = -1; j <= 1; j++) {
+        const r = j * Math.min(width || h * .21, 4);
+        const k = cell(x + dx * d - dz * r, z + dz * d + dx * r);
+        shade.set(k, Math.max(shade.get(k) || 0, roof));
+      }
+    }
+  }
+  return { ...wind, factor(x, z, height, t) {
+    const canopy = shade.get(cell(x, z)) || 0;
+    const lee = Math.min(1, Math.max(0, (canopy - height) / 7));
+    const gust = Math.sin(t * 1.37 + x * .047 + z * .026) * .105 + Math.sin(t * .68 - z * .04) * .055;
+    return (1 + gust) * (1 - .52 * foliage * lee);
+  } };
+}
+
 /** One ball. ground: a site ({height, ground}, quicker) or a function (x, z) -> {h, nx, ny, nz, type}; wind is m/s at 10 m height. */
 class Ball {
   constructor(p, v, w, ground, wind = v3(0, 0, 0)) {
@@ -46,7 +89,7 @@ class Ball {
   sub(h) {
     this.t += h; const p = this.p, v = this.v, w = this.w, x0 = p.x, y0 = p.y, z0 = p.z;
     if (this.state === 'air') {
-      const W = this.wind; let wx = 0, wy = 0, wz = 0; if (W.x || W.y || W.z) { const hgt = Math.max(0, y0 - this.height(x0, z0)), shear = Math.min(1.25, Math.pow(Math.max(hgt, .5) / 10, .16)); wx = W.x * shear; wy = W.y * shear; wz = W.z * shear; }
+      const W = this.wind; let wx = 0, wy = 0, wz = 0; if (W.x || W.y || W.z) { const hgt = Math.max(0, y0 - this.height(x0, z0)), shear = Math.min(1.25, Math.pow(Math.max(hgt, .5) / 10, .16)); const factor = shear * (W.factor ? W.factor(x0, z0, hgt, this.t) : 1); wx = W.x * factor; wy = W.y * factor; wz = W.z * factor; }
       accel(v.x, v.y, v.z, w, wx, wy, wz); const mx = v.x + ax * h / 2, my = v.y + ay * h / 2, mz = v.z + az * h / 2; accel(mx, my, mz, w, wx, wy, wz); // midpoint
       p.x += mx * h; p.y += my * h; p.z += mz * h; v.x += ax * h; v.y += ay * h; v.z += az * h; const d = Math.exp(-AERO.decay * h); this.w = mul(w, d); if (p.y > this.apex) this.apex = p.y;
       this.hitPin(x0, y0, z0); const gap = p.y - this.height(p.x, p.z) - R; if (gap <= 0) {
@@ -61,6 +104,11 @@ class Ball {
     if (!this.carry) { const d = add(this.p, this.start, -1); this.carry = { x: this.p.x, z: this.p.z, dist: Math.hypot(d.x, d.z), t: this.t }; this.landAngle = Math.asin(Math.min(1, vn0 / sp)) / rad; this.landSpeed = sp; }
     if (this.pin && sp < 14 && vn0 > .35 * sp && Math.hypot(this.p.x - this.pin.x, this.p.z - this.pin.z) < HOLE * .85) return this.drop(); // straight in on the fly
     this.events.push({ type: 'bounce', lie: g.type, speed: vn0, p: { ...this.p } }); this.bounces++; if (g.type === 'water') { this.state = 'water'; return; }
+    // A steep first landing can plug in a bunker. Shallow runners still skip through.
+    if (g.type === 'sand' && this.bounces === 1 && vn0 > 12 && vn0 > sp * .69) {
+      this.buried = Math.min(1, .34 + (vn0 - 12) / 19);
+      return this.rest();
+    }
     if (T.wild) { const r = k => { const s = Math.sin(this.p.x * 127.1 * k + this.p.z * 311.7) * 43758.5; return (s - Math.floor(s) - .5) * 2 * T.wild; }; n.x += r(1); n.z += r(1.7); n = mul(n, 1 / len(n)); if (dot(this.v, n) > -.2 * vn0) n = v3(g.nx, g.ny, g.nz); } // which facet it finds depends only on the spot
     // Penner: a steep, fast ball digs in, which effectively tips the turf back towards it
     let tan = add(this.v, n, -dot(this.v, n)); const ts = len(tan); if (ts > .01 && T.soft) { const phi = Math.atan2(ts, vn0) / rad, th = Math.min(22, 15.4 * (sp / 18.6) * (phi / 44.4)) * T.soft * rad * .95, b = mul(tan, -1 / ts); n = v3(n.x * Math.cos(th) + b.x * Math.sin(th), n.y * Math.cos(th) + b.y * Math.sin(th), n.z * Math.cos(th) + b.z * Math.sin(th)); }
@@ -168,6 +216,11 @@ function launch(id, o) {
   const L = LIE[o.lie] || LIE.fairway, long = Math.max(0, Math.min(1, (48 - sl) / 33)), rnd = o.rng && L[4] ? k => (o.rng() + o.rng() - 1) * L[4] * k : () => 0; let lieV = 1 - (L[0] + (L[1] - L[0]) * long) * (1 + rnd(.8)), lieS = L[2] * (1 + rnd(.35));
   if ((o.lie === 'rough' || o.lie === 'ob') && o.rng && sl > 24 && o.rng() < .15) { lieV = 1.01; lieS = .5; } // flier: grass between face and ball, hardly any spin
   const splash = o.lie === 'sand' ? (1 - long) * Math.max(0, Math.min(1, (.85 - (o.power ?? 1)) / .45)) : 0; lieV *= 1 - .38 * splash; // a soft swing with a wedge from a bunker takes sand: high, short, and it needs a bigger swing
+  const { up = 0, cross: bank = 0, depth = 0, buried = 0 } = o.stance || {};
+  const slope = Math.atan(up) / rad;
+  const side = -Math.atan(bank) / rad * Math.min(.78, sl / 72);
+  lieV *= (1 - depth * (.035 + long * .10)) * (1 - buried * (.23 + .32 * long)) * (1 - Math.abs(up) * .22);
+  lieS *= (1 - depth * .23) * (1 - buried * .53);
   const gear = o.gear;
   const loss = (1 - .085 * toe * toe * (gear?.miss ?? 1)) * (wood ? 1 - .05 * hi * hi : (1 - .30 * fat ** 1.4) * (1 - .07 * thin * thin)), ball = cs * sm * loss * lieV, slow = 1 - Math.min(power, 1);
   let la = la0 + (1 - pace) * (wood ? 12 : 8) + slow * (wood ? 5 : 3) + ht * (wood ? 2.6 : 3.4) + (wood ? hi * 1.9 : -thin * 8 + fat * 1.5) + L[3] + 13 * splash + rnd(2), spin = sp0 * Math.pow(pace * power, .85) * (1 + ht * (wood ? .10 : .07)) * (wood ? 1 - hi * .17 : (1 - .35 * fat) * (1 - .18 * thin)) * lieS * COND.spin;
@@ -175,8 +228,8 @@ function launch(id, o) {
     la += gear.launch + (!wood && sl < 50 ? gear.lift : 0);
     spin *= 1 + (gear.spin - 1) * (1 - .55 * long);
   }
-  la = Math.max(2, la); const face = o.face || 0, path = o.path || 0, kf = wood ? .85 : .76, dir = (o.aim || 0) + face * kf + path * (1 - kf) + (wood ? toe * .9 : 0) + rnd(2.5);
-  let axis = Math.atan(Math.sin((face - path) * rad) / Math.sin((sl + ht * 2) * rad)) / rad; if (wood) axis -= toe * 9; axis = Math.max(-55, Math.min(55, axis)); // gear effect
+  la = Math.max(2, la + slope * .74 - 7 * buried); const face = o.face || 0, path = o.path || 0, kf = wood ? .85 : .76, dir = (o.aim || 0) + side + face * kf + path * (1 - kf) + (wood ? toe * .9 : 0) + rnd(2.5);
+  let axis = Math.atan(Math.sin((face - path) * rad) / Math.sin((sl + ht * 2) * rad)) / rad; axis += side * .72; if (wood) axis -= toe * 9; axis = Math.max(-55, Math.min(55, axis)); // gear effect
   return { clubSpeed: cs, ballSpeed: ball, launch: la, spin, axis, dir, smash: ball / cs, face, path, attack };
 }
 /** Launch numbers (mph, deg, rpm) -> velocity and spin vectors in SI */
@@ -203,10 +256,11 @@ function powerFor(id, yards, opts = {}) { const max = opts.max ?? 1.1; return so
 /** Power whose shot finishes level with a target dist metres away along aim (deg), over the real ground of a site, in opts.wind (calm without it); null when out of reach. */
 function need(id, site, from, aim, dist, opts = {}) {
   const max = opts.max ?? 1.1, start = v3(from.x, site.height(from.x, from.z) + R, from.z), ax = Math.sin(aim * rad), az = -Math.cos(aim * rad);
-  return solve(p => { const b = simulate(launch(id, { ...opts, aim, power: p }), { ground: site, start, fine: .0084, wind: opts.wind }).ball.p; return (b.x - from.x) * ax + (b.z - from.z) * az - dist; }, max, Math.min(max, dist / YD / (CARRY[id] * (opts.pace ?? 1))), .4);
+  const plane = opts.stance || stance(site, from, aim, opts.lie, opts.buried);
+  return solve(p => { const b = simulate(launch(id, { ...opts, aim, stance: plane, power: p }), { ground: site, start, fine: .0084, wind: opts.wind }).ball.p; return (b.x - from.x) * ax + (b.z - from.z) * az - dist; }, max, Math.min(max, dist / YD / (CARRY[id] * (opts.pace ?? 1))), .4);
 }
 /** A ball rolling so that it would travel dist metres on a flat green now; dir in degrees, 0 = -z, + = right. The caller makes the Ball and sets state = 'roll'. */
 function putt(dist, dir = 0) { const s = Math.sqrt(2 * TURF.green.roll * dist), v = v3(Math.sin(dir * rad) * s, 0, -Math.cos(dir * rad) * s); return { v, w: v3(v.z / R, 0, -v.x / R) }; }
-const api = { MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
+const api = { stance, windField, GREEN_PACE, MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
 if (typeof module !== 'undefined') module.exports = api; else root.Phys = api;
 })(globalThis);

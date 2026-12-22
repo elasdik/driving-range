@@ -28,9 +28,17 @@ Each course saves one solo round and one group round separately in your browser.
 
 **Practice.** Choose a player, then select Driving range, Target challenge, Closest to the pin or Long drive. Fly a club its full distance on a straight line and you get fireworks.
 
+My bag lists each club’s standard carry. Older saved profiles for Matt regain the 21° hybrid once. Later edits to the bag are saved as usual.
+
 Standard carry distances in yards are driver 230, 5 wood 205, 21° hybrid 195, 24° hybrid 185, 5 iron 170, 6 iron 150, 7 iron 140, 8 iron 130, 9 iron 115, pitching wedge 100, 50° wedge 90, 54° wedge 70. They are set in `CARRY` in `js/physics.js`.
 
 **Commentary.** Rupert and Walt welcome Matt to the courses, react to his shots and trade stories over the scorecard. In multiplayer, only Matt gets the personal jokes and family stories. Each player has separate shot history, and changing turns clears the previous player’s audio and captions. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
+
+**Graphics and cameras.** Open Settings and choose **Graphics → Ultra** for denser grass, more detailed shadows, reflections on nearby water and extra edge smoothing. Changing graphics reloads the game. Automatic remains the default. Ultra reduces resolution and grass detail if the frame rate falls. Pick **Morning dew** or **Golden hour** under Time of day. **TV cameras** follows approaches and putts. **Tournament crowds** adds spectators near the green and is off by default.
+
+**Playing the lie.** Slopes affect launch, deeper rough costs speed and spin, and steep bunker landings can plug. Wind gusts vary along the flight and trees shelter low shots. Each course has an estimated green speed. Choose **Green speed** in Settings to override the base speed. Soft conditions and rain slow the greens.
+
+**Replay.** Select **Replay** after a shot, open **Menu → Replay last shot** or press **P**. Slow down to quarter speed or half speed. Exit the replay to resume play with the score and ball position unchanged. Only the most recent shot on the current hole is kept in memory.
 
 ## Controls
 
@@ -84,9 +92,21 @@ Run `node tests/commentary.test.js play 9 pine` to read a sample round at Pine K
 
 ## Checks
 
-Run `node --test tests/*.test.js` for the course, ball physics, scoring and commentary tests. With Chrome and Playwright installed, `node tests/play.test.cjs` plays real shots and a full round. Set `FULL=1` for all the courses. Run `node tests/beachwood.test.cjs` for Beachwood and the feedback form on desktop and touch screens. The test intercepts submissions so they stay out of the inbox. Run `node tests/holes.test.cjs` for the rangefinder and hole selector (desktop and phone layouts) and `node tests/aim.test.cjs` for the aim line on the map. Run `node tests/scores.test.cjs` for recording scorecards and the score book (`ONLY=desktop` runs one layout). Run `node tests/seasons.test.cjs` to exercise the touch layout, equipment and Fall settings. Run `node tests/wardrobe.test.cjs` for the clothes. Run `node tests/augusta.test.cjs` to check the Augusta tee options, hole names, seasonal blooms and a shot on 18 in a phone viewport. The browser tests accept an optional game URL and use the local game by default.
+Run `node --test tests/*.test.js` for the course, ball physics, scoring and commentary tests. With Chrome and Playwright installed, `node tests/play.test.cjs` plays real shots and a full round. Set `FULL=1` for all the courses. Run `node tests/beachwood.test.cjs` for Beachwood and the feedback form on desktop and touch screens. The test intercepts submissions so they stay out of the inbox. Run `node tests/holes.test.cjs` for the rangefinder and hole selector (desktop and phone layouts) and `node tests/aim.test.cjs` for the aim line on the map. Run `node tests/scores.test.cjs` for recording scorecards and the score book (`ONLY=desktop` runs one layout). Run `node tests/seasons.test.cjs` to exercise the touch layout, equipment and Fall settings. Run `node tests/wardrobe.test.cjs` for the clothes. Run `node tests/augusta.test.cjs` to check the Augusta tee options, hole names, seasonal blooms and a shot on 18 in a phone viewport. Run `node tests/realism.test.cjs` to check the hybrid, Ultra, green speed, crowds and replays. Set `MOBILE=1` for a touch screen using Automatic graphics. The browser tests accept an optional game URL and use the local game by default.
 
 After changing game files, run `node tools/sw_manifest.cjs` to refresh the offline cache manifest before publishing.
+
+## Motion and sound credits
+
+The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+The game adapts golf captures 64_01 and 64_11 from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) via [Bruce Hahne’s BVH conversions](https://github.com/una-dinosauria/cmu-mocap/tree/master/data/064). Run `python tools/bake_swing.py 64_01.bvh 64_11.bvh` with NumPy and SciPy to regenerate the motion tracks. These are blended with club-specific animation, using professional five-iron rotation data from [Meister et al., Table 3](https://people.stfx.ca/smackenz/courses/DirectedStudy/Articles/Meister%20-%20Rotational%20Biomechanics%20of%20the%20Elite%20Golf%20Swing.pdf#page=8) as a reference. The capture performer’s playing level is unknown.
+
+The following Freesound recordings were trimmed, high-pass filtered, normalized, faded, converted to mono and encoded as MP3 for `js/data/strikes.js`.
+
+- [Golf.wav](https://freesound.org/people/CGEffex/sounds/98334/) by CGEffex and [golf driving range NL 150423_0641 MS-ST.wav](https://freesound.org/people/klankbeeld/sounds/368451/) by klankbeeld are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [HSN golf pitch.wav](https://freesound.org/people/Bluesy1905/sounds/349325/) and [HSN golf sand wedge.wav](https://freesound.org/people/Bluesy1905/sounds/349323/) by Bluesy1905 are licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). These recordings were accessed through the [WavCaps dataset](https://huggingface.co/datasets/cvssp/WavCaps) by Mei et al. ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- [Driver hitting golf ball.wav](https://freesound.org/people/Scottrex05/sounds/593483/) by Scottrex05, [Golf Ball Putt.wav](https://freesound.org/people/lmbubec/sounds/119451/) by lmbubec and [golf_putting.wav](https://freesound.org/people/inbeeld/sounds/21878/) by inbeeld are available under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 
 ## Credits
 

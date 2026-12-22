@@ -39,7 +39,11 @@ function cards(r) {
   if (r.order !== 'scramble') return r.players;
   return [0, 2].map(i => ({ ...r.players[i], name: r.players[i].name + ' & ' + r.players[i + 1].name }));
 }
-const copyBall = ({ stroke, putts, next }) => ({ stroke, putts, next: { x: next.x, z: next.z, lie: next.lie } });
+function copyBall({ stroke, putts, next }) {
+  const saved = { x: next.x, z: next.z, lie: next.lie };
+  if (next.lie === 'sand' && next.buried) saved.buried = next.buried;
+  return { stroke, putts, next: saved };
+}
 function advance(r, n) {
   delete r.progress[n];
   r.n = nextHole(r, n) || nextHole(r) || n;
@@ -80,7 +84,9 @@ function restart(r, n) {
 }
 function settle(r, n, index, state, score) {
   const hole = r.progress[n] ??= { turn: 0, balls: [] };
-  hole.wind = { ...state.wind };
+  // Save the shared wind vector. The shelter map belongs to the loaded hole.
+  const { factor, ...wind } = state.wind || {};
+  hole.wind = wind;
   if (r.order === 'scramble') return pairShot(r, n, index, state, score);
   const player = r.players[index];
   if (score != null) {
