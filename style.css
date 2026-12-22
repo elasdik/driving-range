@@ -18,6 +18,16 @@ h1{font:700 clamp(44px,6.4vw,84px)/.92 var(--num);margin:0;letter-spacing:-.005e
 
 #title{position:fixed;inset:0;display:flex;align-items:center;background:linear-gradient(90deg,rgba(10,24,18,.80),rgba(10,24,18,.45) 38%,rgba(10,24,18,0) 60%);color:var(--paper);padding:24px max(24px,5vw)}
 #title .inner{width:min(440px,100%);display:grid;grid-template-columns:100%;gap:24px}
+#reloadGame{position:absolute;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px;padding:0 14px;background:rgba(13,41,33,.88);border:1px solid #ffffff42;color:var(--paper);font-size:15px;box-shadow:0 2px 6px #0b24191c}
+#reloadGame:hover,#reloadGame:focus-visible{background:var(--green)}
+#reloadGame:disabled{cursor:wait}
+@media(max-width:700px),(max-height:560px){
+  #reloadGame{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));font-size:14px;gap:6px;padding:0 11px}
+}
+@media(max-width:380px),(max-height:390px) and (max-width:580px){
+  #reloadGame{width:74px;padding:4px 8px;line-height:1.12;justify-content:center}
+  #reloadGame svg{display:none}
+}
 #soft{pointer-events:none;position:absolute;left:max(24px,5vw);bottom:12px;margin:0;max-width:70ch;font-size:15px;line-height:1.35}
 #modes{display:grid;gap:8px}
 #modes button{display:grid;grid-template-columns:1fr auto;gap:2px 16px;align-items:baseline;text-align:left;padding:12px 16px;min-height:64px;color:var(--ink)}

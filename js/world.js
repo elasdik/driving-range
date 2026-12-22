@@ -24,10 +24,104 @@ const HEIGHT = `uniform highp sampler2D hMap; uniform vec4 hx;
   float hAt(vec2 p){ ivec2 s = textureSize(hMap, 0); vec2 g = clamp((p - hx.xy) * hx.zw, vec2(0.), vec2(s) - 1.001); ivec2 i = ivec2(g); vec2 f = g - vec2(i);
     return mix(mix(texelFetch(hMap, i, 0).r, texelFetch(hMap, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(hMap, i + ivec2(0, 1), 0).r, texelFetch(hMap, i + ivec2(1, 1), 0).r, f.x), f.y); }
 `;
-const SKY = `uniform sampler2D map; uniform float off, rows, gain; uniform vec3 haze, tint; uniform float thick;
-  vec3 skyAt(vec3 n){ float el = asin(clamp(n.y, -1., 1.)), y = (1.5707963 - max(el, .004)) / 3.14159265; vec2 uv = vec2(atan(n.z, n.x) / 6.2831853 + .5 + off, 1. - y / rows);
-    vec3 c = texture2D(map, uv).rgb; c = pow(c, vec3(2.2)); c = c / max(1. - c, vec3(.02)) * tint * gain; return mix(haze, c, smoothstep(-.02, .10 + .30 * thick, n.y) * (.85 - .1 * thick) + .15 * (1. - thick)); }
+// The dome and the ocean sample the same atmosphere. The diffuse lighting
+// probe retains the measured HDR panorama, without the visible solar disc.
+const SKY = `
+  uniform sampler2D map, cumulus, skyNoise;
+  uniform float off, rows, gain, thick, sunShift, forecast, rose, cloudShift;
+  uniform vec3 haze, tint, sun, sunC, skyline, lowSky, highSky, cloudShade, cloudLight, glow, belt;
+  uniform vec2 flow;
+  const float TAU = 6.28318530718;
+  vec3 panorama(float az, float el, bool soften) {
+    vec2 uv = vec2(az, 1. - (.5 - max(.004, el) * (2. / TAU)) / rows);
+    vec3 c = texture2D(map, uv).rgb;
+    if (soften) {
+      // Soften JPEG block boundaries in the blue-to-white transition. Keep
+      // high contrast edges and sample the smaller phone panorama more widely.
+      vec2 dx = vec2(2.5, 1.25) / vec2(textureSize(map, 0));
+      vec2 dy = vec2(-dx.x * .5, dx.y * 2.);
+      vec3 local = (texture2D(map, uv + dx).rgb + texture2D(map, uv - dx).rgb
+                  + texture2D(map, uv + dy).rgb + texture2D(map, uv - dy).rgb) * .25;
+      c = mix(c, local, .7 * (1. - smoothstep(.027, .104, length(local - c))));
+    }
+    c = pow(c, vec3(2.2));
+    return c / max(1. - c, vec3(.02)) * tint * gain;
+  }
+
+  vec3 skyAt(vec3 n) {
+    float up = max(0., n.y), el = asin(min(1., up));
+    float az = atan(n.z, n.x) / TAU + .5 + off;
+    float mu = clamp(dot(sun, n), 0., 1.), toward = mu * mu;
+    // Curl the edges in angular space rather than screen space. The azimuth
+    // frequencies tile at the panorama seam, even as the camera turns.
+    vec2 plane = vec2(az + flow.x, el / TAU);
+    vec3 bank = texture2D(skyNoise, plane).rgb - .5;
+    vec3 curl = texture2D(skyNoise, plane * 4. + bank.rg * .004).rgb - .5;
+    vec3 tuft = texture2D(skyNoise, plane * 17. + curl.gr * .005).rgb - .5;
+    vec2 edge = (bank.xy * .007 + curl.xy * .004 + tuft.xy * .0019) * (1. - smoothstep(.962, .999, mu));
+    float relief = dot(vec3(bank.b, curl.b, tuft.b), vec3(.17, .095, .044));
+    // Align the photographed sun with the light that casts the shadows.
+    // Pin the bright core and let the distant cloud layer move around it.
+    float alignSun = smoothstep(.62, .97, mu);
+    float drift = .045 * sin(flow.x * TAU) * (1. - alignSun) * (1. - smoothstep(.5, .98, up));
+    vec2 warp = edge * (forecast < .5 ? 1. : 1.6);
+    vec3 field = panorama(az + drift + warp.x / TAU, el + sunShift * alignSun + warp.y, forecast > .5);
+    vec3 air = mix(lowSky, highSky, smoothstep(.02, .71, up));
+    air = mix(air, skyline, exp2(-up * 21.));
+    float band = 1. - smoothstep(.0, .118, abs(up - .06));
+    air = mix(air, belt, rose * band);
+    air += glow * toward * (.066 + .29 * toward * toward) * (1. - up * .75);
+
+    if (forecast < .5) {
+      // Long, translucent ice streaks above the much lower cumulus layer.
+      vec2 high = n.xz / (.14 + up) * vec2(.007, .027) + flow.y;
+      vec3 ice = texture2D(skyNoise, high).rgb - .5;
+      float strands = texture2D(skyNoise, high * 3. + ice.rg * .008).b;
+      float veil = smoothstep(.12, .59, ice.b * .65 + strands * .39 + bank.b * .12 + curl.g * .08);
+      air = mix(air, cloudLight, veil * .102 * smoothstep(.015, .235, up));
+      vec2 uv = vec2(plane.x + cloudShift + edge.x / TAU, (el * 1.58 + .024 + edge.y) / .6872234);
+      vec2 clouds = texture2D(cumulus, uv).rg;
+      float amount = smoothstep(.01, .094, up) * (1. - smoothstep(.272, .405, up));
+      float coverage = smoothstep(.06, .98, clouds.r + relief * .28);
+      float light = clamp(clouds.g / max(clouds.r, .02) + relief, .0, 1.);
+      // Lit vapour around the rim scatters light even on the shadow side.
+      float rim = 1. - texture2D(cumulus, uv + vec2(.00045, .010)).r;
+      float scatter = mix(light * light, .83, rim * .66);
+      vec3 c = mix(cloudShade, cloudLight, scatter * (1. - rose * .31));
+      c += glow * (light * .18 + rim * .52) * toward;
+      air = mix(air, min(field, vec3(1.45)), .065 + alignSun * .09);
+      air = mix(air, c, coverage * amount * (1. - smoothstep(.981, .999, mu)));
+    } else if (forecast < 1.5) {
+      // Partly cloudy. The camera faces a new bearing on every hole.
+      float lum = dot(field, vec3(.23,.68,.09));
+      float pale = 1. - smoothstep(.016, .58, (field.b - field.r) / (lum + .089));
+      float sunlit = smoothstep(.32, 1.46, lum + relief * .44);
+      vec3 clouds = mix(cloudShade, cloudLight, sunlit);
+      clouds *= .73 + .44 * min(lum, 1.1) + relief * .65;
+      float shape = max(pale, smoothstep(.61, 1.15, lum));
+      air = mix(air, mix(clouds, min(field, vec3(1.72)), .47), shape * .9);
+    } else {
+      // Low clouds and rain retain texture down to the tree line. A soft
+      // break in the cloud deck picks up the time of day through the mist.
+      float storm = step(2.5, forecast);
+      vec3 grey = mix(vec3(.51, .64, .795), vec3(.26, .334, .428), storm);
+      float density = dot(field, vec3(.28, .56, .16)) / mix(.66, .405, storm);
+      vec3 bank = grey * clamp((density - .91) * 1.38 + .88 + relief * .48, .23, 1.77);
+      air = mix(bank, air, (.12 + toward * .17) * (1. - storm * .64));
+    }
+    float nearHorizon = smoothstep(-.018, .081 + thick * .08, n.y);
+    vec3 horizon = mix(haze, lowSky, rose * .25 * (1. - toward) * (1. - thick));
+    return mix(horizon, air, nearHorizon);
+  }
 `;
+const OCEAN_SKY = `
+  varying vec2 uv0;
+  ${SKY}
+  void main(){
+    float a = (uv0.x - .5) * TAU, e = (uv0.y - .5) * .5 * TAU;
+    vec3 ray = vec3(cos(a) * cos(e), abs(sin(e)), sin(a) * cos(e));
+    gl_FragColor = vec4(min(skyAt(ray), vec3(6.)), 1.);
+  }`;
 // painted shadows only take the sun away, the sky still lights the ground
 // shadows of drifting clouds on partly cloudy days: two sizes of noise, 80 m and 27 m cells, blown along
 const CLOUD = 'float cloudAt(vec2 p){ if (cloud <= 0.) return 0.; vec2 q = p + time * vec2(2.4, .9); return cloud * smoothstep(.40, .70, textureLod(noiseT, q / 20480., 0.).r * .65 + textureLod(noiseT, q / 6900. + .5, 0.).g * .35); }';
@@ -218,32 +312,58 @@ class World {
 
   /* ---- sky dome, sun, image based light */
   sky() {
-    this.skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false, uniforms: { map: { value: null }, off: { value: 0 }, rows: { value: .5 }, haze: { value: new THREE.Color() }, tint: { value: new THREE.Color(1, 1, 1) }, gain: { value: 1 }, thick: { value: 0 }, env: { value: 0 }, sun: { value: V(0, 1, 0) }, sunC: { value: new THREE.Color(0, 0, 0) } },
+    const colors = ['haze', 'tint', 'sunC', 'skyline', 'lowSky', 'highSky', 'cloudShade', 'cloudLight', 'glow', 'belt'];
+    this.skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+      uniforms: {
+        ...Object.fromEntries(colors.map(k => [k, { value: new THREE.Color() }])),
+        map: { value: null }, cumulus: { value: null }, skyNoise: this.uni.noiseT,
+        off: { value: 0 }, rows: { value: .5 }, gain: { value: 1 }, thick: { value: 0 },
+        sunShift: { value: 0 }, forecast: { value: 0 }, rose: { value: 0 }, cloudShift: { value: 0 },
+        env: { value: 0 }, sun: { value: V(0, 1, 0) }, flow: { value: v2(0, 0) }
+      },
       vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }',
-      fragmentShader: `varying vec3 d; uniform float env; uniform vec3 sun, sunC; uniform sampler2D skyNoise; ${SKY}
+      fragmentShader: `varying vec3 d; uniform float env; ${SKY}
         void main(){
           vec3 n = normalize(d);
-          // Sample on a hemisphere, including across the panorama seam. Dither
-          // block edges at cloud scale while keeping the sun's position fixed.
-          ${this.q.flat ? 'vec3 c = skyAt(n);' : `
-          vec2 p = n.xz / (.56 + n.y * .42);
-          vec3 bank = texture2D(skyNoise, p * .53).rgb - .5;
-          vec3 wisp = texture2D(skyNoise, p * 2.4).rgb - .5;
-          vec3 puff = texture2D(skyNoise, p * 5.7).rgb - .5;
-          vec3 ray = normalize(n + bank * .006 + wisp * .0021 + puff * .0011);
-          vec3 c = skyAt(ray);
-          float contrast = smoothstep(.025, .24, n.y) * (1. - thick);
-          c = mix(c, c * (1. + bank.x * .11 + wisp.z * .05 + puff.z * .025), contrast);
-          `}
-          if (env < .5) { float mu = max(dot(n, sun), 0.), up = max(n.y, 0.); c *= mix(vec3(1.), vec3(.48, .735, 1.05), smoothstep(.015, .40, up) * (1. - thick)); float clear = smoothstep(.025, .23, up) * (1. - thick);
-          c = max(vec3(0.), mix(c, c * vec3(.64, .83, 1.), smoothstep(.045, .34, c.b - c.r) * clear));
-          c += sunC * (pow(mu, 14.) * .08 + pow(mu, 120.) * .38 + pow(mu, 900.) * 1.6 + 12. * smoothstep(.999967, .999992, mu)); } if (env > .5) c = mix(vec3(.085,.12,.045), min(c, vec3(9.)), smoothstep(-.04, .02, n.y)); gl_FragColor = vec4(c, 1.); }` });
-    this.skyMat.uniforms.skyNoise = this.uni.noiseT;
-    this.dome = new THREE.Mesh(shared.domeGeo ??= new THREE.SphereGeometry(10, 48, 32), this.skyMat); this.dome.geometry.userData.keep = true; this.dome.frustumCulled = false; this.dome.renderOrder = -1; this.scene.add(this.dome);
+          if (env > .5) {
+            vec3 light = panorama(atan(n.z,n.x) / TAU + .5 + off, asin(clamp(n.y,-1.,1.)), false);
+            gl_FragColor = vec4(mix(vec3(.085,.12,.045), min(light, vec3(9.)), smoothstep(-.04,.02,n.y)), 1.);
+            return;
+          }
+          vec3 c = skyAt(n);
+          float mu = clamp(dot(n, sun), 0., 1.);
+          float halo = pow(mu, 26.) * .10 + pow(mu, 188.) * .35 + pow(mu, 1536.) * 1.35;
+          float disk = 1. - smoothstep(.004, .0058, length(n - sun));
+          c += sunC * (halo + 11. * disk);
+          gl_FragColor = vec4(c, 1.);
+        }`
+    });
+    // Draw the dome after opaque terrain so covered pixels skip the sky shader.
+    this.dome = new THREE.Mesh(shared.domeGeo ??= new THREE.SphereGeometry(10, 48, 32), this.skyMat);
+    this.dome.geometry.userData.keep = true;
+    this.dome.frustumCulled = false;
+    this.dome.renderOrder = 100;
+    this.scene.add(this.dome);
     this.scene.fog = new THREE.FogExp2(0xffffff, .0012);
   }
   /** skies are big, so each is fetched when first used: a light one to start, then (hd) a sharp one */
-  skyFor(k, hd = '') { return shared.sky[k + hd] ??= (async () => { await Boot.load(`js/data/sky-${k}${hd}.js`); const t = tex(SKIES[k + hd].img, false); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; await t.ready; return t; })(); }
+  skyFor(k, hd = '') {
+    const key = k + hd;
+    if (shared.sky[key]) return shared.sky[key];
+    const request = shared.sky[key] = (async () => {
+      await Boot.load(`js/data/sky-${key}.js`);
+      const t = tex(SKIES[key].img, false);
+      t.wrapS = THREE.RepeatWrapping;
+      t.minFilter = THREE.LinearFilter;
+      t.generateMipmaps = false;
+      await t.ready;
+      if (!t.image) throw new Error('Cannot decode sky ' + key);
+      return t;
+    })();
+    request.catch(() => { if (shared.sky[key] === request) delete shared.sky[key]; });
+    return request;
+  }
   // Only the current HD sky needs a decoded bitmap and GPU texture. The
   // smaller sky stays ready for changing weather and for the inactive range.
   async sharpenSky() {
@@ -260,7 +380,7 @@ class World {
     try {
       const t = await request;
       if (shared.sky[key] === request && !this.dead && this.wanted === k) this.pendingSky = t;
-    } catch { if (shared.sky[key] === request) delete shared.sky[key]; }
+    } catch { /* Keep using the base panorama until the next successful load. */ }
   }
   useSky() {
     if (this.pendingSky && shared.hd === this.wanted + '-hd') {
@@ -276,16 +396,76 @@ class World {
   setTime(k) { return this.setSky({ time: k, weather: 'partly', wet: 0 }); }
   async setSky({ time, weather, wet = 0 }) {
     const T = Weather.look(time, weather, wet, this.course), k = this.wanted = T.sky, air = this.season.air; for (const q of ['sat', 'power', 'env', 'fog']) T[q] *= air[q] || 1; T.con += air.con || 0; T.sun = T.sun.map((v, i) => v * (air.tint?.[i] || 1)); this.leaves?.light(T);
-    const [sky] = await Promise.all([this.skyFor(k), this.grove.ready]); if (this.wanted !== k || this.dead) return;
-    this.time = T; const S = SKIES[k], a = T.az * rad - (this.course ? this.site.geo.rot : 0), dir = V(Math.sin(a) * Math.cos(T.el * rad), Math.sin(T.el * rad), -Math.cos(a) * Math.cos(T.el * rad)), u = this.skyMat.uniforms, U = this.uni, hz = S.horizon.map((v, i) => v * T.tint[i] * T.skyGain);
+    // Morning, golden hour and sunset can share a panorama. Only the
+    // latest time selection may update the lighting after image decoding.
+    this.skyRequest = T;
+    const [sky, clouds] = await Promise.all([
+      this.skyFor(k),
+      T.forecast === 0 ? this.skyFor('cumulus').catch(() => null) : null,
+      this.grove.ready
+    ]);
+    if (this.skyRequest !== T || this.dead) return;
+    this.time = T;
+    const S = SKIES[k], a = T.az * rad - (this.course ? this.site.geo.rot : 0);
+    const dir = V(Math.sin(a) * Math.cos(T.el * rad), Math.sin(T.el * rad), -Math.cos(a) * Math.cos(T.el * rad));
+    const u = this.skyMat.uniforms, U = this.uni, colors = T.atmosphere;
+    const hz = T.forecast < 2 ? colors.horizon : S.horizon.map((v, i) => v * T.tint[i] * T.skyGain);
     this.pendingSky = null;
     this.baseSky = sky;
-    u.map.value = sky; u.rows.value = S.rows; u.off.value = S.sunU - (Math.atan2(dir.z, dir.x) / (2 * Math.PI) + .5); u.haze.value.setRGB(...hz.map(v => v * .95)); u.tint.value.setRGB(...T.tint); u.gain.value = T.skyGain; u.thick.value = S01(.0012, .0035, T.fog); if (ART.atmo) { u.sun.value.copy(dir); u.sunC.value.setRGB(...T.sun).multiplyScalar(Math.max(0, T.power - .8) / 3.5 * (T.shade ?? 1) * T.skyGain); } // rain and murk swallow the horizon
-    this.scene.fog.color.setRGB(...hz.map(v => Math.min(1, v))); this.scene.fog.density = T.fog * (T.rain ? 1 : .75); if (this.seaMat) this.seaMat.uniforms.fogD.value = T.fog; this.sunDir = dir; U.sunDir.value.copy(dir); U.sunCol.value.setRGB(...T.sun).multiplyScalar(T.power); this.sun.color.setRGB(...T.sun); this.sun.intensity = T.power; this.r.toneMappingExposure = T.exp; U.shadeK.value = T.shade; U.cloud.value = T.cloud; U.wet.value = T.wet; U.dew.value = T.dew || 0;
-    const ek = k + T.tint; if (!shared.env[ek]) { const s = new THREE.Scene(), m = this.skyMat.clone(); m.uniforms.map.value = sky; m.uniforms.off.value = S.sunU; m.uniforms.env.value = 1; m.uniforms.gain.value = 1; m.uniforms.thick.value = 0; m.uniforms.haze.value.setRGB(...S.horizon.map((v, i) => v * .95 * T.tint[i])); m.depthWrite = true; s.add(new THREE.Mesh(this.dome.geometry, m)); const p = new THREE.PMREMGenerator(this.r); shared.env[ek] = p.fromScene(s, .01, .1, 50).texture; p.dispose(); }
+    u.map.value = sky;
+    u.cumulus.value = clouds;
+    u.rows.value = S.rows;
+    u.off.value = S.sunU - (Math.atan2(dir.z, dir.x) / (2 * Math.PI) + .5);
+    u.haze.value.setRGB(...hz);
+    u.tint.value.setRGB(...T.tint);
+    u.gain.value = T.skyGain;
+    u.thick.value = S01(.0012, .0035, T.fog);
+    u.sun.value.copy(dir);
+    u.sunC.value.setRGB(...T.sun).multiplyScalar(ART.atmo ? Math.max(0, T.power - .8) / 3.5 * T.shade * T.skyGain : 0);
+    u.sunShift.value = (S.sunEl - T.el) * rad;
+    u.skyline.value.setRGB(...colors.horizon);
+    u.lowSky.value.setRGB(...colors.low);
+    u.highSky.value.setRGB(...colors.high);
+    u.cloudLight.value.setRGB(...colors.light);
+    u.cloudShade.value.setRGB(...colors.shadow);
+    u.glow.value.setRGB(...colors.glow);
+    u.belt.value.setRGB(...colors.belt);
+    u.rose.value = colors.rose;
+    u.cloudShift.value = colors.shift;
+    u.forecast.value = T.forecast;
+    // Hills reflect more of the cool overhead sky than the sunlit horizon.
+    const fog = T.forecast < 2 ? hz.map((v, i) => v + (colors.low[i] - v) * (.15 + colors.rose * .4)) : hz;
+    this.scene.fog.color.setRGB(...fog.map(v => Math.min(1, v))); this.scene.fog.density = T.fog * (T.rain ? 1 : .75); if (this.seaMat) this.seaMat.uniforms.fogD.value = T.fog; this.sunDir = dir; U.sunDir.value.copy(dir); U.sunCol.value.setRGB(...T.sun).multiplyScalar(T.power); this.sun.color.setRGB(...T.sun); this.sun.intensity = T.power; this.r.toneMappingExposure = T.exp; U.shadeK.value = T.shade; U.cloud.value = T.cloud; U.wet.value = T.wet; U.dew.value = T.dew || 0;
+    const ek = k + T.tint;
+    if (!shared.env[ek]) {
+      const scene = new THREE.Scene(), m = this.skyMat.clone();
+      m.uniforms.map.value = sky;
+      m.uniforms.cumulus.value = null;
+      m.uniforms.skyNoise = u.skyNoise;
+      m.uniforms.off.value = S.sunU;
+      m.uniforms.env.value = 1;
+      m.uniforms.gain.value = 1;
+      m.depthWrite = true;
+      scene.add(new THREE.Mesh(this.dome.geometry, m));
+      const probe = new THREE.PMREMGenerator(this.r);
+      shared.env[ek] = probe.fromScene(scene, .01, .1, 50).texture;
+      probe.dispose();
+    }
     this.scene.environment = shared.env[ek]; this.scene.environmentRotation.y = (u.off.value - S.sunU) * 2 * Math.PI; this.scene.environmentIntensity = T.env; // one light map per sky, turned to suit the hole
-    if (this.seaMat) { const rt = shared.skyLo ??= new THREE.WebGLRenderTarget(512, 256, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping }); this.seaMat.uniforms.sky.value = rt.texture; pass(this.r, 'skyLo', rt, `varying vec2 uv0; ${SKY} void main(){ float a = (uv0.x - .5) * 6.2831853, e = (uv0.y - .5) * 3.14159265; gl_FragColor = vec4(min(skyAt(vec3(cos(a) * cos(e), abs(sin(e)), sin(a) * cos(e))), vec3(6.)), 1.); }`, u); } // what the sea mirrors
+    if (this.seaMat) this.reflectSky();
     this.paintShade(dir); this.focus(U.focus.value); const G = World.grade; G.lift.value.setRGB(...T.lift); G.gain.value.setRGB(...T.gain); G.con.value = T.con; G.vig.value = T.vig;
+  }
+  // The water shader filters a small copy of the dome at different wave
+  // roughnesses. Refresh after half a texel of drift, never on every frame.
+  reflectSky() {
+    const rt = shared.skyLo ??= new THREE.WebGLRenderTarget(512, 256, {
+      type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping
+    });
+    const u = this.skyMat.uniforms;
+    this.seaMat.uniforms.sky.value = rt.texture;
+    this.reflectedFlow = u.flow.value.x;
+    pass(this.r, 'skyLo', rt, OCEAN_SKY, u);
   }
   /** keep the crisp shadow map centred on what the camera is watching */
   focus(p, size = 13) { this.uni.focus.value.copy(p); const c = this.sun.shadow.camera; if (c.right !== size) { c.left = c.bottom = -size; c.right = c.top = size; c.near = 1; c.far = 160; c.updateProjectionMatrix(); } const st = size * 2 / this.q.shadow * 8, q = V(Math.round(p.x / st) * st, p.y, Math.round(p.z / st) * st); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(this.sunDir || V(0, 1, 0), 80); this.sun.target.updateMatrixWorld(); }
@@ -912,6 +1092,11 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     if (this.course && cam.far < 30000) { cam.far = 30000; cam.updateProjectionMatrix(); } // the bay and the mountains
     const t = this.uni.time.value += dt, s = hyp(wind.x, wind.z);
     this.uni.wind.value.set(wind.x, wind.z).multiplyScalar(.22);
+    const flow = this.skyMat.uniforms.flow.value;
+    // Integrate movement so gusts change the speed, never the cloud position.
+    flow.x = (flow.x - dt * (wind.x * .000058 + .000014)) % 1;
+    flow.y = (flow.y + dt * (wind.z * .000026 + .000042)) % 1;
+    if (this.seaMat && Math.abs(flow.x - this.reflectedFlow) >= 1 / 1024) this.reflectSky();
     const pixelAngle = 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight;
     for (const p of this.pins) {
       // When a 24 mm pin falls below a pixel, retain its outline against the trees.

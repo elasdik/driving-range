@@ -5,6 +5,32 @@ const TIME = { // sun azimuth in degrees clockwise: from downrange on the range,
   afternoon: { az: -142, bearing: 225, el: 44, sun: [1, .95, .86] }, golden: { az: -118, bearing: 262, el: 13, sun: [1, .80, .55] }, sunset: { az: -38, bearing: 285, el: 9, sun: [1, .62, .36] } };
 /* power sun strength, env sky light, exp exposure (Neutral tone mapping), fog density per metre, gain and tint colour the sky picture (and the light it gives), sat colourfulness of the final picture, shade strength of shadows,
    con S-curve, vig vignette, lift and gain tint the shadows and the highlights of the final picture */
+// Scene-linear daylight at the horizon, above the treeline and overhead,
+// plus the skylight and direct light on the two sides of a cumulus cloud.
+// 'rose' controls the strength of a low band of warm scattered light.
+const SKY = {
+  morning: {
+    horizon: [1.03, .77, .61], low: [.245, .51, .79], high: [.073, .218, .48],
+    shadow: [.355, .403, .556], light: [1.18, .878, .695], glow: [.92, .415, .14],
+    belt: [.88, .545, .56], rose: .29, shift: .084
+  },
+  afternoon: {
+    horizon: [.69, .868, .994], low: [.06, .326, .756], high: [.039, .114, .344],
+    shadow: [.33, .448, .598], light: [1.49, 1.53, 1.55], glow: [.65, .616, .49],
+    belt: [.56, .75, .98], rose: 0, shift: 0
+  },
+  golden: {
+    horizon: [1.03, .618, .292], low: [.124, .358, .641], high: [.06, .155, .348],
+    shadow: [.326, .298, .37], light: [1.378, .838, .419], glow: [1.15, .516, .126],
+    belt: [.99, .59, .363], rose: .36, shift: .043
+  },
+  sunset: {
+    horizon: [1.05, .473, .135], low: [.113, .17, .355], high: [.053, .084, .215],
+    shadow: [.167, .119, .241], light: [1.35, .421, .145], glow: [1.06, .326, .061],
+    belt: [.805, .169, .189], rose: .72, shift: -.029
+  }
+};
+
 const LOOK = {
   sunny: {
     afternoon: { sky: 'clear', power: 4.8, env: .82, exp: 1.02, fog: .0004, sat: .95, gain: .95, tint: [1.06, 1, .94] },
@@ -29,7 +55,8 @@ const GRADE = { afternoon: { lift: [.99, 1, 1.02], gain: [1.01, 1, .98], con: .2
 function look(time, weather, wet = 0, course = false) {
   const preset = time === 'morning' ? 'golden' : time;
   const T = TIME[time] || TIME.afternoon, L = (LOOK[weather] || LOOK.partly)[preset] || LOOK.partly.afternoon, rain = weather === 'rain' ? 1 : 0, g = GRADE[preset] || GRADE.afternoon, soft = weather === 'cloudy' || rain ? .5 : 1, tone = c => c.map(v => 1 + (v - 1) * soft);
-  return { dew: time === 'morning' && !rain ? 1 : 0, lift: tone(g.lift), gain: tone(g.gain), con: L.con ?? g.con, vig: L.vig ?? .2, sky: L.sky, az: course ? T.bearing : T.az, el: T.el, sun: L.sun || T.sun, power: L.power, env: L.env, exp: L.exp, fog: (L.fog + (time === 'morning' ? .00075 : 0)) * (course ? .7 : 1), skyGain: L.gain ?? 1, tint: L.tint || [1, 1, 1], sat: L.sat ?? 1, shade: L.shade ?? 1, cloud: L.cloud ?? (weather === 'partly' ? .62 : 0), wet: Math.max(rain * .8, Math.min(1, Math.max(0, wet) / 2)), rain };
+  return { atmosphere: SKY[time] || SKY.afternoon, forecast: ({ sunny: 0, partly: 1, cloudy: 2, rain: 3 })[weather] ?? 1,
+    dew: time === 'morning' && !rain ? 1 : 0, lift: tone(g.lift), gain: tone(g.gain), con: L.con ?? g.con, vig: L.vig ?? .2, sky: L.sky, az: course ? T.bearing : T.az, el: T.el, sun: L.sun || T.sun, power: L.power, env: L.env, exp: L.exp, fog: (L.fog + (time === 'morning' ? .00075 : 0)) * (course ? .7 : 1), skyGain: L.gain ?? 1, tint: L.tint || [1, 1, 1], sat: L.sat ?? 1, shade: L.shade ?? 1, cloud: L.cloud ?? (weather === 'partly' ? .62 : 0), wet: Math.max(rain * .8, Math.min(1, Math.max(0, wet) / 2)), rain };
 }
 
 /* Streaks fill a box that wraps around the camera and are moved entirely in the vertex shader; splashes are scattered on the ground just ahead. */

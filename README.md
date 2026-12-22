@@ -4,6 +4,8 @@
 
 [Play in your browser](https://elasdik.github.io/driving-range/) or download the project and open `index.html` to play offline.
 
+Use **Reload game** at the top right of the main menu to check for updates and reopen the game. You can also reload from **Settings** or the menu during play. Saved player settings stay on this device.
+
 **Play a course.** Choose from the alphabetical dropdown or type part of a course name or location in **Search courses**. Clear the search to see all courses again. Augusta National in Georgia offers nine or 18 holes from the Masters or Members tees. Choose Spring to see the azaleas on 12 and 13. Pebble Beach offers the front nine. You can play nine or 18 holes at Bryan Park Champions and Bryan Park Players (Browns Summit), Crooked Tree, Forest Oaks, Gillespie, Greensboro National (Summerfield), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Beachwood Golf Club in North Myrtle Beach, South Carolina, offers nine or 18 holes from five sets of tees. Each course keeps its own saved round. Tap the hole number at the top to jump to any hole without losing your scores. Choose your tees, wind, weather and ground conditions before you start.
 
 **Feedback.** From the main menu or the in-game menu, request a course, suggest a feature or report a bug. **Send privately** sends the category and message to the game owner's private inbox, where the owner and authorized AI tools can read it. In-round bug reports include the course and hole. Leave out personal details. Unsent drafts can be seen by others using this browser until sent or cleared. Sending requires an internet connection and the [online game](https://elasdik.github.io/driving-range/).
@@ -19,6 +21,8 @@
 Each course saves one solo round and one group round separately in your browser. In a group, **Menu → Save and quit** keeps everyone's ball and whose turn comes next. Switching holes keeps unfinished group holes too. Restarting a hole clears it for everyone.
 
 **Scores.** After a full solo round, press **Record this scorecard** and type who played. For group rounds, select **Record** beside each name you want to save on the final screen. **Scores** on the main menu keeps every recorded card, hole by hole, and the course picker shows Matt's best for the selected course. Nothing is recorded unless you press the button. Scores stay on that device and browser.
+
+**Sky and weather.** Choose **Morning dew**, **Afternoon**, **Golden hour** or **Sunset** in Settings or before a round. Each works with sunny, partly cloudy, overcast and rainy skies. Clouds drift with the wind above the range and every course. Coastal water reflects the changing light.
 
 **Seasons.** Pick a season before teeing off or change it in Settings during a round. In Fall, move **Leaves on trees** and **Leaves on the ground** independently. The tree control affects deciduous trees. Pines and cypress stay green. Both choices are saved on this device.
 
@@ -72,6 +76,10 @@ His classic outfit is part of `js/data/matt.js`. Everything else is in `js/wardr
 
 `python tools/build_wardrobe.py <makehuman_repo> <makehuman_system_assets> <blender.exe> js/data/wardrobe.js <work folder>`
 
+## The sky
+
+`tools/bake_skies.py` packs the source panoramas. With Playwright and Chrome available, run `node tools/bake_clouds.cjs` after rebuilding the afternoon sky to regenerate `js/data/sky-cumulus.js`. This texture stores cloud coverage and daylight intensity from the existing Poly Haven sky. The renderer applies the selected lighting and motion at runtime.
+
 ## The trees
 
 Every tree is grown, dressed with real leaf shapes and rendered in Blender 5.2 LTS by the scripts in `tools/trees`. The game shows the model itself near the camera and a picture of the same model further away. To change a species, edit `species.py`, then run:
@@ -95,6 +103,8 @@ Run `node tests/commentary.test.js play 9 pine` to read a sample round at Pine K
 Run `node --test tests/*.test.js` for the course, ball physics, scoring and commentary tests. With Chrome and Playwright installed, `node tests/graphics.test.cjs` checks the Ultra renderer and flyover on the opening hole of each course. `node tests/play.test.cjs` plays real shots and a full round. Set `FULL=1` for all the courses. Run `node tests/beachwood.test.cjs` for Beachwood and the feedback form on desktop and touch screens. The test intercepts submissions so they stay out of the inbox. Run `node tests/holes.test.cjs` for flyovers and the hole selector (desktop and phone layouts) and `node tests/aim.test.cjs` for the aim line on the map. Run `node tests/scores.test.cjs` for recording scorecards and the score book (`ONLY=desktop` runs one layout). Run `node tests/seasons.test.cjs` to exercise the touch layout, equipment and Fall settings. Run `node tests/wardrobe.test.cjs` for the clothes, `node tests/appearance.test.cjs` for hair and player profiles, and `node tests/stance.test.cjs` for the elbow movement, grip and ball contact with each club. Run `node tests/augusta.test.cjs` to check the Augusta tee options, hole names, seasonal blooms and a shot on 18 in a phone viewport. Run `node tests/realism.test.cjs` to check the animated golfer, hybrid, Ultra, green speed, crowds and replays. Set `MOBILE=1` for a touch screen using Automatic graphics. The browser tests accept an optional game URL and use the local game by default.
 
 Run `node tests/wardrobe.test.cjs covers` for the interactive headcover preview, player settings and phone layout. Run `node tests/adaptive.test.cjs` for controlled frame pacing, grass recovery and HD sky changes. The latter uses Chrome with graphics acceleration and simulates frame intervals. It checks how the game adapts to changes in frame rate.
+
+Run `node tests/sky.test.cjs` for the 16 time and weather combinations, solar alignment, cloud movement and water reflections. Run `node tests/reload.test.cjs` to check the three reload buttons and saved preferences. Both accept an optional published game URL.
 
 After changing game files, run `node tools/sw_manifest.cjs` to refresh the offline cache manifest before publishing.
 
