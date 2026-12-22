@@ -34,7 +34,7 @@ Standard carry distances in yards are driver 230, 5 wood 205, 21° hybrid 195, 2
 
 **Commentary.** Rupert and Walt welcome Matt to the courses, react to his shots and trade stories over the scorecard. In multiplayer, only Matt gets the personal jokes and family stories. Each player has separate shot history, and changing turns clears the previous player’s audio and captions. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
 
-**Graphics and cameras.** Open Settings and choose **Graphics → Ultra** for denser grass, more detailed shadows, reflections on nearby water and extra edge smoothing. Changing graphics reloads the game. Automatic remains the default. Ultra reduces resolution and grass detail if the frame rate falls. Pick **Morning dew** or **Golden hour** under Time of day. **TV cameras** follows approaches and putts. **Tournament crowds** adds spectators near the green and is off by default.
+**Graphics and cameras.** Every course uses the same improved distance rendering, turf, shadows and numbered flags. Open **Settings → Graphics → Ultra** for the longest tree draw distance, denser grass and sharper water reflections. On desktop, Ultra can render at twice the screen width and height up to 8.4 megapixels. Phones use a smaller budget. Automatic is the default. Automatic and Ultra reduce detail under load and can recover resolution between shots. Changing graphics reloads the game. Pick **Morning dew** or **Golden hour** under Time of day. **TV cameras** follows approaches and putts. **Tournament crowds** adds spectators near the green and is off by default.
 
 **Playing the lie.** Slopes affect launch, deeper rough costs speed and spin, and steep bunker landings can plug. Wind gusts vary along the flight and trees shelter low shots. Each course has an estimated green speed. Choose **Green speed** in Settings to override the base speed. Soft conditions and rain slow the greens.
 
@@ -42,7 +42,7 @@ Standard carry distances in yards are driver 230, 5 wood 205, 21° hybrid 195, 2
 
 ## Controls
 
-On a phone the swing meter, club, rangefinder and Swing button stay in one row at the bottom. **Shot** opens draw and fade, shot height, fine aim and the camera. On an iPhone, Share, then Add to Home Screen, plays it full screen.
+On a phone the swing meter, club, Flyover and Swing button stay in one row at the bottom. **Shot** opens draw and fade, shot height, fine aim and the camera. On an iPhone, Share, then Add to Home Screen, plays it full screen.
 
 | | |
 |---|---|
@@ -51,7 +51,7 @@ On a phone the swing meter, club, rangefinder and Swing button stay in one row a
 | Mouse swing sensitivity | Angle the last part of the flick left for a draw or hook and right for a fade or slice. A sharper angle adds more curve. Adjust it in Settings from 0% (off) to 200% (double). The default is 100%. Putts, touch and the meter keep their own controls. |
 | Club / aim | Up and down / left and right arrows. Dragging sideways on the view aims too. The game suggests both on the course |
 | Short shots | Full, Pitch or Chip under the meter. The yellow tick is the power you need |
-| Rangefinder | R, or the Rangefinder button. Tap for on and off, or hold it to look. Move the mouse or drag to look around, wheel or pinch to zoom. On the green it zooms slowly in to the hole |
+| Flyover | Press R or tap Flyover before swinging. Follow the fairway from your ball to the flag, or take a low flight over a putt. On the range it follows the selected target or the flag closest to your aim. Tap the view, press R again or press Escape to return early. |
 | Putting | The meter is in feet, and the tick allows for the slope along your line |
 | Draw, fade | Q / E |
 | Camera, ball camera | C / F, right-drag to look around |
@@ -92,7 +92,7 @@ Run `node tests/commentary.test.js play 9 pine` to read a sample round at Pine K
 
 ## Checks
 
-Run `node --test tests/*.test.js` for the course, ball physics, scoring and commentary tests. With Chrome and Playwright installed, `node tests/play.test.cjs` plays real shots and a full round. Set `FULL=1` for all the courses. Run `node tests/beachwood.test.cjs` for Beachwood and the feedback form on desktop and touch screens. The test intercepts submissions so they stay out of the inbox. Run `node tests/holes.test.cjs` for the rangefinder and hole selector (desktop and phone layouts) and `node tests/aim.test.cjs` for the aim line on the map. Run `node tests/scores.test.cjs` for recording scorecards and the score book (`ONLY=desktop` runs one layout). Run `node tests/seasons.test.cjs` to exercise the touch layout, equipment and Fall settings. Run `node tests/wardrobe.test.cjs` for the clothes. Run `node tests/augusta.test.cjs` to check the Augusta tee options, hole names, seasonal blooms and a shot on 18 in a phone viewport. Run `node tests/realism.test.cjs` to check the hybrid, Ultra, green speed, crowds and replays. Set `MOBILE=1` for a touch screen using Automatic graphics. The browser tests accept an optional game URL and use the local game by default.
+Run `node --test tests/*.test.js` for the course, ball physics, scoring and commentary tests. With Chrome and Playwright installed, `node tests/graphics.test.cjs` checks the Ultra renderer and flyover on the opening hole of each course. `node tests/play.test.cjs` plays real shots and a full round. Set `FULL=1` for all the courses. Run `node tests/beachwood.test.cjs` for Beachwood and the feedback form on desktop and touch screens. The test intercepts submissions so they stay out of the inbox. Run `node tests/holes.test.cjs` for flyovers and the hole selector (desktop and phone layouts) and `node tests/aim.test.cjs` for the aim line on the map. Run `node tests/scores.test.cjs` for recording scorecards and the score book (`ONLY=desktop` runs one layout). Run `node tests/seasons.test.cjs` to exercise the touch layout, equipment and Fall settings. Run `node tests/wardrobe.test.cjs` for the clothes. Run `node tests/augusta.test.cjs` to check the Augusta tee options, hole names, seasonal blooms and a shot on 18 in a phone viewport. Run `node tests/realism.test.cjs` to check the hybrid, Ultra, green speed, crowds and replays. Set `MOBILE=1` for a touch screen using Automatic graphics. The browser tests accept an optional game URL and use the local game by default.
 
 After changing game files, run `node tools/sw_manifest.cjs` to refresh the offline cache manifest before publishing.
 

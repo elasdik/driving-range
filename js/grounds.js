@@ -29,6 +29,91 @@ function flush(mesh) {
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }
+// Small meshes shared by every instance of a species. Dapple the leaves and
+// darken roots in vertex colors so the clusters still read from the tee.
+function sprig(kind, fine) {
+  const r = Flora.rng(812), vertices = [], colors = [], indices = [];
+  const vertex = (x, y, z, light, warm = 0) => {
+    vertices.push(x, y, z);
+    colors.push(light * (1 + warm), light, light * (1 - warm * .6));
+    return vertices.length / 3 - 1;
+  };
+  const leaf = (x, y, z, a, length, height, width, light, arch, warm) => {
+    const c = Math.cos(a), s = Math.sin(a);
+    const add = (t, v, h, l) => vertex(x + length * t * c - width * v * s, y + height * t + h,
+      z + length * t * s + width * v * c, light * l, warm);
+    const k = add(0, 0, 0, .31);
+    add(.42, -1, arch, .86); add(.49, 1, arch, .75); add(1, .12, 0, 1.37);
+    indices.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+  };
+  if (kind === 'bloom') {
+    // Several flared, five-lobed corollas per flower head.
+    const n = fine ? 7 : 4;
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4, d = Math.sqrt(i / n) * .84;
+      const x = Math.cos(a) * d, z = Math.sin(a) * d, y = .48 - d * .57;
+      const size = .32 + r() * .18, k = vertex(x, y - size * .62, z, .24);
+      for (let j = 0; j < 10; j++) {
+        const b = j * Math.PI / 5 + a, len = j % 2 ? size * .61 : size;
+        vertex(x + Math.sin(b) * len, y - .32 * d * Math.cos(a - b) + r() * .14, z + Math.cos(b) * len, 1.1 + r() * .85);
+        indices.push(k, k + j + 1, k + (j + 1) % 10 + 1);
+      }
+    }
+  } else if (kind === 'shrub') {
+    // Interleaved fans of foliage. No solid ellipsoid at the outside edge.
+    const n = fine ? 145 : 66;
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4, y = r() * 1.38 - .47, rim = Math.sqrt(1 - y * y);
+      const d = rim * (.61 + .24 * r() + .075 * Math.sin(5 * a));
+      const x = Math.cos(a) * d, z = Math.sin(a) * d, l = (.65 + .52 * y) * (.7 + r() * .72);
+      const size = fine ? .21 : .29;
+      for (let j = -1; j <= 1; j++) {
+        leaf(x * .86, y * .84, z * .86, a + j * .88, size * (.72 + r()), size * (r() + y * .67),
+          size * (.22 + .36 * r()), l, r() * .09, .18 * r());
+      }
+    }
+  } else {
+    for (let i = 0; i < (fine ? 46 : 23); i++) {
+      const a = i * 2.4, d = Math.sqrt(r()), h = (1 - d * .78) * (.68 + .54 * r());
+      leaf(.2 * d * Math.cos(a), -.05, .2 * d * Math.sin(a), a, .71 * d, h, .021 + r() * .038,
+        .64 + r() * .94, d * .23, r() * .43);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setIndex(indices); g.computeVertexNormals();
+  return g;
+}
+
+function planting(w, kind, points, r) {
+  if (!points.length) return;
+  const stone = kind === 'stone', fine = w.q.shadow >= 4096;
+  const g = stone ? new THREE.IcosahedronGeometry(1, 1) : sprig(kind, fine);
+  if (stone) {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const k = 1 + .19 * Math.sin(x * 9 + z * 11) * Math.cos(y * 14);
+      p.setXYZ(i, x * k, Math.min(.75, y * k), z * k);
+    }
+    g.computeVertexNormals();
+  }
+  const mesh = batch(w, g, points.length);
+  mesh.frustumCulled = true;
+  mesh.material.side = stone ? THREE.FrontSide : THREE.DoubleSide;
+  mesh.material.vertexColors = !stone;
+  if (!stone && kind !== 'bloom') w.dye(mesh.material, 'floor');
+  const pos = V(), col = new THREE.Color();
+  for (const [x, y, z, a, c] of points) {
+    const h = stone ? .7 : kind === 'shrub' ? .86 : 1;
+    place(mesh, pos.set(x, y, z), r() * 6.28, a, a * h, a * (.75 + r() * .4), col.set(c).multiplyScalar(.8 + r() * .55));
+  }
+  mesh.castShadow = !w.q.flat && kind === 'shrub';
+  flush(mesh);
+  return mesh;
+}
+
 class Grounds {
   constructor(world) {
     this.world = world;
@@ -39,6 +124,73 @@ class Grounds {
     this.turf.castShadow = !world.q.flat;
     this.chips = [];
     this.timer = 0;
+  }
+  azaleas(bushes, blooms, r) {
+    planting(this.world, 'shrub', bushes, r);
+    return planting(this.world, 'bloom', blooms, r);
+  }
+  landscape() {
+    const w = this.world, s = this.site;
+    if (w.q.flat) return;
+    const r = Flora.rng(7851), reeds = [], stones = [], scrub = [];
+    const amount = w.q.shadow >= 4096 ? w.q.ultra ? 1 : .72 : w.q.msaa ? .43 : .22;
+    // Keep the playable surfaces open. Ground plants stay low, in patches
+    // around existing trunks rather than a uniform distribution over the hole.
+    for (const [x, z, height] of s.trees || []) {
+      if (height < 5 || r() > .69 * amount || s.type(x, z) !== 'heavy') continue;
+      if (scrub.length > amount * 550) break;
+      const tall = r() < .23, start = r() * 6.28;
+      for (let i = 0; i < 6; i++) {
+        const a = start + r() * 3.2, d = .55 + r() * 2.2;
+        const u = x + Math.cos(a) * d, v = z + Math.sin(a) * d;
+        if (s.type(u, v) !== 'heavy') continue;
+        const size = (.32 + .62 * r()) * (tall ? 1.28 : .74);
+        if (i < 3) scrub.push([u, s.height(u, v) + .15 * size, v, size, r() > .5 ? 0x405526 : 0x527031]);
+        else reeds.push([u, s.height(u, v), v, size * .72, 0x6d853f]);
+      }
+    }
+    // Sample cross-sections of the actual water line. Polygon edges can be
+    // inland or internal seams between water levels, especially in creeks.
+    const pond = s.POND;
+    const areas = pond ? [{ y: pond.y, p: Array.from({ length: 48 }, (_, i) => [
+      pond.x + Math.sin(i * Math.PI / 24) * pond.rx,
+      pond.z + Math.cos(i * Math.PI / 24) * pond.rz]) }] : s.ponds;
+    for (const { p, y } of areas || []) {
+      if (stones.length > amount * 1320 || reeds.length > amount * 1750) break;
+      for (let i = 0; i < p.length; i++) {
+        const [x, z] = p[i], [u, v] = p[(i + 1) % p.length];
+        const len = Math.hypot(u - x, v - z);
+        if (len < .01) continue;
+        const nx = (v - z) / len, nz = (x - u) / len;
+        for (let t = r() * .68; t < len; t += .42 + r() * .83) {
+          if (r() > amount) continue;
+          const a = x + (u - x) * t / len, b = z + (v - z) * t / len;
+          const wet = d => s.height(a + nx * d, b + nz * d) < y;
+          let lo = -2.6, hi = 2.6;
+          if (wet(lo) === wet(hi)) continue;
+          if (wet(hi)) [lo, hi] = [hi, lo];
+          for (let j = 0; j < 6; j++) {
+            const m = (lo + hi) * .5;
+            if (wet(m)) lo = m; else hi = m;
+          }
+          const sign = Math.sign(hi - lo);
+          const px = a + nx * hi, pz = b + nz * hi;
+          if (s.ground(px, pz).type === 'path') continue;
+          const grass = Math.sin(px * .49 + pz * .34) + Math.cos(pz * 1.2) > -.22;
+          for (let j = 0; j < 3; j++) {
+            const d = sign * (grass ? r() * .41 : r() * .25 - .11), e = r() * .76 - .38;
+            const cx = px + nx * d + nz * e, cz = pz + nz * d - nx * e;
+            const h = s.height(cx, cz), surface = s.type(cx, cz);
+            if (!['rough', 'heavy', 'water', 'rock'].includes(surface) || Math.abs(h - y) > .38) continue;
+            if (grass && h > y - .04) reeds.push([cx, h - .025, cz, .24 + r() * .53, r() < .6 ? 0x859044 : 0x607334]);
+            else stones.push([cx, h - .04, cz, .12 + r() * .32, r() < .5 ? 0x8b826b : 0x776951]);
+          }
+        }
+      }
+    }
+    planting(w, 'shrub', scrub, r);
+    planting(w, 'grass', reeds, r);
+    planting(w, 'stone', stones, r);
   }
   veranda(poly, lo, eave) {
     const trim = batch(this.world, new THREE.BoxGeometry(), poly.length * 26);
@@ -150,13 +302,13 @@ class Grounds {
   // oblique near-plane clipping so the mirror never shows submerged terrain.
   mirror(cam, dpr) {
     const w = this.world, water = w.waterMesh;
-    if (!water || !w.q.ultra) return;
+    if (!water || !w.q.reflect) return;
     const u = w.uni, t = u.time.value;
     if (dpr < .95) { u.waterHeight.value = -1e4; return; }
     if (t < (this.refresh || 0)) return;
-    this.refresh = t + .10;
+    this.refresh = t + (w.q.ultra && w.q.msaa ? .05 : .13);
     const a = cam.position, dir = cam.getWorldDirection(V());
-    let height = -1e4, best = 115;
+    let height = -1e4, best = w.q.ultra ? 240 : 155;
     for (const q of this.shore || []) {
       const x = q.x - a.x, z = q.z - a.z;
       if (x * dir.x + z * dir.z < -4) continue;
@@ -195,8 +347,10 @@ class Grounds {
   }
   water() {
     const w = this.world, s = w.site;
-    if (!w.q.ultra) return;
-    this.rt = new THREE.WebGLRenderTarget(512, 320);
+    if (!w.q.reflect) return;
+    this.rt = w.q.ultra && w.q.msaa
+      ? new THREE.WebGLRenderTarget(960, 540, { type: THREE.HalfFloatType })
+      : new THREE.WebGLRenderTarget(512, 320);
     w.gone.push(this.rt);
     w.uni.mirrorMap = { value: this.rt.texture };
     w.uni.mirrorVP = { value: new THREE.Matrix4() };

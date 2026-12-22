@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=29">
+<link rel="stylesheet" href="style.css?v=30">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -51,12 +51,12 @@
 <section id="intro" hidden>
   <h2 id="introName"></h2>
   <p id="introText"></p>
-  <span id="introSkip">Tap or press Space to skip</span>
+  <button id="introSkip">Tap or press Space to skip</button>
+  <div id="flyProgress" aria-hidden="true"></div>
 </section>
 
 <div id="hud" hidden>
   <div id="ballLabels" aria-hidden="true"></div>
-  <div id="scope" aria-live="polite"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="49.4"/><path d="M-22 0H-9M9 0H22M0-24V-12M0 8V14"/></svg><p><b id="scopeD"></b><span id="scopeUp"></span><small id="scopeTip"></small></p></div>
   <header id="top">
     <button id="btnMenu" class="chip">Menu</button>
     <div id="score"></div>
@@ -98,7 +98,7 @@
     </div>
     <div id="aimBox">
       <div id="aimRow"><button id="aimL" aria-label="Aim left">&#9664;</button><button id="resetAim" title="Reset aim" aria-label="Reset aim"><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></button><button id="aimR" aria-label="Aim right">&#9654;</button></div>
-      <div class="wide pair"><button id="btnCam">Camera</button><button id="btnRange" title="See the flag up close: tap, or hold (R)" aria-pressed="false">Rangefinder</button></div>
+      <div class="wide pair"><button id="btnCam">Camera</button><button id="btnFlyover" title="Fly from the ball to the flag (R)" aria-keyshortcuts="R">Flyover</button></div>
       <button id="btnSwing" class="wide go">Swing</button>
     </div>
     <button id="btnMore" aria-expanded="false" aria-controls="tray">Shot</button>
@@ -118,6 +118,6 @@
 </section>
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=29"></script>
+<script src="js/boot.js?v=30"></script>
 </body>
 </html>

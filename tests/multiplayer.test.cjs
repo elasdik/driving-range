@@ -85,6 +85,10 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     const first = await shot();
     assert.deepEqual(await current(), [1, ...tee.slice(1)]);
     assert.match(await p.textContent('#turnBadge'), /Jo <b>/);
+    const beforeFlyover = await current();
+    await tap('#btnFlyover'); await state('fly'); await tap('#introSkip'); await state('address');
+    assert.deepEqual(await current(), beforeFlyover, 'a flyover never rotates the group or moves the active ball');
+    assert.match(await p.textContent('#turnBadge'), /Jo <b>/);
     const second = await shot();
     assert.deepEqual((await current()).slice(3), [first.lie, first.x, first.z]);
     assert.equal(await ev(() => GAME.S.shots.length), 1);

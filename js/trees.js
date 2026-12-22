@@ -66,7 +66,7 @@ const standard = (w, defines) => { const m = new THREE.MeshStandardMaterial({ ro
 
 /** the pictures. iPos: foot and height, iCell: first cell, row, width as a share of the height, turn. iA, iB: leaf colours + late, hold. iC: bark colour + tone */
 function farMaterial(w, p) {
-  const m = standard(w, w.q.shadow >= 2048 ? { TURNING: 1 } : {}), U = m.userData.uni = { ...Object.fromEntries(UNI.map(k => [k, w.uni[k]])), grid: { value: new THREE.Vector2(8, 6) }, T0: p.far.T0, T1: p.far.T1 }; // small tiers show the nearest side only
+  const m = standard(w, w.q.shadow >= 2048 ? { TURNING: 1 } : {}), U = m.userData.uni = { ...Object.fromEntries(UNI.map(k => [k, w.uni[k]])), noiseT: w.uni.noiseT, grid: { value: new THREE.Vector2(8, 6) }, T0: p.far.T0, T1: p.far.T1 }; // small tiers show the nearest side only
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     swap(s, 'vertexShader', { '#include <common>': `#include <common>\nattribute vec4 iPos, iCell, iA, iB, iC; uniform float time, leafK; uniform vec2 grid; attribute float iFade; varying vec4 vUv2, cA; varying vec3 wp, cB, cC, nT, vTurn; varying float fd, f3, lev;
         vec3 side(float k, vec2 u){ float m = step(3.5, k); return vec3((iCell.x + k - 4. * m + mix(.004, .996, m > .5 ? 1. - u.x : u.x)) / grid.x, 1. - (iCell.y + 1. - mix(.003, .997, u.y)) / grid.y, 1. - 2. * m); } // sides 4 to 7 are 0 to 3 seen from behind`,
@@ -78,17 +78,28 @@ function farMaterial(w, p) {
         #else
           vec3 A = side(mod(floor(a + .5), 8.), uv); vUv2 = A.xyxy; vTurn = vec3(A.zz, 0.);
         #endif` });
-    swap(s, 'fragmentShader', { '#include <common>': `#include <common>\nuniform sampler2D T0, T1; uniform vec3 sunDir, sunCol; varying vec4 vUv2, cA; varying vec3 wp, cB, cC, nT, vTurn; varying float fd, f3, lev; vec3 nW, open_; float thin; ${LEAF}`,
+    swap(s, 'fragmentShader', { '#include <common>': `#include <common>\nuniform sampler2D T0, T1, noiseT; uniform vec3 sunDir, sunCol; varying vec4 vUv2, cA; varying vec3 wp, cB, cC, nT, vTurn; varying float fd, f3, lev; vec3 nW, open_; float thin; ${LEAF}`,
       '#include <map_fragment>': `float dth = ${DITHER}; if ((fd < .999 && fd < dth) || dth < f3) discard; vec4 g1 = dFdx(vUv2), g2 = dFdy(vUv2); vec2 q = vUv2.xy, gx = g1.xy, gy = g2.xy; float mir = vTurn.x;
         #ifdef TURNING
           if (fract(dth * 7.13 + .31) < vTurn.z) { q = vUv2.zw; mir = vTurn.y; gx = g1.zw; gy = g2.zw; }
         #endif
         #ifdef TURNING
-          vec4 t0 = textureGrad(T0, q, gx * .7, gy * .7); if (max(t0.g, t0.a) < .08) discard; vec4 t1 = textureGrad(T1, q, gx * .7, gy * .7);
+          vec4 t0 = textureGrad(T0, q, gx * .56, gy * .56); if (max(t0.g, t0.a) < .08) discard; vec4 t1 = textureGrad(T1, q, gx * .56, gy * .56);
         #else
-          vec4 t0 = texture2D(T0, q, -.5); if (max(t0.g, t0.a) < .3) discard; vec4 t1 = texture2D(T1, q, -.5);
+          vec4 t0 = texture2D(T0, q, -.8); if (max(t0.g, t0.a) < .2) discard; vec4 t1 = texture2D(T1, q, -.8);
         #endif
         float px = max(length(gx), length(gy)) * float(textureSize(T0, 0).x); diffuseColor.rgb = treeColour(t0, t1, lev, mix(.06, .5, smoothstep(.8, 4., px)), cA.rgb, cB, cC) * cA.w; float al = cover;
+        // On phones the atlas also covers nearby trees. Filter two scales of
+        // leaf detail in atlas space so edges stay stable as the camera pans.
+        ${w.q.flat ? '' : `
+        vec2 uvLeaf = q * vec2(textureSize(T0, 0)) / 256.;
+        vec2 tuft = texture2D(noiseT, uvLeaf * 1.7).rg - .5;
+        vec2 tip = texture2D(noiseT, uvLeaf * 4.6).gb - .5;
+        float detail = leaf * (1. - smoothstep(.64, 2.5, px));
+        al += (tuft.x * .49 + tip.y * .47 - .07) * detail;
+        diffuseColor.rgb *= 1. + (tuft.y * .66 + tip.x * .79) * detail;
+        diffuseColor.rgb += vec3(.015, .012, .008) * (1. - leaf);
+        `}
         vec2 n2 = (t1.rg * 2. - 1.) * vec2(mir, 1.); vec3 tc = normalize(nT); nW = normalize(vec3(tc.z, 0., -tc.x) * n2.x + vec3(0., n2.y, 0.) + tc * sqrt(max(1. - dot(n2, n2), .04))); open_ = nW; thin = t0.r;`,
       '#include <alphatest_fragment>': EDGE, ...NORMAL }); };
   return m;
@@ -99,6 +110,8 @@ const NEARV = `attribute vec4 iPos, iScl, iA, iB, iC, aDir, aNrm, aux; uniform f
   /** the corner in the world. A card turns part of the way towards whoever looks at it, so a crown never shows its cards edge on */
   vec3 treeVertex(vec3 eye){
     float s = sin(iPos.w), c = cos(iPos.w), d = length(tree3.xy - iPos.xz), K = mix(1., lod.z, smoothstep(lod.x, lod.y, d)), y = position.y, g = length(wind) * .25 + .5; vec3 k = iScl.yxy, w; vN = normalize(turn(normal / k, s, c)); vT = normalize(turn(aDir.xyz * k, s, c)); vAux = aux; fade = vec2(iScl.w, 1.); lev = ${LEV}; cA = vec4(iA.rgb, iScl.z); cB = iB.rgb; cC = iC.rgb;
+    // Keep the root flare, taper the bole and meet the crown at the original branch bases.
+    if (aNrm.w < .5) k.xz *= .71 + .29 * smoothstep(.11, .33, y) + .24 * (1. - smoothstep(.0, .045, y));
     w = turn(position * k, s, c) + iPos.xyz; w.xz += vec2(sin(time * 1.1 + iPos.x + y * 2.), cos(time * .9 + iPos.z + y * 2.3)) * .005 * g * y * y * iScl.x;
     // Branch-scale bending follows the wind. Individual tips flutter out of phase.
     float branch = sin(dot(position.xz, vec2(13., 19.)) + iPos.x + time * 1.52);
@@ -113,15 +126,15 @@ function nearMaterials(w, p) { // the one you see, and the one that throws the s
   a.onBeforeCompile = s => { Object.assign(s.uniforms, U); swap(s, 'vertexShader', { ...NEARVS, '#include <beginnormal_vertex>': 'vec3 objectNormal = turn(normal, sin(iPos.w), cos(iPos.w));' });
     swap(s, 'fragmentShader', { '#include <common>': '#include <common>\nuniform vec3 sunDir, sunCol; vec3 nW, open_; float thin;\n' + NEARF, '#include <map_fragment>': `float dth = ${DITHER}, al = 1.; if (dth >= fade.x || dth >= fade.y) discard; vec3 N = open_ = normalize(vN), T = normalize(vT), X = normalize(vX); vec2 gx = dFdx(vUv2.xy), gy = dFdy(vUv2.xy);
         if (vUv2.z > .5) { vec4 t0 = textureGrad(N0, vUv2.xy, gx * .65, gy * .65), t1 = textureGrad(N1, vUv2.xy, gx * .65, gy * .65); t0.b = mix(t0.b, vAux.z, .6); float px = max(length(gx), length(gy)) * float(textureSize(N0, 0).x); diffuseColor.rgb = treeColour(t0, t1, lev, mix(.05, .5, smoothstep(.8, 3.5, px)), cA.rgb, cB, cC) * cA.w * (.42 + .72 * vAux.x); al = cover; vec2 n2 = t1.rg * 2. - 1.; nW = normalize(N * .9 + (X * n2.x + T * n2.y + cross(X, T) * sqrt(max(1. - dot(n2, n2), .04))) * .8); thin = vAux.x * t0.r; }
-        else { float edge = .031 / barks; gx.x = clamp(gx.x * .94 / barks, -edge, edge); gy.x = clamp(gy.x * .94 / barks, -edge, edge); /* never so blurred that the bark next door shows */ vec4 t = textureGrad(barkT, vec2((vUv2.w + (8. + fract(vUv2.x) * 240.) / 256.) / barks, vUv2.y), gx * .7, gy * .7); diffuseColor.rgb = pow(t.rgb, vec3(2.2)) / .22 * cC * vAux.x * 1.3; nW = normalize(N + X * (t.a * 2. - 1.) * 1.2); leaf = 0.; thin = 0.; }`,
+        else { float edge = .031 / barks; gx.x = clamp(gx.x * .94 / barks, -edge, edge); gy.x = clamp(gy.x * .94 / barks, -edge, edge); /* never so blurred that the bark next door shows */ vec4 t = textureGrad(barkT, vec2((vUv2.w + (8. + fract(vUv2.x) * 240.) / 256.) / barks, vUv2.y), gx * .56, gy * .56); diffuseColor.rgb = pow(t.rgb, vec3(1.92)) / .22 * cC * (.32 + 1.36 * vAux.x) + vec3(.018, .013, .009); nW = normalize(N + X * (t.a * 2. - 1.) * 1.2); leaf = 0.; thin = 0.; }`,
       '#include <alphatest_fragment>': EDGE, ...NORMAL }); };
   d.onBeforeCompile = s => { Object.assign(s.uniforms, U, { lod: { value: V3(0, .001, [1, .44, .25][reach(w).shade]) } }); swap(s, 'vertexShader', NEARVS); swap(s, 'fragmentShader', { '#include <common>': '#include <common>\n' + NEARF, '#include <map_fragment>': 'if (vUv2.z > .5) { vec4 t0 = texture2D(N0, vUv2.xy, -1.); t0.b = mix(t0.b, vAux.z, .6); treeColour(t0, texture2D(N1, vUv2.xy), lev, .05, cB, cB, cB); if (cover < .45) discard; }' }); };
   return [a, d];
 }
 
 /* ---- the trees of one place. By shadow map size: how far the models reach and how many, where their cards thin out (from, to, share left), how far off they still throw real shadows, and which of the three lists does that */
-const NEAR = { 4096: { r: 150, n: 420, lod: [8, 80, .24], cast: 60, shade: 1 }, 2048: { r: 70, n: 110, lod: [-14, 38, .24], cast: 36, shade: 2 } };
-const reach = w => w.q.ultra ? { r: 190, n: 540, lod: [12, 96, .33], cast: 70, shade: 1 } : NEAR[w.q.shadow] || (w.course ? null : { r: 60, n: 20, lod: [30, 60, .6], cast: 45, shade: 1, part: 'palm' });
+const NEAR = { 4096: { r: 214, n: 520, lod: [11, 103, .29], cast: 78, shade: 1 }, 2048: { r: 99, n: 150, lod: [-10, 52, .27], cast: 44, shade: 2 } };
+const reach = w => w.q.ultra && w.q.msaa ? { r: 310, n: 760, lod: [13, 128, .32], cast: 105, shade: 1 } : NEAR[w.q.shadow] || (w.course ? null : { r: 60, n: 20, lod: [30, 60, .6], cast: 45, shade: 1, part: 'palm' });
 class Grove {
   constructor(w, region) {
     this.w = w; this.region = region; this.lists = []; this.p = pack(region); const u = w.uni.tree3 ??= { value: new THREE.Vector4() }; u.value.set(0, 0, -2, -1); this.near = reach(w); this.group = new THREE.Group(); w.scene.add(this.group); this.farM = farMaterial(w, this.p); if (this.near) this.nearM = nearMaterials(w, this.p); this.stub(); this.ready = this.fetch();
@@ -143,7 +156,7 @@ class Grove {
   dress(t, L) {
     const sp = Season.species(L, t), S = this.p.shapes, j = hash(t.x, t.z, 5), want = t.w ? t.w / t.h : 0; let best = null, m = 1e9; sp.shapes.forEach((n, i) => { const q = S[n], d = q && (want ? Math.abs(Math.log(want / q.w)) : 0) + hash(t.x, t.z, 11 + i) * .30; if (d < m) { m = d; best = q; } }); best ??= S[[hash(t.x, t.z, 12) < .5 ? 'hw1' : 'hw2', 'shr1', Object.keys(S)[0]].find(n => S[n] && (n !== 'shr1' || t.kind === 2))];
     const h = t.h * (.96 + .08 * j), wide = want ? Math.max(.72, Math.min(1.4, want * t.h / (best.w * h))) : .9 + .2 * j, v = .85 + .3 * hash(t.x, t.z, 7);
-    return { S: best, x: t.x, z: t.z, y: (t.y ?? this.w.site.height(t.x, t.z)) - .04, h, wide, yaw: t.yaw ?? hash(t.x, t.z, 6) * 6.2832, tone: t.t ?? 1, seed: j, a: sp.a, b: sp.b, late: sp.late || 0, hold: sp.hold || 0, bark: this.p.barks[best.bark].map(c => c * v), litter: sp.litter || 0, hue: sp.hue || 0, r: Math.max(1, best.w * h * wide * .62) };
+    return { S: best, x: t.x, z: t.z, y: (t.y ?? this.w.site.height(t.x, t.z)) - Math.min(.23, .035 + h * .006), h, wide, yaw: t.yaw ?? hash(t.x, t.z, 6) * 6.2832, tone: t.t ?? 1, seed: j, a: sp.a, b: sp.b, late: sp.late || 0, hold: sp.hold || 0, bark: this.p.barks[best.bark].map(c => c * v), litter: sp.litter || 0, hue: sp.hue || 0, r: Math.max(1, best.w * h * wide * .62) };
   }
   sprite(T) {
     const g = new THREE.InstancedBufferGeometry(), n = T.length, F = (k, a, s) => g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)), b = new THREE.InstancedInterleavedBuffer(new Float32Array(Math.max(1, n) * 24), 24).setUsage(THREE.DynamicDrawUsage), fade = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n)), 1).setUsage(THREE.DynamicDrawUsage); F('position', [-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0], 3); F('uv', [0, 0, 1, 0, 1, 1, 0, 1], 2); F('normal', [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -159,7 +172,7 @@ class Grove {
   }
   /** one mesh per shape and distance, all empty until update() fills them */
   raise() {
-    this.meshes?.forEach(m => m.removeFromParent()); this.meshes = []; const cap = [72, 60, 260]; for (const S of new Set(this.trees.map(t => t.S))) { S.mesh = null; if (!S.geo) continue; S.mesh = S.geo.map((q, i) => this.model(q, cap[i], false)); S.cast = this.model(S.geo[this.near.shade], 48, true); S.cast.onBeforeShadow = () => { S.cast.geometry.instanceCount = S.cast.userData.n; }; S.cast.onBeforeRender = () => { S.cast.geometry.instanceCount = 0; }; this.meshes.push(...S.mesh, S.cast); } /* cast: only seen by the sun */ if (this.meshes.length) this.group.add(...this.meshes); for (const t of this.trees) { t.r3 = t.h * .55 + t.r; t.d = t.gone = 0; t.on = false; } this.qx = this.qz = 1e9;
+    this.meshes?.forEach(m => m.removeFromParent()); this.meshes = []; const cap = [96, 112, this.near.n]; for (const S of new Set(this.trees.map(t => t.S))) { S.mesh = null; if (!S.geo) continue; S.mesh = S.geo.map((q, i) => this.model(q, cap[i], false)); S.cast = this.model(S.geo[this.near.shade], 96, true); S.cast.onBeforeShadow = () => { S.cast.geometry.instanceCount = S.cast.userData.n; }; S.cast.onBeforeRender = () => { S.cast.geometry.instanceCount = 0; }; this.meshes.push(...S.mesh, S.cast); } /* cast: only seen by the sun */ if (this.meshes.length) this.group.add(...this.meshes); for (const t of this.trees) { t.r3 = t.h * .55 + t.r; t.d = t.gone = 0; t.on = false; } this.qx = this.qz = 1e9;
   }
   /** each frame: models for the trees near the camera, fewer cards with distance. A tree that comes in range turns from picture to model in a third of a second, dot by dot. One that stands between the camera and the ball gives way */
   update(cam, dt = .016) {
@@ -173,7 +186,11 @@ class Grove {
       const d = hyp(t.x - p.x, t.z - p.z), k = ((t.x - p.x) * bx + (t.z - p.z) * bz) / bl, hide = bl < 900 && k > -.1 && k < .9 && hyp(p.x + bx * k - t.x, p.z + bz * k - t.z) < .8 + t.h * .02 ? 1 : 0; t.on = d < r1 + (t.on ? 3 : 0); if (t.f !== +t.on) { set(t, ease(t.f, +t.on)); this.busy ||= t.f !== +t.on; } if (t.gone !== hide) { t.gone = ease(t.gone, hide); this.busy ||= t.gone !== hide; } if (!t.f) continue;
       const put = q => { if (q.n >= q.cap) return; const a = q.b.array, o = q.n++ * 20; a[o] = t.x; a[o + 1] = t.y; a[o + 2] = t.z; a[o + 3] = t.yaw; a[o + 4] = t.h; a[o + 5] = t.h * t.wide; a[o + 6] = t.tone; a[o + 7] = t.f * (1 - t.gone); a.set(t.a, o + 8); a[o + 11] = t.late; a.set(t.b, o + 12); a[o + 15] = t.hold; a.set(t.bark, o + 16); a[o + 19] = t.S.name === 'palm' ? 1 : 0; /* dry fronds are browner than the trunk */ };
       if (d < N.cast) { const l = t.h * reachK, fx = F.x - t.x, fz = F.z - t.z, k = Math.max(0, Math.min(l, -(fx * sd.x + fz * sd.z) / sl)); if (hyp(fx + sd.x / sl * k, fz + sd.z / sl * k) < sun * 1.42 + t.r) put(t.S.cast.userData); } /* does its shadow come near what the shadow map covers? */
-      ball.center.set(t.x, t.y + t.h * .5, t.z); ball.radius = t.r3 + 3 + d * .03; if (!fr.intersectsSphere(ball)) continue; let i = d < d1 ? 0 : d < d2 ? 1 : 2; while (i < 2 && t.S.mesh[i].userData.n >= t.S.mesh[i].userData.cap) i++; put(t.S.mesh[i].userData); }
+      ball.center.set(t.x, t.y + t.h * .5, t.z); ball.radius = t.r3 + 3 + d * .03; if (!fr.intersectsSphere(ball)) continue; let i = d < d1 ? 0 : d < d2 ? 1 : 2; while (i < 2 && t.S.mesh[i].userData.n >= t.S.mesh[i].userData.cap) i++;
+      const slot = t.S.mesh[i].userData;
+      // A full instance batch must leave its overflow trees in the distant atlas.
+      if (slot.n < slot.cap) put(slot); else set(t, 0);
+    }
     for (const m of this.meshes) { const q = m.userData; m.geometry.instanceCount = q.n; m.visible = q.n > 0; if (q.n) { q.b.clearUpdateRanges(); q.b.addUpdateRange(0, q.n * 20); q.b.needsUpdate = true; } } for (const a of fades) a.needsUpdate = true;
   }
 }

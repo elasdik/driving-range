@@ -52,7 +52,15 @@ const { pathToFileURL } = require('node:url'), path = require('node:path'), asse
     }));
     await p.click('#btnHole'); await p.click('[data-hole="12"]'); await play();
     await p.waitForTimeout(500); await shot('tee');
-    await p.click('#btnRange'); await p.waitForTimeout(690); await shot('scope'); await p.click('#btnRange');
+    if (!mobile) {
+      assert.ok(await p.evaluate(() => {
+        const { W, R } = GAME, pin = W.pins[0], pixels = R.domElement.width * R.domElement.height;
+        return W.grove.near.r >= 300 && pin.flag.material.map && pin.pole.scale.x > 1 &&
+          W.grounds.rt?.width >= 900 && pixels <= 8400000;
+      }), 'Ultra keeps distant trees, the numbered flag, and the water reflection within budget');
+    }
+    await p.click('#btnFlyover'); await p.waitForFunction(() => GAME.S.state === 'fly' && GAME.S.t > .8);
+    await shot('flyover'); await p.click('#introSkip');
     await p.waitForTimeout(600);
     await p.evaluate(() => GAME.auto());
     await p.waitForFunction(() => GAME.S.state === 'flight');
