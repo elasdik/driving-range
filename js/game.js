@@ -1117,7 +1117,15 @@ window.startGame = async progress => {
       const t = swing < top ? clamp(swing / top, 0, 1) * top * pull : swing;
       matt.pose(b.t < 0 ? matt.sample(t, pull) : matt.through(t, pull, tape.delivery));
       const body = matt.group.position;
-      if (b.t < .075 || putt) {
+      // A long lens just inside the ball line shows the spine angle,
+      // shaft plane and release in one continuous shot on full irons.
+      if (matt.spec.type === 'iron' && pull > .70) {
+        const arc = smoothstep(b.t, -b.lead, follow);
+        eye = body.clone().addScaledVector(dir, -6.35 + .22 * arc).addScaledVector(side, 1.36 - .72 * arc);
+        eye.y += .725 + .28 * arc;
+        aim = body.clone().addScaledVector(side, .45 - .2 * arc).addScaledVector(UP, .802 + .155 * arc);
+        lens = 21.4 + 3.3 * arc;
+      } else if (b.t < .075 || putt) {
         const arc = smoothstep(b.t, -b.lead, .08);
         eye = body.clone().addScaledVector(side, 6.18 - arc * .24).addScaledVector(dir, 1.48 - arc * .58);
         eye.y += .84 + arc * .18;
@@ -1148,7 +1156,7 @@ window.startGame = async progress => {
     cam.near = .035; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     ballM.scale.setScalar(putt ? 1 : Math.max(1, eye.distanceTo(pos) * 65 / innerHeight));
     W.fill.position.copy(eye).addScaledVector(UP, .76);
-    W.fill.intensity = onPlayer ? 10.5 : 0;
+    W.fill.intensity = onPlayer ? 12.6 : 0;
     W.focus(onPlayer ? at : pos, onPlayer ? 6 : 12); W.update(dt * .5, cam, S.wind);
     if (Q.reflect) W.grounds.mirror(cam, dpr);
     renderScene(dt);
@@ -1886,12 +1894,21 @@ window.startGame = async progress => {
     l.y = ahead === length ? pin.h + (green ? .015 : Math.min(.9, stop * .18)) : top(l.x, l.z) + 1.2;
     return [p, l, (portrait ? 58 : 48) - 8 * smoothstep(t, .55, 1), 10];
   }
+  function playingLens() {
+    // Preserve the full swing on narrow displays and leave room for the
+    // approach line on a steep uphill lie.
+    if (portrait || innerHeight < 530 || S.cam === 2 || putting()) return 38;
+    return lerp(38,32,smoothstep(cam.aspect,1.18,1.62));
+  }
   function camTarget(dt) {
     const h = head(S.aim), r = V(-h.z, 0, h.x), wide = portrait ? 1.5 : 1, o = S.at, teeH = o.y, putt = onCourse() && putting(); let p, l, f = 38, k = 6;
     W.fill.intensity = S.state === 'title' ? 2.45 : S.state === 'fly' ? 0 : Math.min(9.6, cp.distanceTo(o) ** 2 * .29);
-    W.fill.position.copy(cp).add(V(.5, 1, .1));
+    W.fill.position.copy(cp).add(S.state === 'title' ? V(1.35,1.08,.23) : V(.51,1,.1));
     if (soloPreview && dlg.open && S.state === 'title') return soloCamera(teeH);
-    if (S.state === 'title') { const q = window.Wardrobe?.camera(teeH); if (q) return [...q, 7]; const a = Math.sin(W.uni.time.value * .12) * .10; p = V(-.59 + a * .68, teeH + 1.48, 3.35); l = V(-.71, teeH + 1.31, 0); f = 30.5; k = 3; if (portrait) { const u = clamp($('title').firstElementChild.getBoundingClientRect().top / innerHeight, .12, .5), H = clamp(.74 / u, 1.5, 3), y = teeH + 1.95 - H / 2; f = 34; p.set(.2 + a, y + .22, H / 2 / Math.tan(17 * rad)); l.set(0, y, 0); } } // held upright, his head and shoulders fill the space above the menu
+    if (S.state === 'title') { const q = window.Wardrobe?.camera(teeH); if (q) return [...q, 7]; const a = Math.sin(W.uni.time.value * .12) * .10; const zoom = smoothstep(cam.aspect,1.18,1.65);
+      p = V(-.59 + a * .68 - .06 * zoom, teeH + 1.48, 3.35);
+      l = V(-.71 + .136 * zoom, teeH + 1.31 + .044 * zoom, 0);
+      f = 30.5 - 5.7 * zoom; k = 3; if (portrait) { const u = clamp($('title').firstElementChild.getBoundingClientRect().top / innerHeight, .12, .5), H = clamp(.74 / u, 1.5, 3), y = teeH + 1.95 - H / 2; f = 34; p.set(.2 + a, y + .22, H / 2 / Math.tan(17 * rad)); l.set(0, y, 0); } } // held upright, his head and shoulders fill the space above the menu
     else if (S.state === 'load') { p = over(V(o.x - h.x * 5.5, teeH + 2, o.z - h.z * 5.5), 1); l = V(o.x + h.x * 20, teeH, o.z + h.z * 20); }
     else if (S.state === 'fly') return flyCamera();
     else if (ball && (S.state === 'flight' || S.state === 'result')) {
@@ -1911,25 +1928,30 @@ window.startGame = async progress => {
       }
       if (putt) { // low behind the ball, easing up to the hole with it
         const to = V(S.pin.x - b.x, 0, S.pin.z - b.z), pd = to.length(), d = S.pd = pd > .5 ? (S.pd || h.clone()).lerp(to.normalize(), clamp(dt * 2, 0, 1)).normalize() : S.pd || h.clone(), m = clamp(pd * .25 + 1.5, 1.7, 2.6); p = over(b.clone().addScaledVector(d, -m).addScaledVector(V(-d.z, 0, d.x), .18).add(V(0, .85, 0)), .5); l = b.clone().lerp(V(S.pin.x, S.pin.h, S.pin.z), .45); f = 40; k = 3; }
-      else if (!save.follow || dist < (onCourse() && S.scale < 1 ? 6 : 24) || (t < 1.15 && S.state === 'flight')) { const s = teeCam(h, r); p = s[0]; l = b.clone().lerp(s[1], clamp(1 - dist / 40, 0, 1)); f = !save.follow ? clamp(38 - dist * .13, 13, 38) : 38; k = 5; if (S.cam === 1 && t < .55) l = s[1]; }
+      else if (!save.follow || dist < (onCourse() && S.scale < 1 ? 6 : 24) || (t < 1.15 && S.state === 'flight')) { const s = teeCam(h, r); p = s[0]; l = b.clone().lerp(s[1], clamp(1 - dist / 40, 0, 1)); f = !save.follow ? clamp(playingLens() - dist * .13, 13, 38) : lerp(playingLens(),38,smoothstep(t,.41,1.1)); k = 5; if (S.cam === 1 && t < .55) l = s[1]; }
       else {
         const vh = V(ball.v.x, 0, ball.v.z), sp = vh.length(); if (sp > 1) S.fd = (S.fd || h.clone()).lerp(vh.normalize(), clamp(dt * 3, 0, 1)).normalize(); const d = S.fd || h, g = top(b.x, b.z), alt = b.y - g, landed = ball.carry, back = landed ? 5 : 15, upH = landed ? 1.9 : 3.4; p = over(b.clone().addScaledVector(d, -back).add(V(0, landed ? upH : Math.max(1.5, upH - alt * .08), 0)), 1.5); l = b.clone().addScaledVector(d, landed ? 1.5 : 10); l.y = landed ? b.y + .15 : lerp(b.y, g, .28); f = landed ? 40 : 46; k = S.cut ? 4.2 : 1e9; S.cut = true;
         const q = onCourse() ? S.pin : pinPos(S.target >= 0 ? S.target : S.near ?? 0), to = V(q.x - b.x, 0, q.z - b.z), pd = to.length(); if (landed && sp < 3 && pd > .3 && pd < 26) { /* swing round so the ball is in front and the flag behind it */ to.normalize(); p = over(b.clone().addScaledVector(to, -3.6).add(V(0, 1.35, 0)), .9); l = b.clone().lerp(V(q.x, q.h + .5, q.z), .30); l.y += .25; f = 42; k = 2.2; }
       }
     } else if (putt && S.cam !== 1) { const d = S.goalD, m = clamp(2.4 + d * .10, 2.5, 4); p = over(V(o.x - h.x * m + r.x * .42, teeH + (S.cam === 2 ? .5 : .78) + d * .03, o.z - h.z * m + r.z * .42), .4); l = V(lerp(o.x, S.pin.x, .5), lerp(teeH, S.pin.h, .5) + .05, lerp(o.z, S.pin.z, .5)); [p, l] = clearOfHint(p, l); f = 38; if (S.state !== 'address') k = 4; }
-    else { [p, l] = teeCam(h, r); if (S.state === 'down' || S.state === 'back') k = 4; }
+    else { [p, l] = teeCam(h, r); f = playingLens(); if (S.state === 'down' || S.state === 'back') k = 4; }
     if (S.state === 'result' && S.fw && S.fwSent && S.t - S.fwAt > .9) { const d = S.fwDir; l = p.clone().addScaledVector(d, 60).add(V(0, 19, 0)); f = 58; k = 2; }
     if (S.orbit.x || S.orbit.y) { const c = V(o.x, teeH + 1, o.z); p.sub(c).applyAxisAngle(UP, S.orbit.x * 1.6).add(c); p.y = Math.max(teeH + .4, p.y + S.orbit.y * 4); over(p, .4); l.lerp(c, clamp(Math.abs(S.orbit.x) * 1.5, 0, 1)); }
     return [p, l, f * (S.state === 'title' ? 1 : wide), k];
   }
   /** tip a view down until the ball sits clear above the hint line */
   function clearOfHint(p, l) {
-    if (S.free == null) S.free = ($('hint').getBoundingClientRect().top || innerHeight * .8) / innerHeight - .045; const f = 38 * (portrait ? 1.5 : 1), o = S.at, hb = Math.hypot(o.x - p.x, o.z - p.z), hl = Math.hypot(l.x - p.x, l.z - p.z), tip = Math.atan2(p.y - o.y, hb) - Math.atan((2 * S.free - 1) * Math.tan(f * rad / 2));
+    if (S.free == null) S.free = ($('hint').getBoundingClientRect().top || innerHeight * .8) / innerHeight - .045; const f = playingLens() * (portrait ? 1.5 : 1), o = S.at, hb = Math.hypot(o.x - p.x, o.z - p.z), hl = Math.hypot(l.x - p.x, l.z - p.z), tip = Math.atan2(p.y - o.y, hb) - Math.atan((2 * S.free - 1) * Math.tan(f * rad / 2));
     l.y = Math.min(l.y, p.y - Math.tan(tip) * hl); return [p, l];
   }
   function teeCam(h, r) {
     const o = S.at, at = (b, s, y) => V(o.x, o.y + y, o.z).addScaledVector(h, b).addScaledVector(r, s), tilt = onCourse() ? clamp((site.height(o.x + h.x * 50, o.z + h.z * 50) - o.y) * .4, -2, 5) : 0, see = onCourse() ? p => over(p, 1.1) : p => p; // look up or down the slope he is facing
-    if (S.cam === 1) return clearOfHint(see(at(.1, 3.7, 1.25)), at(.05, -.4, .95)); if (S.cam === 2) return clearOfHint(see(at(-3.1, .75, .55)), at(20, -.6, 2.3 + tilt)); return portrait ? clearOfHint(see(at(onCourse() ? -7 : -5.3, .15, 2.1)), at(20, 0, -1.2 + tilt)) : clearOfHint(see(at(onCourse() ? -5.45 : -5.3, .52, 1.72)), at(20, .36, -.76 + tilt)); // the range has a tee box standing behind him
+    const tight = (38-playingLens()) / 6;
+    if (S.cam === 1) return clearOfHint(see(at(.1, 3.7 + tight * .94, 1.25)), at(.05, -.4, .95));
+    if (S.cam === 2) return clearOfHint(see(at(-3.1,.75,.55)), at(20,-.6,2.3+tilt));
+    if (portrait) return clearOfHint(see(at(onCourse() ? -7 : -5.3,.15,2.1)), at(20,0,-1.2+tilt));
+    const eye = see(at(onCourse() ? -5.45 : -5.3,.52 - .22*tight,1.72 - .20*tight));
+    return clearOfHint(eye, at(20,.36 - .24*tight,-.76 - 1.04*tight + tilt));
   }
 
   /* ---------------------------------------------------------------- loop */

@@ -9,12 +9,12 @@ const part = {}, show = () => { bar.style.width = Math.min(100, (got + Object.va
 const fail = m => { say.textContent = m; document.body.classList.add('failed'); };
 /** ordered scripts run in the order they were added; unordered ones (the data files) run as soon as they arrive, so they never hold up code */
 const script = (src, unordered, f = src) => new Promise((ok, no) => { const s = document.createElement('script'); s.async = !!unordered; s.src = src; s.onload = ok; s.onerror = () => no(new Error(f)); document.head.append(s); });
-window.loadScript = (f, unordered) => script(f + '?v=31', unordered, f); // bump with index.html when files change, so caches never mix versions
+window.loadScript = (f, unordered) => script(f + '?v=32', unordered, f); // bump with index.html when files change, so caches never mix versions
 /** over http(s) a big file is read as it streams, so the bar moves with the bytes (the server gives only the compressed size, so the share is
     estimated and held under 95% until the file is in), then run from memory; from disk, or if anything goes wrong, a plain script tag */
 async function streamed(f, w, bytesIn) {
   if (!/^https?:$/.test(location.protocol) || !window.ReadableStream) return loadScript(f, true);
-  let res; try { res = await fetch(f + '?v=31'); } catch { return loadScript(f, true); } if (!res.ok || !res.body) return loadScript(f, true);
+  let res; try { res = await fetch(f + '?v=32'); } catch { return loadScript(f, true); } if (!res.ok || !res.body) return loadScript(f, true);
   const n = +res.headers.get('content-length') || 0, est = n * (res.headers.get('content-encoding') ? 1.5 : 1), rd = res.body.getReader(), parts = []; let have = 0;
   for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); have += value.length; if (est) { part[f] = Math.min(.95, have / est) * w; show(); } } bytesIn();
   const url = URL.createObjectURL(new Blob(parts, { type: 'text/javascript' })); try { await script(url, true, f); } finally { URL.revokeObjectURL(url); delete part[f]; }

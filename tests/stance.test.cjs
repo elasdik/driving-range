@@ -37,6 +37,28 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
       const hip = g.hips.value.clone(), shirt = g.twist.value;
       g.pose(g.sample(g.T.top, 1));
       if (!(g.hips.value.distanceTo(hip) > .04 && Math.abs(g.twist.value - shirt) > .1)) throw Error('Static fabric');
+      g.pose(g.sample(g.T.hit, 1));
+      const release = g.fabricSwing.value;
+      g.pose(g.sample(g.T.end, 1));
+      if (!(release > .95 && g.fabricSwing.value === 0)) throw Error('Shirt did not settle');
+      g.pose(g.sample(g.T.hit, 1));
+      if (g.fabricSwing.value !== release) throw Error('Replay changed the shirt timing');
+      // A flexed elbow used to reverse the forearm frame at 90 degrees.
+      // Approach it from both directions, independently of the club path.
+      for (const side of 'LR') {
+        const sh = new THREE.Vector3(0, 1.5, 0), pole = new THREE.Vector3(0, 0, 1);
+        const [a, b] = g.armLen[side], q = new THREE.Quaternion();
+        let prev;
+        for (const bend of [88, 89, 90, 91, 92, 90, 88]) {
+          const wr = sh.clone();
+          wr.y -= Math.sqrt(a*a + b*b + 2*a*b*Math.cos(bend*Math.PI/180));
+          g.arm(side, sh, wr, pole, q, q);
+          const arm = g.world[g.idx['lowerarm01.' + side]];
+          if (prev && !(degrees(arm.angleTo(prev)) < 5)) throw Error('Forearm snapped at ' + bend + ' on ' + side);
+          if (!(bone('wrist.' + side).distanceTo(wr) < .0001)) throw Error('Wrist moved off target');
+          prev = arm.clone();
+        }
+      }
       for (const club of Golf.CLUBS) {
         for (const tee of ['driver', 'wood', 'hybrid'].includes(club.type) ? [true, false] : [false]) {
           g.time = 0;

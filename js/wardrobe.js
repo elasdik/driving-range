@@ -96,6 +96,7 @@ function garment(matt, id) {
   const main = threads(new THREE.MeshPhysicalMaterial({ map: shade, normalMap: nmap, side: D2, ...look }), t, d.m, k), add = (g, m, name) => { const o = new THREE.SkinnedMesh(g, m); o.name = 'wear-' + id + name; o.morphNames = []; o.bind(matt.mesh.skin.skeleton, new THREE.Matrix4()); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.visible = false; o.full = g.index.array; matt.group.add(o); out.meshes.push(o); return o; };
   if (['tee', 'zip', 'wind'].includes(id)) matt.fabric(main);
   if (['pants', 'jog'].includes(id)) matt.legFolds(main);
+  matt.bodyLight(main);
   out.main = add(geometry(p, nn, P.uv, P.J, P.W, tris(q), D.bones, matt), main, '');
   // trims: every point knows its part: 0 second colour, 1 main colour, 2 lining, 3 zip tape, 4 zip
   const T = [d.trim, ...(vest ? [D.armhole] : [])].map(t => { const p = i16(t.p), f = u16(t.f), uv3 = i16(t.uv); return { p, f: vest && t === d.trim ? f.filter((_, i) => Math.abs(p[f[i - i % 4] * 3]) < .3) : f, uv: Float32Array.from({ length: p.length / 3 * 2 }, (_, i) => uv3[(i >> 1) * 3 + i % 2]), part: u8(t.part), J: u8(t.j), W: Float32Array.from(u8(t.w)) }; });
@@ -277,6 +278,7 @@ function own(matt) {
     for (const m of [o.A, o.B, o.M]) { matt.fabric(m); Golf.tailored(m, false); }
     Golf.tailored(o.legs, true);
     matt.legFolds(o.legs);
+    for (const m of [o.A, o.B, o.M, o.legs]) matt.bodyLight(m);
     // the collar is its own piece of the pattern
     const col = [], rest = []; for (let k = 0; k < I.length; k += 3) { const u = (U.getX(I[k]) + U.getX(I[k + 1]) + U.getX(I[k + 2])) / 3, v = (U.getY(I[k]) + U.getY(I[k + 1]) + U.getY(I[k + 2])) / 3; (u > .715 && u < .80 && v > .28 && v < .49 ? col : rest).push(I[k], I[k + 1], I[k + 2]); } o.index = g.index; o.split = new THREE.BufferAttribute(Uint16Array.from([...rest, ...col]), 1); o.nRest = rest.length; o.nCol = col.length;
     o.C = o.shoes.clone(); o.C.userData.u = { main: { value: COL(WHITE) }, second: { value: COL(INK) } }; const u = o.C.userData.u; o.C.onBeforeCompile = s => { Object.assign(s.uniforms, { shoeA: u.main, shoeB: u.second }); s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform vec3 shoeA, shoeB;').replace('#include <map_fragment>', 'vec3 sc = texture2D( map, vMapUv ).rgb; float sl = dot( sc, vec3( .333 ) ), sock = step( .925, vMapUv.x ) * step( vMapUv.y, .155 ); diffuseColor.rgb *= sock > .5 ? sc * mix( vec3( 1. ), shoeA * 1.2, step( dot( shoeA, vec3( .333 ) ), .12 ) ) : mix( ( shoeB + .006 ) * clamp( sl / .032, .25, 2.2 ), ( shoeA + .004 ) * sl / .72, smoothstep( .10, .34, sl ) );'); }; o.C.customProgramCacheKey = () => 'mattShoe1'; return o;

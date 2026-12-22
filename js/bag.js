@@ -147,12 +147,12 @@ function follow(o) {
   const { matt, site, at } = o; if (!bag) { bag = build(Golf.CLUBS); bag.name = 'bag'; matt.group.add(bag); } bag.setInUse(o.club);
   const a = o.aim * rad, hx = Math.sin(a), hz = -Math.cos(a), P = (b, s) => [at.x + hx * b - hz * s, at.z + hz * b + hx * s], local = (x, z) => [(x - at.x) * hx + (z - at.z) * hz, (x - at.x) * -hz + (z - at.z) * hx];
   const free = (x, z) => { const [b, s] = local(x, z); return s < -1.7 && Math.hypot(b, s + .8) > 1.35; };
-  if (o.title) spot = { x: o.narrow ? -.50 : -.44, z: -1.5, yaw: 195 * rad, key: 'title' };
+  if (o.title) spot = { x: o.narrow ? -.50 : -.34, z: -1.5, yaw: 195 * rad, key: 'title' };
   else {
     const key = [site.hole?.n, site.course, at.x.toFixed(1), at.z.toFixed(1), !!o.putt, !!o.narrow].join(); let p = spot?.key === key && (o.putt || free(spot.x, spot.z)) ? spot : null;
     if (!p) {
       // The portrait range camera sits closer than the course camera.
-      const tries = [], [b, s] = o.narrow ? [site.course ? 1.7 : 3.4, -1.9] : [1.15, -2.1];
+      const tries = [], [b, s] = o.narrow ? [site.course ? 1.7 : 3.4, -1.9] : [1.36, -2.41];
       if (!o.putt) for (const [db, ds] of [[0, 0], [.9, 0], [-.9, 0], [0, -.8], [1.6, -.4], [-1.6, -.4], [.8, -1.6], [-.8, -1.6], [2.4, -1.4], [-2.4, -1.4], [0, -3], [2, -3.2], [-2, -3.2], [0, -4.6], [3.4, -2.6], [-3.4, -2.6]]) tries.push([b + db, s + ds]);
       else for (let r = 2.4; r < 34; r += .8) for (const q of [-95, -112, -130, -146, 95, 112, 130]) tries.push([Math.cos(q * rad) * r, Math.sin(q * rad) * r]); // nearest ground off the green: his side first, then the other, never ahead of the ball
       const t = tries.find(t => { const [x, z] = P(...t); return room(site, x, z, at.y); });

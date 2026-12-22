@@ -42,7 +42,16 @@ async function check(browser, phone) {
   await pick('athletic');
   await shot('body');
   await tap('[data-tab=face]'); await pick('strong'); await shot('face');
-  await tap('[data-tab=hair]'); await pick('bob01'); await pick('chestnut');
+  await tap('[data-tab=hair]');
+  for (const style of ['short01','short02','short03','short04','afro01','ponytail01','braid01','bob02','bob01']) {
+    await pick(style);
+    assert.ok(await ev(() => {
+      const hair = GAME.matt.style, attrs = hair.geometry.attributes;
+      return hair.visible && Array.isArray(hair.morphNames) &&
+        ['normal','hairTone','skinWeight','skinIndex','uv'].every(k => attrs[k]?.count === attrs.position.count);
+    }), 'complete strand mesh for ' + style);
+  }
+  await pick('chestnut');
   await shot('hair');
   assert.equal(await ev(() => document.querySelector('.wear').scrollWidth <= innerWidth + 1), true);
   const look = { body: 'female', build: 'athletic', face: 'strong', hair: 'bob01', color: 'chestnut' };

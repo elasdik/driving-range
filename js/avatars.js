@@ -4,97 +4,270 @@ const { modelPart, tex } = Golf, cache = new Map(), loading = new Map();
 const colors = { silver: '#fffaf3', black: '#241c1b', brown: '#4a3023', chestnut: '#75452c', blond: '#d5ae73', copper: '#b05732', gray: '#8c8783' };
 function register(key, data) { cache.set(key, data); }
 function keys(a) { return [a.face === 'matt' ? null : a.body + '-' + a.face, ['none', 'swept'].includes(a.hair) ? null : a.hair]; }
-const fetchPart = key => Boot.load('js/data/avatars/' + key + '.js');
+// Comb the existing scalp guides into different cuts. Keep the roots,
+// texture atlas and bone indices shared with the original hair. Only the
+// positions, normals and strand tones depend on the selected cut.
+const strandCuts = new Set(['short01','short02','short03','short04','afro01','bob01','bob02','ponytail01','braid01']);
+// One skinned, alpha-tested draw for a complete hairstyle.
+function cards(g, geo, count, seg) {
+  const { smoothstep: smooth } = THREE.MathUtils;
+  const size = count * 2 * (seg+1);
+  const position = new THREE.BufferAttribute(new Float32Array(size*3),3);
+  const normal = new THREE.BufferAttribute(new Int8Array(size*3),3,true);
+  const hairTone = new THREE.BufferAttribute(new Float32Array(size),1);
+  const index = new THREE.BufferAttribute(new Uint8Array(size*4),4);
+  const weight = new THREE.BufferAttribute(new Uint8Array(size*4),4,true);
+  const uv = new THREE.BufferAttribute(new Float32Array(size*2),2);
+  const I = new (size > 65535 ? Uint32Array : Uint16Array)(count*seg*6);
+  geo.setAttribute('position',position); geo.setAttribute('normal',normal);
+  geo.setAttribute('hairTone',hairTone); geo.setAttribute('uv',uv);
+  geo.setIndex(new THREE.BufferAttribute(I,1)); geo.setDrawRange(0,I.length);
+  geo.setAttribute('skinIndex',index); geo.setAttribute('skinWeight',weight);
+  return function emit(h,k,v,n,cross,width,tint,follow) {
+    const column = h % 8, t = k / seg;
+    const vi = 2*(h*(seg+1)+k);
+    if (k < seg) {
+      const j = 6*(h*seg+k);
+      I[j] = vi; I[j+1] = vi+1; I[j+2] = vi+2;
+      I[j+3] = vi+1; I[j+4] = vi+3; I[j+5] = vi+2;
+    }
+    for (let side = -1; side <= 1; side += 2) {
+      const i = vi + (side===1 ? 1 : 0);
+      uv.setXY(i,(column+.5+.48*side)/8,1-t*.98);
+      position.setXYZ(i,v.x+cross.x*width*side,v.y+cross.y*width*side,v.z+cross.z*width*side);
+      normal.setXYZ(i,n.x*.96+cross.x*side*.19,n.y*.96+cross.y*side*.19,n.z*.96+cross.z*side*.19);
+      hairTone.setX(i,tint * (.68+.44*smooth(t,0,.34)));
+      index.setXYZW(i,g.idx.head,g.idx.spine01,0,0);
+      const a = Math.round(255*follow);
+      weight.array[4*i] = a; weight.array[4*i+1] = 255-a;
+    }
+  };
+}
+
+// Sweep hair over an ellipsoid from the uneven hairline to a tie at the
+// nape. Below the tie, the locks follow the spine progressively so they
+// don't rotate through the shoulders as the player looks down.
+function tied(g, geo, braid, rnd) {
+  const count = Golf.refine ? 2700 : 1460;
+  const seg = Golf.refine ? 16 : 12;
+  const emit = cards(g, geo, count, seg);
+  const { smoothstep: smooth } = THREE.MathUtils;
+  const v = new THREE.Vector3(), n = v.clone(), wide = v.clone();
+  const knot = braid ? 1.700 : 1.756;
+  for (let h = 0; h < count; h++) {
+    const theta = rnd() * Math.PI * 2, sx = Math.sin(theta), sy = Math.cos(theta);
+    const layer = rnd(), noise = rnd() - .5;
+    const tone = (.66 + .61 * layer) * (.82 + rnd() * .28);
+    const thickness = .0026 + .0022 * rnd();
+    if (h < count * .72) {
+      const arc = .535 + .705 * (1 - Math.abs(sy)) + .58 * smooth(sy, -.28,.12)
+        + .61 * Math.max(0,sy) + .83 * smooth(sy,.07,.88) + .155 * smooth(sy,.79,1)
+        + .029 * Math.sin(11*theta) + .10 * noise;
+      const lift = .004 + .009 * layer + .0017 * Math.sin(19*theta);
+      const wisp = h % 24 === 0;
+      for (let k = 0; k <= seg; k++) {
+        const t = k / seg, q = t * (.69 + .285 * t);
+        const a = arc * (1 - q), sweep = Math.sin(q*Math.PI);
+        const b = theta + sweep * (.067 * Math.sin(theta * 4) + .071 * noise);
+        const x = Math.sin(a) * Math.sin(b), y = Math.sin(a) * Math.cos(b), z = -Math.cos(a);
+        const loft = lift + .002 * Math.sin(14*q + theta * 11) + (wisp ? .008 : .002) * sweep;
+        const tie = smooth(q, .40, .99);
+        v.set(x*(.081+loft), 1.748 + y*(.111+loft) + (knot - 1.748)*tie + .006 * smooth(y,.44,.99),
+          .039 + z*(.107+loft) + .019 * smooth(z,.1,.63) + .006 * smooth(sy,.12,.88) * sweep - .026 * tie);
+        const roots = 1 - smooth(q,0,.17);
+        v.z -= roots * (.024 * smooth(z,.42,.86) - .014 * smooth(-z,.16,.76));
+        v.x *= 1 - roots * .118;
+        n.set(x*1.2,y,z).normalize();
+        wide.set(Math.cos(b),-Math.sin(b),0);
+        emit(h,k,v,n,wide,thickness*(wisp ? .42 : 1),tone,1);
+      }
+    } else {
+      // Three interwoven groups move under and over each other. The free
+      // ponytail spreads below the tie and tapers into uneven tips.
+      const phase = h%3 * Math.PI*2/3;
+      const length = (braid ? .369 : .227) + noise * (braid ? .05 : .115);
+      const size = .60 + .4 * layer;
+      for (let k = 0; k <= seg; k++) {
+        const t = k/seg, spread = smooth(t,.06,.44);
+        const amp = (1 - .76*t*t) * size;
+        const weave = 4.5*Math.PI*t + phase;
+        const r = amp * (braid ? .014 : .018 + .025*spread);
+        const dx = braid ? .022 * amp * Math.sin(weave) : .012 * Math.sin(6.7*t);
+        const dz = braid ? .013 * amp * Math.sin(2*weave) : .016 * Math.sin(5*t+noise);
+        const tuck = braid ? .075 * smooth(t,.02,.60) : .049 * smooth(t,.0,.46);
+        v.set(dx + r*sx, knot+.021 - length * t,
+          -.088 - tuck + dz + r*sy - .024 * Math.sin(t * Math.PI));
+        n.set(sx,0,sy); wide.set(sy,0,-sx);
+        emit(h,k,v,n,wide,thickness * (1 - .49*t*t),tone,smooth(v.y,1.50,1.705));
+      }
+    }
+  }
+}
+
+// A bob needs long, continuous locks. Sweep them from a part over the
+// crown and around the cheek, then let the ends fall towards the neck.
+function bob(g, geo, style, rnd) {
+  const count = Golf.refine ? 3100 : 1750;
+  const seg = Golf.refine ? 14 : 10;
+  const emit = cards(g, geo, count, seg);
+  const { smoothstep: smooth } = THREE.MathUtils;
+  const wavy = style === 'bob01', part = wavy ? -.035 : -.008;
+  const v = new THREE.Vector3(), n = v.clone(), cross = v.clone();
+  const lay = 1.749, top = .116;
+  for (let h=0; h<count; h++) {
+    const s = rnd() < (wavy ? .62 : .51) ? 1 : -1;
+    const phase = rnd(), layer = rnd(), fluff = rnd();
+    const angle = .736 + phase * 2.51, fringe = 1 - smooth(phase,.02,.45);
+    const origin = .089 - phase * .126 + .004*rnd();
+    const curl = Math.sin(angle*17) * .82 + .18 * Math.cos(phase*246);
+    const tint = (.7 + .46*rnd()) * (.70 + .35*layer + .12 * curl);
+    const end = (wavy ? 1.634 : 1.609) - .038*layer + .030*fluff + .011*curl;
+    const thickness = .0027 + .0033*rnd();
+    const offset = .095 + .038*rnd(), spread = .52 + .093*rnd();
+    const fringeDepth = .13 + .40*rnd();
+    for (let k=0; k<=seg; k++) {
+      const t = k/seg, crown = Math.min(1,(t-offset)/spread), arc = crown * Math.PI*.5;
+      const drop = Math.max(0,(t-spread-offset)/(1-spread-offset));
+      const wave = wavy ? .006 * Math.sin(11.7*t+curl) : .001 * curl;
+      const r = Math.sin(arc) * (.092 + .022*layer + wave + .002*fluff - .010*drop*drop);
+      const sweep = angle - (.05 + fringe * fringeDepth) * Math.sin(Math.PI*crown)
+        + (wavy ? .076 : .036) * Math.sin(6.5*t+curl);
+      const ax = s * Math.sin(sweep), az = Math.cos(sweep);
+      const x = part * (1 - Math.sin(arc)) + .003 * curl + (wavy ? .004 : .002) * Math.sin(10*t + 11*phase);
+      const parting = (.007 + fringe * .016 + phase**3 * .015) * (1-smooth(crown,.0,.61));
+      const y = lay - parting + top * Math.cos(arc) + (end-lay)*drop + .011 * Math.sin(crown*Math.PI) * (.5+layer) + .012 * layer + wave*.52;
+      const z = .043 + (origin-.043) * (1 - Math.sin(arc)) + (.006 + fringe * .013) * Math.sin(Math.PI*crown);
+      v.set(x + r*ax, y, z + (r+.009*Math.sin(arc))*az);
+      n.set(ax*Math.sin(arc),Math.cos(arc)-.17*drop,az*Math.sin(arc)).normalize();
+      cross.set(az,0,-ax);
+      const width = thickness * (.68 + .32*Math.sin(Math.PI*t) - .35*t*t);
+      const follow = smooth(v.y,1.55,1.68);
+      emit(h,k,v,n,cross,width,tint,follow);
+    }
+  }
+}
+
+function combShort(g, geo, key, rnd) {
+  const base = g.mesh.hair, src = base.geometry, pos = base.own?.p || src.attributes.position;
+  const [count, seg] = window.MATT_DATA.geo.hair.strands, stride = 2 * (seg+1);
+  for (const k of ['uv','skinIndex','skinWeight']) geo.setAttribute(k,src.attributes[k]);
+  geo.setIndex(base.own?.i || src.index);
+  geo.setDrawRange(0,src.drawRange.count);
+  const P = pos.clone(), N = src.attributes.normal.clone(), T = src.attributes.hairTone.clone();
+  geo.setAttribute('position',P); geo.setAttribute('normal',N); geo.setAttribute('hairTone',T);
+  const { smoothstep: smooth } = THREE.MathUtils;
+  const root = new THREE.Vector3(), normal = root.clone(), tangent = root.clone(), across = root.clone();
+  const a = root.clone(), b = root.clone(), point = root.clone(), tip = root.clone(), v = root.clone();
+  const curly = key === 'afro01', fringe = key === 'short03', cropped = key === 'short04';
+  for (let i = 0; i < count; i++) {
+    const j = i * stride;
+    root.fromBufferAttribute(pos,j).lerp(v.fromBufferAttribute(pos,j+1),.5);
+    normal.fromBufferAttribute(N,j).add(v.fromBufferAttribute(N,j+1)).normalize();
+    const top = smooth(root.y,1.765,1.84), front = smooth(root.z, .045, .128);
+    const face = top * front, lift = rnd(), phi = rnd() * 6.2832;
+    const irregular = Math.sin(112*root.x+60*root.z)*.45 + Math.sin(93*root.z-61*root.x)*.55;
+    const sweep = key === 'short02' ? .61 * irregular + .41 * Math.cos(phi) : fringe ? -1.54 : .42;
+    tangent.set(sweep * top, -(1-top) + face * (fringe ? -.19 : .77), -.35 - .67 * top + (fringe ? 1.52*top : 0));
+    tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
+    across.crossVectors(normal,tangent).normalize();
+    const length = (cropped ? .012 : .016 + top * (fringe ? .048 : .029)) * (.69 + .47*rnd());
+    const rise = (cropped ? .005 : .007 + top * .010 + face * .005) * (.52 + .65*lift + irregular*.16);
+    const frizz = key === 'short02' ? .012 : .003;
+    const curlR = .0028 + .0037 * rnd(), turns = 5.1 + 3.1*rnd();
+    const tone = .74 + .46 * rnd();
+    for (let k = 0; k <= seg; k++) {
+      const idx = j + 2*k, t = k / seg, arc = Math.sin(2.52*t);
+      a.fromBufferAttribute(pos,idx); b.fromBufferAttribute(pos,idx+1);
+      const half = Math.max(.00042,a.distanceTo(b)*.55);
+      if (curly) {
+        const phase = phi + turns*t;
+        const vol = (.029 + .014 * top + irregular * .005) * (.52 + .56*lift);
+        point.copy(root).addScaledVector(normal, .001 + vol * Math.sin(2.02*t))
+          .addScaledVector(across,curlR * Math.cos(phase)).addScaledVector(tangent,t * .014 + curlR * Math.sin(phase));
+        tip.copy(across).multiplyScalar(Math.cos(phase)).addScaledVector(tangent,Math.sin(phase));
+      } else {
+        // A few of the original cards fill in the short down at the hairline.
+        point.copy(root).addScaledVector(normal, .0008 + rise * arc - length * length * t*t * 4.)
+          .addScaledVector(tangent,length*t).addScaledVector(across,frizz*Math.sin(phi+t*5.)*t);
+        if (fringe) {
+          point.x -= face * .019 * t;
+          point.y += face * (.009 * (1-t) + .006 * Math.sin(root.x * 51.)) * t;
+          point.z += face * .014 * t;
+        }
+        point.lerp(v.lerpVectors(a,b,.5), cropped ? .13 : .21);
+        tip.copy(across);
+      }
+      const width = half * (curly ? 1.07 : .94) * (1 - .52 * t*t);
+      for (let side = -1; side <= 1; side += 2) {
+        const h = idx + (side === 1 ? 1 : 0);
+        v.copy(point).addScaledVector(tip,side*width);
+        P.setXYZ(h,v.x,v.y,v.z);
+        v.copy(normal).addScaledVector(tip,(curly ? .73 : .25) * side).normalize();
+        N.setXYZ(h,v.x,v.y,v.z);
+        T.setX(h,tone * (.6 + .54 * smooth(t,0,.58)));
+      }
+    }
+  }
+}
+
+function groom(g, key) {
+  let seed = 9128;
+  const rnd = () => ((seed = Math.imul(seed,1664525) + 1013904223 | 0) >>> 0) / 4294967296;
+  const base = g.mesh.hair, geo = new THREE.BufferGeometry();
+  if (key.startsWith('bob')) bob(g, geo, key, rnd);
+  else if (key === 'braid01' || key === 'ponytail01') tied(g, geo, key === 'braid01', rnd);
+  else combShort(g, geo, key, rnd);
+  const m = base.material.clone();
+  m.onBeforeCompile = base.material.onBeforeCompile;
+  m.customProgramCacheKey = base.material.customProgramCacheKey;
+  m.anisotropy = 0;
+  m.specularIntensity = .26;
+  const hair = new THREE.SkinnedMesh(geo,m);
+  hair.bind(base.skeleton,new THREE.Matrix4());
+  hair.morphNames = [];
+  hair.avatar = true; hair.visible = false; hair.frustumCulled = false;
+  hair.castShadow = hair.receiveShadow = true; hair.name = key + '-hair';
+  g.group.add(hair);
+  cache.set(key,{ parts:{ hair }, map:g.textures.hair });
+}
+const fetchPart = key => strandCuts.has(key) ? Promise.resolve() : Boot.load('js/data/avatars/' + key + '.js');
 function prefetch(input) {
   return Promise.all(keys(Players.appearance(input)).filter(Boolean).map(fetchPart));
 }
-// Grow tapered wisps from the hairstyle itself. Each root inherits the
-// scalp's weights and UVs, and the wardrobe can still fit the complete
-// hairstyle under a hat. Keep the extra strands in a single draw.
-function wisps(g) {
-  const { position, normal } = g.attributes;
-  let seed = 8897;
-  const next = () => ((seed = Math.imul(1664525, seed) + 1013904223 | 0) >>> 0) / 4294967296;
-  const N = position.count, count = Math.min(2300, Math.ceil(N / 2));
-  const attrs = Object.values(g.attributes);
-  const sizes = attrs.map(a => a.itemSize);
-  const buffers = attrs.map(a => {
-    const dst = new a.array.constructor((N + count * 5) * a.itemSize);
-    dst.set(a.array);
-    return new THREE.BufferAttribute(dst, a.itemSize, a.normalized);
-  });
-  const dest = buffers[attrs.indexOf(position)], fade = new Float32Array(N + count * 5);
-  const ix = Array.from(g.index.array);
-  const p = new THREE.Vector3(), n = p.clone(), grow = p.clone(), across = p.clone(), q = p.clone();
-  for (let i = 0; i < count; i++) {
-    const root = Math.floor(next() * N);
-    p.fromBufferAttribute(position,root); n.fromBufferAttribute(normal,root).normalize();
-    if (n.x*p.x + n.y*(p.y - 1.75) + n.z*(p.z - .05) < 0) n.negate();
-    grow.set(next() - .5, -1, -.27 + next() * .22);
-    grow.addScaledVector(n,-grow.dot(n)).normalize();
-    across.crossVectors(grow,n).normalize();
-    const length = .005 + next() * .011, height = .0007 + next() ** 2 * .0018;
-    const width = .000095 + next() * .00018, tilt = next() - .5;
-    const start = N + i * 5;
-    for (let j = 0; j < 5; j++) {
-      const idx = start+j, f = Math.floor(j/2) / 2;
-      for (let a = 0; a < attrs.length; a++) {
-        const s = sizes[a];
-        for (let b = 0; b < s; b++) buffers[a].array[idx*s+b] = attrs[a].array[root*s+b];
-      }
-      q.copy(p).addScaledVector(n, f === 0 ? -.0006 : f === .5 ? height : .0012)
-        .addScaledVector(grow, f * length)
-        .addScaledVector(across, (j%2 ? 1 : -1)*width*(1-f) + tilt*f*f*.004);
-      dest.setXYZ(idx, q.x,q.y,q.z);
-      buffers[attrs.indexOf(normal)].setXYZ(idx, n.x,n.y,n.z);
-      fade[idx] = .64 + .38 * f;
-    }
-    ix.push(start,start+1,start+2, start+1,start+3,start+2, start+2,start+3,start+4);
+// Extend the mouth-corner expression into the cheeks. Store the lift
+// with the existing smile so the lips and cheeks always move together,
+// even during replay or when a different player takes the next shot.
+function cheeks(mesh) {
+  const g = mesh.geometry, p = g.attributes.position;
+  const slot = mesh.morphNames.indexOf('smile');
+  if (slot < 0) return;
+  const d = g.morphAttributes.position[slot], dn = g.morphAttributes.normal[slot];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (y < 1.655 || y > 1.75 || z < .096) continue;
+    const dx = (Math.abs(x)-.037) / .020, dy = (y-1.717) / .023;
+    const weight = Math.exp(-dx*dx-dy*dy) * THREE.MathUtils.smoothstep(z,.096,.126)
+      * (1-THREE.MathUtils.smoothstep(y,1.733,1.749)) * (x < 0 ? .87 : 1);
+    d.setXYZ(i,d.getX(i)*1.23 + x * .032 * weight,d.getY(i)+.0048*weight,d.getZ(i)+.0032*weight);
+    dn.setXYZ(i,dn.getX(i)+.32*Math.sign(x)*dx*weight,dn.getY(i)+.28*dy*weight,dn.getZ(i));
   }
-  Object.keys(g.attributes).forEach((key,i) => g.setAttribute(key,buffers[i]));
-  g.setAttribute('wisp', new THREE.BufferAttribute(fade,1));
-  g.setIndex(ix);
 }
-
 function load(g, key) {
   if (loading.has(key)) return loading.get(key);
   const job = fetchPart(key).then(async () => {
-    const data = cache.get(key), hair = !!data.geo.hair, map = tex(data.texture, !hair, false, Golf.texMax || Infinity);
-    const materials = { eyes: g.mats.eyes, lashes: g.mats.lashes };
-    if (hair) {
-      const m = materials.hair = new THREE.MeshPhysicalMaterial({ map, roughness: .66, specularIntensity: .45, sheen: .24, sheenColor: new THREE.Color(.84,.72,.60), alphaTest: .35, side: THREE.DoubleSide, alphaToCoverage: !!Golf.msaa });
-      // Reuse the source strand shading with any color, without dyeing the scalp.
-      m.onBeforeCompile = s => {
-        s.uniforms.hairMid = { value: data.mid / 255 };
-        if (Golf.refine) {
-          s.vertexShader = 'attribute float wisp; varying float fine;\n' + s.vertexShader
-            .replace('#include <begin_vertex>', '#include <begin_vertex>\nfine = wisp;');
-          s.fragmentShader = 'varying float fine;\n' + s.fragmentShader.replace('#include <normal_fragment_begin>',
-            THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', 'if (fine < .01) normal *= faceDirection;'));
-        } else s.fragmentShader = 'const float fine = 0.;\n' + s.fragmentShader;
-        s.fragmentShader = 'uniform float hairMid;\n' + s.fragmentShader.replace('#include <map_fragment>', `
-          vec4 strand = texture2D(map, vMapUv);
-          float yarn = dot(strand.rgb, vec3(.33,.34,.33)) / max(hairMid,.02);
-          float fiber = sin(vMapUv.x * 2563. + 3. * sin(vMapUv.y * 81.));
-          float detail = 1. - smoothstep(.0003,.002, fwidth(vMapUv.x));
-          float tint = clamp(.12 + .76 * yarn + .09 * detail * fiber, .15, 1.84);
-          diffuseColor *= vec4(vec3(mix(tint, .77 + .3 * tint, min(fine,1.))), strand.a);
-        `);
-      };
-    } else {
-      materials.face = g.mats.skin;
-      materials.eyes = g.mats.eyes.clone();
-      materials.eyes.color.set('#c4b8ae');
-      materials.eyes.onBeforeCompile = g.mats.eyes.onBeforeCompile;
-      materials.eyes.roughness = .21;
-      materials.eyes.clearcoat = .78;
-      materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: .62 });
-    }
-    await Promise.all([map.ready, materials.brows?.map.ready]);
+    if (strandCuts.has(key)) return groom(g,key);
+    const data = cache.get(key), map = tex(data.texture, true, false, Golf.texMax || Infinity);
+    const materials = { face: g.mats.skin, eyes: g.mats.eyes.clone(), lashes: g.mats.lashes };
+    materials.eyes.color.set('#c9c3bc');
+    materials.eyes.onBeforeCompile = g.mats.eyes.onBeforeCompile;
+    materials.eyes.roughness = .21;
+    materials.eyes.clearcoat = .78;
+    materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: .86 });
+    await Promise.all([map.ready, materials.brows.map.ready]);
     const parts = {};
     for (const [name, d] of Object.entries(data.geo)) {
       const mesh = modelPart(name, d, materials[name], g.mesh.skin.skeleton);
-      if (name === 'hair' && Golf.refine) wisps(mesh.geometry);
+      if (name === 'face') cheeks(mesh);
       mesh.name = key + '-' + name;
       mesh.visible = false;
       mesh.avatar = true;
@@ -181,7 +354,7 @@ function apply(g, input, deferFit = false) {
   }
   if (g.alt) {
     for (const m of Object.values(g.alt)) m.visible = true;
-    g.alt.brows.material.color.set(a.color === 'silver' ? '#987e69' : colors[a.color]);
+    g.alt.brows.material.color.set(a.color === 'silver' ? '#786452' : a.color === 'blond' ? '#876345' : colors[a.color]);
   }
   g.expressionMeshes = [...Object.values(M), ...Object.values(g.alt || {})];
   if (!deferFit) fit(g);
@@ -205,19 +378,18 @@ function portraitStudio(g, renderer) {
         map, side: mat.side ?? THREE.DoubleSide, alphaTest: mat.alphaTest || 0,
         transparent: !!mat.transparent, opacity: mat.opacity ?? 1, depthWrite: mat.depthWrite ?? true
       });
-      if (hair && source.avatar) material.onBeforeCompile = mat.onBeforeCompile;
       // The live wardrobe can tuck the hair under a hat or hide the neck.
       // Retain the original positions and indices for this view.
       const src = source.geometry, geo = new THREE.BufferGeometry();
       const pos = source.own?.p || src.attributes.position.rest || src.attributes.position;
-      for (const key of ['normal', 'uv', 'wisp']) if (src.attributes[key]) geo.setAttribute(key, src.attributes[key]);
+      for (const key of ['normal', 'uv']) if (src.attributes[key]) geo.setAttribute(key, src.attributes[key]);
       geo.setAttribute('position', hair ? new THREE.BufferAttribute((src.loose || pos.array).slice(), 3) : pos);
       geo.setIndex(source.own?.i || source.whole || (source === M.shirt && g.own?.index) || src.index);
       geo.morphAttributes = src.morphAttributes;
       geo.morphTargetsRelative = src.morphTargetsRelative;
       const mesh = new THREE.Mesh(geo, material);
       const smile = source.morphNames.indexOf('smile');
-      if (smile >= 0) mesh.morphTargetInfluences[smile] = .85;
+      if (smile >= 0) mesh.morphTargetInfluences[smile] = source.avatar ? .42 : .85;
       parts.set(source, mesh);
     }
     const mesh = parts.get(source);
@@ -231,7 +403,7 @@ function portraitStudio(g, renderer) {
     if (head) {
       const { face, eyes, lashes, brows } = head.parts;
       add(face, head.map); add(eyes, t.eyes, '#c4b8ae'); add(lashes, t.lashes);
-      add(brows, brows.material.map, a.color === 'silver' ? '#987e69' : colors[a.color]);
+      add(brows, brows.material.map, a.color === 'silver' ? '#786452' : a.color === 'blond' ? '#876345' : colors[a.color]);
     } else {
       add(M.face, t.faceS); add(M.eyes, t.eyes); add(M.lashes, t.lashes);
       add(M.skin, t.skin); add(M.teeth, t.teeth);
