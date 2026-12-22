@@ -147,7 +147,7 @@ function follow(o) {
   const { matt, site, at } = o; if (!bag) { bag = build(Golf.CLUBS); bag.name = 'bag'; matt.group.add(bag); } bag.setInUse(o.club);
   const a = o.aim * rad, hx = Math.sin(a), hz = -Math.cos(a), P = (b, s) => [at.x + hx * b - hz * s, at.z + hz * b + hx * s], local = (x, z) => [(x - at.x) * hx + (z - at.z) * hz, (x - at.x) * -hz + (z - at.z) * hx];
   const free = (x, z) => { const [b, s] = local(x, z); return s < -1.7 && Math.hypot(b, s + .8) > 1.35; };
-  if (o.title) spot = { x: o.narrow ? -.50 : -.68, z: -1.5, yaw: 195 * rad, key: 'title' };
+  if (o.title) spot = { x: o.narrow ? -.50 : -.44, z: -1.5, yaw: 195 * rad, key: 'title' };
   else {
     const key = [site.hole?.n, site.course, at.x.toFixed(1), at.z.toFixed(1), !!o.putt, !!o.narrow].join(); let p = spot?.key === key && (o.putt || free(spot.x, spot.z)) ? spot : null;
     if (!p) {

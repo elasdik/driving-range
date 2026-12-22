@@ -26,6 +26,27 @@ const { pathToFileURL } = require('node:url'), path = require('node:path'), asse
     }, mobile);
     await p.goto(process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.html')).href);
     await p.waitForSelector('body:not(.loading) #play button', { timeout: 90000 });
+    assert.ok(await p.evaluate(() => {
+      const mesh = GAME.matt.mesh;
+      for (const key of ['face','shirt','skin','bare','glove','shorts','shoes']) {
+        const g = mesh[key].geometry, a = g.attributes, n = a.position.count;
+        if (!a.position.array.every(Number.isFinite) || !g.index.array.every(i => i < n)) return false;
+        if (a.skinIndex.count !== n || a.skinWeight.count !== n) return false;
+        const w = a.skinWeight.array;
+        for (let i = 0; i < w.length; i += 4) if (w[i]+w[i+1]+w[i+2]+w[i+3] !== 255) return false;
+        for (const deltas of Object.values(g.morphAttributes)) {
+          if (!deltas.every(d => d.count === n && d.array.every(Number.isFinite))) return false;
+        }
+      }
+      const face = mesh.face.geometry;
+      const shapes = mesh.face.morphNames;
+      return ['smile', 'blink', 'brow'].every(name => {
+        const i = shapes.indexOf(name);
+        return i >= 0 && face.morphAttributes.position[i].array.some(x => Math.abs(x) > .0005) &&
+          face.morphAttributes.normal[i].count === face.attributes.position.count;
+      }) &&
+        (!GAME.W.q.ultra || (face.index.count / 3 > 32000 && mesh.shirt.geometry.index.count / 3 > 25000));
+    }), 'Golfer mesh, joint weights and facial animation stay valid on both detail levels');
     await p.click('#play button');
     await p.fill('#courseSearch', 'Augusta');
     await p.selectOption('#s_season', 'spring');
@@ -66,7 +87,11 @@ const { pathToFileURL } = require('node:url'), path = require('node:path'), asse
     await p.waitForFunction(() => GAME.S.state === 'flight');
     await p.evaluate(() => { GAME.S.skip = true; });
     await p.waitForSelector('#replayShot:visible');
-    const record = () => p.evaluate(() => [GAME.S.stroke, GAME.S.state, GAME.S.at.toArray(), GAME.S.shots.length, GAME.ball?.p]);
+    const record = () => p.evaluate(() => {
+      const { S, matt, ball } = GAME;
+      return [S.stroke, S.state, S.at.toArray(), S.shots.length, ball?.p, S.aim, S.club.id,
+        matt.spec.id, matt.group.position.toArray(), matt.group.quaternion.toArray(), matt.foot];
+    });
     const before = await record();
     await p.click('#replayShot');
     await p.waitForSelector('#replayTV:visible');
@@ -78,8 +103,12 @@ const { pathToFileURL } = require('node:url'), path = require('node:path'), asse
     assert.deepEqual(await record(), before);
     await p.evaluate(() => GAME.proceed());
     await p.waitForFunction(() => GAME.S.state === 'address');
+    const next = await record();
     await p.click('#btnMenu'); await p.click('[data-act=replay]');
-    await p.waitForSelector('#replayTV:visible'); await p.keyboard.press('Escape');
+    await p.waitForSelector('#replayTV:visible');
+    await p.waitForFunction(id => GAME.matt.group.visible && GAME.matt.spec.id === id, before[7]);
+    await p.keyboard.press('Escape');
+    assert.deepEqual(await record(), next, 'leaving a swing replay restores the next club, stance, aim and ball');
     assert.equal(await p.evaluate(() => GAME.S.state), 'address');
     await p.click('#btnMenu'); await p.click('[data-open=settings]:visible');
     assert.equal(await p.textContent('#s_quality option[value=ultra]'), 'Ultra');

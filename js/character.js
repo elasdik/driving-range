@@ -34,9 +34,30 @@ function skin(m) {
   m.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-      'reflectedLight.directDiffuse += ( irradiance + ( saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ) - dotNL ) * vec3( 0.25, 0.12, 0.08 ) * directLight.color ) * BRDF_Lambert( material.diffuseColor );'));
+      'reflectedLight.directDiffuse += ( irradiance + ( saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ) - dotNL ) * vec3( 0.36, 0.19, 0.12 ) * directLight.color ) * BRDF_Lambert( material.diffuseColor );'));
+    s.vertexShader = 'varying vec3 skinPoint;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      skinPoint = position;`);
+    s.fragmentShader = `varying vec3 skinPoint;
+      float speck(vec3 p) {
+        p = fract(p * vec3(.11369, .13787, .09987));
+        p += dot(p, p.yzx + 19.19);
+        return fract((p.x + p.y) * p.z);
+      }
+    ` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      // Small sun spots and warm translucent edges. Rest coordinates keep the
+      // skin texture fixed to each limb through skeletal deformation.
+      float pixel = length(fwidth(skinPoint));
+      float pore = (speck(floor(skinPoint * 1640.)) - .5) * (1. - smoothstep(.0002, .0012, pixel));
+      vec3 pCell = skinPoint * 217.;
+      float age = smoothstep(.87, .99, speck(floor(pCell))) * (1. - smoothstep(.11, .48, length(fract(pCell) - .5)));
+      float spotK = age * (1. - smoothstep(.001, .004, pixel));
+      diffuseColor.rgb *= (vec3(1.,.975,.953) + pore * .105 - vec3(.18,.29,.33) * spotK);
+    `).replace('#include <opaque_fragment>', `
+      float edge = pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.);
+      outgoingLight += vec3(.040,.013,.006) * edge * diffuseColor.r;
+      #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'mattSkin2'; return m;
+  m.customProgramCacheKey = () => 'golfer-skin-v3'; return m;
 }
 /** His face: two skins, relaxed and smiling, each with its own creases, mixed by how much he smiles. */
 function face(m, map, normal) {
@@ -44,9 +65,21 @@ function face(m, map, normal) {
   m.onBeforeCompile = s => {
     base(s); Object.assign(s.uniforms, { smileK: m.smile, mapS: { value: map }, normalS: { value: normal } });
     s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform sampler2D mapS, normalS; uniform float smileK;').replace('#include <map_fragment>', 'diffuseColor *= mix(texture2D(map, vMapUv), texture2D(mapS, vMapUv), smileK);')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // Taper the brows toward the temples. Fade individual silver hairs
+        // into the baked brow as the camera pulls back.
+        float bx = (abs(skinPoint.x) - .012) / .045;
+        float by = skinPoint.y - 1.7642 - .0032 * sin(bx * 3.55);
+        float band = 1. - smoothstep(.0008,.0049,abs(by) + .003 * bx * bx);
+        float brow = band * smoothstep(.127, .137, skinPoint.z) * smoothstep(-.07,.13,bx) * (1. - smoothstep(.83,1.,bx));
+        float strand = bx * 158. - by * (2580. + 3800. * bx);
+        float fiber = sin(strand + .75 * sin(bx * 43. + by * 860.)) * sin(strand * .53);
+        fiber *= 1. - smoothstep(.52, 3.8, fwidth(strand));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34,.238,.17) * (.66 + .62 * fiber), .61 * brow);
+      `)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( normalS, vNormalMapUv ).xyz, smileK )'));
   };
-  m.customProgramCacheKey = () => 'mattFace1'; return m;
+  m.customProgramCacheKey = () => 'golfer-face-v3'; return m;
 }
 /** Hair cards: n strands of seg segments, two vertices per row, roots first, drawn strand by strand. Per strand: texture column (one of 8 tufts) and skin weights. */
 function strands(d, A, g) {
@@ -57,27 +90,59 @@ function strands(d, A, g) {
     for (let c = 0; c < 4; c++) { J[v * 4 + c] = j[s * 4 + c]; W[v * 4 + c] = w[s * 4 + c]; }
   }
   for (let s = 0, t = 0; s < n; s++) for (let k = 0; k < seg; k++) for (const [a, b, c] of [[0, 1, 2], [1, 3, 2]]) { const i0 = s * K + 2 * k; I[t++] = i0 + a; I[t++] = i0 + b; I[t++] = i0 + c; }
+  // A swept crown with overlying wisps, gradual recession and uneven length.
+  // Move the paired sides of each hair card together, never its scalp anchor.
+  const p = g.attributes.position, shades = new Float32Array(n * K);
+  for (let i = 0; i < n; i++) {
+    const root = i * K, x = p.getX(root), y = p.getY(root), z = p.getZ(root);
+    const random = (i * .61803399) % 1, wave = .5 + .5 * Math.sin(x * 211 + z * 110);
+    const crest = smooth(y,1.79,1.85) * smooth(z, -.07,.07);
+    const plume = crest * (.009 + wave * .005 + random ** 5 * .008);
+    const tone = (.67 + .46 * random) * (.90 + wave * .12);
+    for (let k = 0; k <= seg; k++) {
+      const f = k / seg, lift = f * (2 - f), arch = Math.sin(f * Math.PI);
+      for (let v = root + k * 2; v < root + k * 2 + 2; v++) {
+        p.setXYZ(v, p.getX(v) + .008 * crest * lift, p.getY(v) + plume * (.78 * lift + .44 * arch),
+          p.getZ(v) + crest * (.005 * arch - .002 * lift));
+        shades[v] = tone * (.58 + .49 * smooth(f,0,.43) + f * .07);
+      }
+    }
+  }
+  A('hairTone', shades, 1);
   A('uv', uv, 2); A('skinIndex', J, 4); A('skinWeight', W, 4, true); g.setIndex(new THREE.BufferAttribute(I, 1));
   // strands are in random order, so the first ones are an even thinning: low and bare tiers draw three quarters
   if ((window.Golf?.texMax || Infinity) < 2048) g.setDrawRange(0, Math.round(n * .75) * seg * 6);
 }
-/** Hair cards: keep the card normal on back faces too (flipping it pointed them into the head and lit them green from
-   the ground). Highlight: anisotropy along the strands. (Darkening the roots made rows at the short nape; left out.) */
+/** Light scatters along the fibres. Both sides of a lock face out from the scalp. */
 function hair(m) {
   m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+    s.vertexShader = 'attribute float hairTone; varying float strandTone;\n' + s.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nstrandTone = hairTone;');
+    s.fragmentShader = 'varying float strandTone;\n' + s.fragmentShader
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        diffuseColor.rgb *= vec3(.72,.74,.78) * strandTone;
+        // Taper roots and ends into fine, irregular strands. Filter
+        // individual fibres out when they drop below one pixel.
+        float strandX = fract(vMapUv.x * 8.);
+        float strandY = 1. - vMapUv.y;
+        float fade = smoothstep(.0,.23,strandY) * smoothstep(.008,.19,vMapUv.y);
+        float fine = 1. - smoothstep(.035,.18,fwidth(vMapUv.x * 8.));
+        float filaments = sin(strandX * 71. + sin(strandY * 10. + strandTone * 43.) * .6);
+        float roots = smoothstep(.03, .26, strandY + filaments * fine * .055);
+        diffuseColor.a *= (.78 + .22 * roots) * smoothstep(.015,.135, strandY + filaments * fine * .049)
+                         * (1. - smoothstep(.245 + .17 * fade,.50,abs(strandX - .5)));
+        diffuseColor.rgb *= 1. + .115 * filaments * fine;
+      `)
+      .replace('#include <opaque_fragment>', `
+        float fibre = pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.);
+        outgoingLight += diffuseColor.rgb * .135 * fibre;
+        #include <opaque_fragment>`);
   };
-  // Fine fibres scatter light along the silhouette.
-  const shader = m.onBeforeCompile;
-  m.onBeforeCompile = s => {
-    shader(s);
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      outgoingLight += diffuseColor.rgb * .15 * pow(1. - abs(dot(normal, normalize(vViewPosition))), 3.);
-      #include <opaque_fragment>`);
-  };
-  m.customProgramCacheKey = () => 'mattHair3'; return m;
+  m.customProgramCacheKey = () => 'golfer-hair-v4'; return m;
 }
-/** Orthonormal basis (as quaternion) with +x along a and +y as close to b as possible. */
+
+/** Orthonormal basis with +x along a and +y as close to b as possible. */
 function basis(a, b) {
   const x = a.clone().normalize(), z = x.clone().cross(b).normalize(), y = z.clone().cross(x);
   return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
@@ -108,7 +173,376 @@ function captured(track, t) {
 const flat = { L: 0, R: 0, sx: 0, sz: 0, on: false };
 const NUM = ['py', 'pl', 'ps', 'cy', 'cl', 'cs', 'r', 'heel', 'lk', 'lh'];
 
+// Round the bottom of Matt's earlobes in the bind pose. Sculpt both sides
+// of each UV seam from the same coordinates before adding more samples.
+function earLobes(g) {
+  const { position: p, normal: n } = g.attributes;
+  const normal = V(), lobe = V();
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.abs(p.getX(i)), side = Math.sign(p.getX(i)), y = p.getY(i), z = p.getZ(i);
+    if (x < .071 || y < 1.691 || y > 1.723 || z < .045 || z > .080) continue;
+    const w = smooth(x, .071, .080) * (1 - smooth(y, 1.704, 1.723));
+    const u = x - .083, v = y - 1.711, d = z - .065;
+    const r = Math.hypot(u / .0068, v / .008, d / .0065);
+    if (r < .5) continue;
+    const scale = lerp(1, 1/r, w * .88);
+    p.setXYZ(i, side * (.083 + u * scale - .002 * w), 1.711 + v * scale, .065 + d * scale);
+    normal.fromBufferAttribute(n, i);
+    lobe.set(side * u, v * .72, d).normalize();
+    normal.lerp(lobe, w * .72).normalize();
+    n.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+}
+
+// Ease between the upper arm and forearm along the joint bisector. Keep the
+// arm's volume at the wrist where the hand and the accessory meet the sleeve.
+function elbowWeights(g, bones) {
+  const { position: p, skinIndex: j, skinWeight: w } = g.attributes;
+  const id = name => bones.findIndex(b => b.name === name);
+  const delta = V(), radial = V(), v = V();
+  for (const side of ['L','R']) {
+    const part = name => id(name + '.' + side);
+    const upper = part('upperarm02'), lower = part('lowerarm01'), wrist = part('wrist');
+    const elbow = V(...bones[lower].head), base = V(...bones[upper].head), hand = V(...bones[wrist].head);
+    const dir = hand.clone().sub(elbow).normalize();
+    const axis = elbow.clone().sub(base).normalize().add(dir).normalize();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      delta.copy(v).sub(elbow);
+      const along = axis.dot(delta), len = delta.length();
+      if (len < .084) {
+        const k = smooth(along, -.048, .048);
+        const mix = 1 - smooth(len, .062, .084);
+        const old = j.getX(i) === lower ? w.getX(i) : j.getY(i) === lower ? w.getY(i) : 0;
+        const weight = Math.round(255 * lerp(old, k, mix));
+        j.setXYZW(i, upper, lower, 0, 0);
+        w.array.set([255 - weight, weight, 0, 0], i * 4);
+      }
+      const d = delta.dot(dir);
+      if (d < .055 || d > .255) continue;
+      radial.copy(delta).addScaledVector(dir, -d);
+      if (radial.lengthSq() > .0036) continue;
+      v.addScaledVector(radial, .108 * smooth(d,.055,.16) * (1 - smooth(d,.208,.255)));
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+}
+
+// Split each triangle into four on the high-detail rig. Project the new
+// edge samples towards the tangent planes at both ends (PN triangles).
+// UV seams retain separate indices. Skin weights and expression deltas
+// follow the parent edge, so wardrobe masks and facial animation still work.
+function refine(g) {
+  const { position, normal, skinIndex, skinWeight } = g.attributes;
+  const n = position.count, src = g.index.array, dst = new Uint32Array(src.length * 4);
+  const edges = new Map(), left = [], right = [], border = new Set();
+  const edge = (a, b) => {
+    const key = a < b ? a * n + b : b * n + a;
+    const id = edges.get(key);
+    if (id != null) { border.delete(id); return id; }
+    const k = n + left.length;
+    left.push(a); right.push(b); edges.set(key, k); border.add(k);
+    return k;
+  };
+  for (let i = 0; i < src.length; i += 3) {
+    const a = src[i], b = src[i+1], c = src[i+2], ab = edge(a,b), bc = edge(b,c), ca = edge(c,a);
+    dst.set([a,ab,ca, ab,b,bc, ca,bc,c, ab,bc,ca], i * 4);
+  }
+  const count = n + left.length;
+  const split = attr => {
+    const d = attr.itemSize, orig = attr.array, a = new orig.constructor(count * d);
+    a.set(orig);
+    for (let i = 0; i < left.length; i++) {
+      for (let j = 0; j < d; j++) a[(n+i)*d+j] = (orig[left[i]*d+j] + orig[right[i]*d+j]) * .5;
+    }
+    return new THREE.BufferAttribute(a, d, attr.normalized);
+  };
+  for (const k of ['position','normal','uv']) g.setAttribute(k, split(g.attributes[k]));
+  for (const k in g.morphAttributes) g.morphAttributes[k] = g.morphAttributes[k].map(split);
+  const joints = new Uint8Array(count * 4), weights = new Uint8Array(count * 4);
+  joints.set(skinIndex.array); weights.set(skinWeight.array);
+  const start = V(), delta = V(), na = V(), nb = V(), m = V();
+  const influences = new Uint16Array(256), keys = [];
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i], b = right[i], j = n + i;
+    start.fromBufferAttribute(position, a);
+    delta.fromBufferAttribute(position, b).sub(start);
+    na.fromBufferAttribute(normal, a); nb.fromBufferAttribute(normal, b);
+    if (!border.has(j) && na.dot(nb) > .32) {
+      m.copy(start).addScaledVector(delta, .5);
+      m.addScaledVector(na, -delta.dot(na) * .21).addScaledVector(nb, delta.dot(nb) * .21);
+      g.attributes.position.setXYZ(j, m.x, m.y, m.z);
+    }
+    keys.length = 0;
+    for (const p of [a,b]) for (let t = p*4; t < p*4+4; t++) {
+      if (!weights[t]) continue;
+      const bone = joints[t];
+      if (influences[bone] === 0) keys.push(bone);
+      influences[bone] += weights[t];
+    }
+    if (keys.length > 1) keys.sort((a,b) => influences[b] - influences[a]);
+    let sum = 0, sent = 0;
+    for (let k = 0; k < keys.length && k < 4; k++) sum += influences[keys[k]];
+    for (let k = 0; k < keys.length && k < 4; k++) {
+      joints[j*4+k] = keys[k];
+      sent += weights[j*4+k] = Math.round(255 * influences[keys[k]] / sum);
+    }
+    weights[j*4] += 255 - sent;
+    for (const key of keys) influences[key] = 0;
+  }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
+  g.setIndex(new THREE.BufferAttribute(count < 65536 ? new Uint16Array(dst) : dst, 1));
+}
+
+// Keep the sleeve on the upper arm as the elbow bends. The old cuff
+// inherited forearm twist and collapsed into the armpit on the backswing.
+function cutSleeves(g, bones) {
+  const { position: p, normal: n, skinIndex: j, skinWeight: w } = g.attributes;
+  const a = V(), v = V(), radial = V(), normal = V();
+  for (const s of ['L', 'R']) {
+    const bone = name => bones.findIndex(b => b.name === name + '.' + s);
+    const first = bone('upperarm01'), last = bone('upperarm02');
+    a.fromArray(bones[first].head);
+    const axis = V(...bones[bone('lowerarm01')].head).sub(a), l = axis.lengthSq();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      if (v.x * Math.sign(a.x) < .184 || v.y < 1.30) continue;
+      radial.copy(v).sub(a);
+      const t = radial.dot(axis) / l;
+      radial.addScaledVector(axis, -t);
+      const r = radial.length();
+      const fit = smooth(t, .23, .65) * (1 - smooth(r, .076, .10)) * smooth(Math.abs(v.x), .187, .234);
+      if (!fit) continue;
+      const cuff = smooth(t, .42, .8);
+      const target = .070 - .008 * cuff;
+      radial.normalize();
+      const ring = fit * (.35 + .51 * cuff);
+      v.addScaledVector(radial, ring * (target - r));
+      v.addScaledVector(axis, fit * (.817 - t) * .42 * smooth(t, .736, .793));
+      p.setXYZ(i, v.x, v.y, v.z);
+      normal.fromBufferAttribute(n, i);
+      const outer = smooth(normal.dot(radial), .03, .83);
+      normal.lerp(radial, ring * outer * .9).normalize();
+      n.setXYZ(i, normal.x, normal.y, normal.z);
+      const k = smooth(t, .22, .58) * fit;
+      for (let b = 0; b < 4; b++) {
+        const o = 4*i+b;
+        if (j.array[o] === last) continue;
+        const amount = Math.round(w.array[o] * k);
+        if (amount === 0) continue;
+        let dst = -1;
+        for (let h = 0; h < 4; h++) if (j.array[4*i+h] === last) { dst = 4*i+h; break; }
+        if (dst < 0) continue;
+        w.array[dst] += amount;
+        w.array[o] -= amount;
+      }
+    }
+  }
+}
+
+// Hip flexion stretches the fabric over the seat and compresses the
+// front. Put the crease positions in the cloth's rest frame and apply
+// their slopes to the normals, so the light moves over each fold.
+function legFolds(m, hips) {
+  const base = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => key + '-leg-folds';
+  m.onBeforeCompile = function(s) {
+    base.call(this, s);
+    s.uniforms.hipFlex = hips;
+    s.vertexShader = 'uniform vec2 hipFlex; varying float clothAO;\n' + s.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float side = sign(position.x);
+        float flex = mix(hipFlex.y, hipFlex.x, smoothstep(-.035,.035,position.x));
+        float inside = 1. - smoothstep(.12,.22,abs(position.x));
+        float front = smoothstep(-.028,.075,position.z);
+        float seat = .826 + .28 * abs(position.x) + .16 * position.z;
+        float offsetY = position.y - mix(seat,.96 - .29 * abs(position.x),front);
+        float point = smoothstep(.014,.084,abs(position.x));
+        float gathered = mix(1. - .56 * flex, .44 + .64 * flex, front);
+        float f = smoothstep(-.14,-.045,offsetY) * (1. - smoothstep(.018,.102,offsetY));
+        float w = f * gathered * (.63 + .37 * inside) * (.42 + .58 * point);
+        float arg = 105. * offsetY + 2.4 * flex + 1.3 * sin(14. * position.x + 19. * position.z);
+        float curl = sin(arg) + .38 * sin(1.69 * arg - .72);
+        float slope = w * (.27 * cos(arg) + .18 * cos(1.69 * arg - .72));
+        vec3 grad = vec3(mix(-.28,.29,front) * side, 1., -.16 * (1. - front));
+        objectNormal = normalize(objectNormal - slope * (grad - normal * dot(grad,normal)));
+        clothAO = 1. + w * (.16 * curl - .066);
+      `).replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed += normal * (.0027 * w * curl);
+      `);
+    s.fragmentShader = 'varying float clothAO;\n' + s.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight *= clothAO;\n#include <opaque_fragment>');
+  };
+}
+
+// Piqué weave and edge stitching sit in garment coordinates. The shirt,
+// shorts and their recolored variants share the fitted seam positions.
+function tailored(m, shorts) {
+  const prior = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = function(s) {
+    prior.call(this, s);
+    s.vertexShader = 'varying vec3 garment;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      garment = position;`);
+    s.fragmentShader = 'varying vec3 garment;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float gx = abs(garment.x), gy = garment.y;
+        float aa = max(.00012, length(fwidth(garment)) * .41);
+        float facing = smoothstep(.065,.102,garment.z);
+        vec2 weave = vec2(garment.x + garment.z * .52, gy) * 3120.;
+        float yarn = sin(weave.x - weave.y) * cos(weave.y + weave.x * .56);
+        diffuseColor.rgb *= 1. + yarn * .065 * (1. - smoothstep(.00025,.0011,aa));
+        ${shorts ? `
+          float back = 1. - smoothstep(-.074,-.022,garment.z);
+          float waist = 1.079 - .010 * facing + .015 * gx + .017 * back;
+          float band = abs(gy - waist);
+          float loopX = min(abs(gx - .074),abs(gx - .155));
+          float leather = (1. - smoothstep(.016 - aa,.018 + aa,band)) * smoothstep(.006,.009,loopX);
+          // Soft highlights along the welts, belt loops and hem of the shorts.
+          vec2 pocket = vec2(abs(gx - .093), gy - 1.017 + .048 * gx);
+          float span = back * (1. - smoothstep(.052 - aa,.057 + aa,pocket.x));
+          float opening = 1. - smoothstep(.002,.005 + aa,abs(pocket.y));
+          float welt = 1. - smoothstep(.001,.003 + aa,abs(pocket.y + .008));
+          float side = (1. - smoothstep(.001,.0035 + aa,abs(garment.z - .017))) * smoothstep(.143,.16,gx);
+          float hem = 1. - smoothstep(.001,.003 + aa,abs(gy - .643 - gx * .051));
+          float thread = .76 + .24 * cos(gx * 1470.) * (1. - smoothstep(.0004,.002,aa));
+          diffuseColor.rgb = diffuseColor.rgb * (1. - .71 * opening * span - .24 * side)
+            + vec3(.022,.024,.029) * (1. - .66 * opening * span + thread * (span * welt + hem * .65));
+          vec3 belt = vec3(.029,.026,.023) * (1. - 8. * band);
+          belt += .012 * (1. - smoothstep(0.,.001 + aa,abs(band - .013)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, belt, leather);
+          float frame = max(gx - .027, band - .0185);
+          float trim = (1. - smoothstep(.001 - aa,.002 + aa,abs(frame))) * facing;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.52,.49,.43) * (.87 + .13 * sin(gy * 316.)), trim);
+          float button = 1. - smoothstep(.001,.002 + aa,abs(band));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.24), button * facing * (1. - smoothstep(.012,.014,gx)));
+        ` : `
+          float placket = facing * smoothstep(1.332,1.34,gy) * (1. - smoothstep(1.478,1.5,gy));
+          float seam = abs(gx - .015);
+          float stitch = .64 + .36 * cos(gy * 1740.) * (1. - smoothstep(.0003,.0016,aa));
+          diffuseColor.rgb *= 1. - .25 * placket * (1. - smoothstep(.0002,.0017 + aa,seam)) * stitch;
+          float stud = length(vec2(garment.x,mod(gy - 1.331,.052) - .026));
+          float inset = smoothstep(.0037,.0056,stud) * (1. - smoothstep(.005,.007 + aa,stud));
+          diffuseColor.rgb *= 1. - inset * placket * .56;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78,.71,.57), placket * (1. - smoothstep(.003,.005 + aa,stud)));
+          // Cuffs follow the slanted upper arm. Double stitching at the
+          // sleeve ends and a shallow seam across the shoulder blades.
+          float sleeve = dot(vec3(gx,gy,garment.z) - vec3(.186,1.521,.011), vec3(.674,-.736,.059));
+          float cuff = min(abs(sleeve - .178), abs(sleeve - .182));
+          float backSeam = abs(gy - 1.495 + .14 * gx);
+          float yoke = (1. - smoothstep(-.04,.012,garment.z)) * (1. - smoothstep(.16,.23,gx));
+          float seamK = (1. - smoothstep(.0004,.002 + aa,cuff)) * smoothstep(.20,.265,gx)
+            + (1. - smoothstep(.0006,.002 + aa,backSeam)) * yoke;
+          diffuseColor.rgb *= 1. - .19 * seamK;
+          float waistCrease = smoothstep(1.095,1.13,gy) * (1. - smoothstep(1.17,1.32,gy));
+          diffuseColor.rgb *= 1. + waistCrease * .054 * sin(gy * 147. + 3. * sin(gx * 31. + garment.z * 23.));
+        `}`);
+  };
+  m.customProgramCacheKey = () => key + (shorts ? '-belt' : '-pique');
+}
+
+// Coordinates for the closure and perforations on the back of the glove.
+// The palm, thumb and fingers all share the golfer's underlying hand mesh.
+function leather(m) {
+  m.onBeforeCompile = s => {
+    s.vertexShader = 'varying vec3 palm;\n' + s.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vec3 d = position - vec3(.49341,1.20185,.20617);
+      palm = vec3(dot(d,vec3(-.496,.587,.640)), dot(d,vec3(.423,-.480,.769)),dot(d,vec3(.759,.651,-.010)));
+      vec2 flap = abs(palm.xy - vec2(-.001,.035)) - vec2(.026,.012);
+      transformed += normal * (.0018 * smoothstep(.002,.012,palm.z) * (1. - smoothstep(.004,.009,length(max(flap,0.)))));
+    `);
+    s.fragmentShader = 'varying vec3 palm;\n' + s.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      float back = smoothstep(-.003,.009,palm.z);
+      float px = max(.00012, fwidth(palm.y) + fwidth(palm.x));
+      vec2 fp = palm.xy - vec2(-.001,.035);
+      float flap = length(max(abs(fp) - vec2(.026,.012),0.));
+      float seam = (1. - smoothstep(.0006,.0014 + px,abs(flap - .006))) * back;
+      float cuff = 1. - smoothstep(.001,.003 + px,abs(palm.y + .0006));
+      float stitch = .65 + .35 * sin(palm.y*2140. + palm.x*1990.) * (1. - smoothstep(.0005,.0014,px));
+      float vent = length(fract(palm.xy * vec2(175.,151.)) - .5);
+      float perforation = (1. - smoothstep(.07,.17 + px*48., vent)) * smoothstep(.054,.064,palm.y)
+                        * (1. - smoothstep(.0014,.004,px)) * smoothstep(-.018,.002,palm.z);
+      diffuseColor.rgb *= 1. - .47 * seam - .32 * cuff - .70 * perforation - .23 * stitch * back *
+                          (1. - smoothstep(.00025,.001 + px,abs(flap-.003)));
+      float badge = (1. - smoothstep(.009,.010 + px,length(fp))) * back;
+      float rim = 1. - smoothstep(.0005,.001+px,abs(length(fp)-.007));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.015,.024,.031) + .26 * rim, badge);
+    `);
+  };
+  m.customProgramCacheKey = () => 'golfer-glove-v1';
+}
+
+// Build one skinned mesh for every outsole stud. Copy the weights of the
+// shoe directly above each cleat so they roll up with the toe at the finish.
+function cleats(shoe) {
+  const { position: p, skinWeight: w, skinIndex: j } = shoe.geometry.attributes;
+  const P = [], C = [], W = [], J = [], I = [];
+  for (const side of [-1, 1]) {
+    for (const [x,z] of [[.174,-.034],[.215,-.029],[.20,.021],[.172,.093],[.229,.097],[.156,.143],[.220,.152],[.178,.189]]) {
+      let closest = -1, best = Infinity;
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) > .023) continue;
+        const score = (p.getX(i)-x*side)**2 + (p.getZ(i)-z)**2 + p.getY(i)**2 * 2.5;
+        if (score < best) { closest = i; best = score; }
+      }
+      if (closest < 0) continue;
+      const y = p.getY(closest), start = P.length/3;
+      const layers = [[.013,.006,.038],[.012,-.001,.18],[.009,-.004,.047],[.004,-.004,.35]];
+      for (let a = 0; a < layers.length; a++) {
+        const [r,h,col] = layers[a];
+        for (let i = 0; i < 16; i++) {
+          const angle = i * Math.PI / 8, teeth = a === 2 && i % 2;
+          const radius = r * (teeth ? 1.45 : 1);
+          P.push(x * side + Math.cos(angle)*radius, y + h - (teeth ? .003 : 0), z + Math.sin(angle)*radius);
+          C.push(col, col * 1.08, col * 1.12);
+          for (let k = 0; k < 4; k++) { J.push(j.array[4*closest+k]); W.push(w.array[4*closest+k]); }
+          const k = start + a*16+i, next = start+a*16+(i+1)%16;
+          if (a) I.push(k-16, next-16, k, k, next-16, next);
+          if (a === 3 && i > 0 && i < 15) I.push(start+48,k,next);
+        }
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P,3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C,3));
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(J),4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(W),4,true));
+  g.setIndex(I); g.computeVertexNormals();
+  const mesh = new THREE.SkinnedMesh(g,new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.64, side:THREE.DoubleSide }));
+  mesh.bind(shoe.skeleton,new THREE.Matrix4());
+  mesh.frustumCulled = false; mesh.name = 'cleats';
+  return mesh;
+}
+
 /** Unpack a fitted mesh in the rest space shared by all golfers. */
+// A signed corrective shape for the frontalis and inner brow. Work in
+// the same rest coordinates on the forehead and separate brow meshes.
+// The upper eyelid, lashes and eyeballs keep their original blink path.
+function browShape(g, names) {
+  const { position: p, normal: n } = g.attributes;
+  const delta = new Float32Array(p.count * 3), tilt = new Float32Array(delta.length);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), w = Math.abs(x);
+    if (z < .111 || w > .065 || y < 1.757 || y > 1.808) continue;
+    const h = (y - 1.757) / .013, r = (w - .03) / .035;
+    const amount = smooth(z,.111,.136) * (1 - r*r)**2 * (x < 0 ? .89 : 1);
+    const lift = .0036 * amount * smooth(h,0,1) * (1 - smooth(h,1,3.9));
+    delta[i*3] = x * lift * 6;
+    delta[i*3+1] = lift;
+    delta[i*3+2] = lift * .19;
+    // A faint ridge appears where forehead skin gathers above the brow.
+    const angle = .072 * amount * smooth(h,1,1.45) * (1 - smooth(h,1.45,2.2));
+    tilt[i*3+1] = n.getZ(i) * angle;
+    tilt[i*3+2] = -n.getY(i) * angle;
+  }
+  g.morphAttributes.position.push(new THREE.BufferAttribute(delta,3));
+  g.morphAttributes.normal.push(new THREE.BufferAttribute(tilt,3));
+  names.push('brow');
+}
+
 function modelPart(k, d, material, sk) {
   const g = new THREE.BufferGeometry(), A = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm));
   g.setAttribute('position', f16(d.p)); A('normal', decode(d.n, Int8Array), 3, true);
@@ -116,10 +550,35 @@ function modelPart(k, d, material, sk) {
   else { A('uv', decode(d.uv, Uint16Array), 2, true); A('skinIndex', decode(d.j, Uint8Array), 4); A('skinWeight', decode(d.w, Uint8Array), 4, true); g.setIndex(new THREE.BufferAttribute(unmark(decode(d.i, Uint16Array)), 1)); }
   const mo = ['smile', 'blink'].filter(m => d[m]);
   if (mo.length) { g.morphTargetsRelative = true; g.morphAttributes.position = mo.map(m => f16(d[m])); g.morphAttributes.normal = mo.map(m => f16(d[m + 'N'])); }
+  if (k === 'shirt' && d === window.MATT_DATA.geo.shirt) cutSleeves(g, window.MATT_DATA.bones);
+  if (k === 'face' && d === window.MATT_DATA.geo.face) earLobes(g);
+  if (window.Golf?.refine && !d.strands && /^(face|skin|bare|glove|shirt|shorts|shoes|hair)$/.test(k)) refine(g);
+  if (mo.length && (k === 'face' || k === 'brows')) browShape(g, mo);
+  if (k === 'skin' || k === 'bare' || k === 'glove') elbowWeights(g, window.MATT_DATA.bones);
   const m = new THREE.SkinnedMesh(g, material); m.name = k; m.morphNames = mo; m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false;
   m.castShadow = !/lash|brow|eyes|teeth/.test(k); m.receiveShadow = true;
   return m;
 }
+
+// Grip landmarks in millimetres along and around the handle. Each row
+// describes three phalanges, from thumb to pinky. The trailing pinky
+// overlaps the first two fingers of the gloved hand in a Vardon grip.
+const WRAP = {
+  L: [
+    [[99,25,28], [131,12,22], [159,6,21]],
+    [[115,2,-27], [110,-20,-15], [100,-21,10]],
+    [[87,-9,-26], [83,-25,-3], [81,-8,20]],
+    [[66,-6,-25], [64,-23,-4], [60,-9,19]],
+    [[44,0,-24], [44,-14,-16], [43,-22,4]]
+  ],
+  R: [
+    [[142,5,40], [178,5,24], [204,6,20]],
+    [[179,-23,-14], [174,-2,-25], [167,18,-10]],
+    [[155,0,-27], [148,23,-11], [140,14,15]],
+    [[136,-9,-30], [133,16,-19], [126,19,10]],
+    [[114,-10,-42], [108,4,-43], [104,22,-34]]
+  ]
+};
 
 class Golfer {
   constructor() {
@@ -136,40 +595,63 @@ class Golfer {
     const small = (window.Golf?.texMax || Infinity) < 2048; // low and bare tiers: skip the costlier shading terms
     const t = this.textures, n2 = v => new THREE.Vector2(v, v), P = o => new THREE.MeshPhysicalMaterial(o), C = (...c) => new THREE.Color(...c), D2 = THREE.DoubleSide;
     this.mats = {
-      skin: skin(P({ map: t.skin, normalMap: t.skinN, normalScale: n2(.9), roughness: .58, sheen: .25, sheenColor: C(.75, .55, .45), sheenRoughness: .5, specularIntensity: .55 })),
-      face: face(P({ map: t.face, normalMap: t.faceN, normalScale: n2(.8), roughness: .56, sheen: .2, sheenColor: C(.75, .55, .45), sheenRoughness: .5, specularIntensity: .5 }), t.faceS, t.faceSN),
+      skin: skin(P({ map: t.skin, normalMap: t.skinN, normalScale: n2(.74), roughness: .63, sheen: .25, sheenColor: C(.75, .55, .45), sheenRoughness: .5, specularIntensity: .55 })),
+      face: face(P({ map: t.face, normalMap: t.faceN, normalScale: n2(.68), roughness: .54, sheen: .2, sheenColor: C(.75, .55, .45), sheenRoughness: .5, specularIntensity: .5 }), t.faceS, t.faceSN),
       glove: P({ map: t.glove, normalMap: t.skinN, normalScale: n2(.55), roughness: .55, sheen: .3, sheenColor: C(1, 1, 1), sheenRoughness: .6 }), // off-white leather, stitched, creased at the knuckles
-      shirt: P({ color: 0xe7e6e3, map: t.shirt, normalMap: t.clothN, normalScale: n2(.78), roughness: .86, sheen: .25, sheenRoughness: .6, side: D2 }),
+      shirt: P({ color: 0xd4d4d0, map: t.shirt, normalMap: t.clothN, normalScale: n2(.52), roughness: .86, sheen: .25, sheenRoughness: .6, side: D2 }),
       shorts: P({ map: t.shorts, normalMap: t.clothN, normalScale: n2(.75), roughness: .8, sheen: .3, sheenColor: C(.35, .45, .65), sheenRoughness: .5, side: D2 }),
       shoes: P({ map: t.shoes, roughness: .62, side: D2 }),
-      hair: hair(P({ map: t.hair, roughness: .55, alphaTest: .35, side: D2, specularIntensity: .35, anisotropy: small ? 0 : .6, anisotropyRotation: Math.PI / 2, alphaToCoverage: !!window.Golf?.msaa })),
-      eyes: P({ map: t.eyes, roughness: .1, clearcoat: 1, clearcoatRoughness: .03, alphaTest: .5 }),
+      hair: hair(P({ map: t.hair, roughness: .64, alphaTest: .29, side: D2, specularIntensity: .35, anisotropy: small ? 0 : .6, anisotropyRotation: Math.PI / 2, alphaToCoverage: !!window.Golf?.msaa })),
+      eyes: P({ map: t.eyes, roughness: .14, clearcoat: 1, clearcoatRoughness: .03, alphaTest: .5 }),
       lashes: P({ map: t.lashes, transparent: true, opacity: .54, depthWrite: false, roughness: .9, side: D2 }),
-      teeth: P({ map: t.teeth, roughness: .3 }) };
+      teeth: P({ map: t.teeth, color: 0xf1ede7, roughness: .35, emissive: 0x837869 }) };
+    this.mats.eyes.onBeforeCompile = s => {
+      s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+        // A compact corneal reflection facing the bright sky.
+        vec3 halfV = normalize(normalize(vViewPosition) + normalize(vec3(-.4,.61,.8)));
+        float catchLight = pow(max(0., dot(normal,halfV)), 132.);
+        outgoingLight += vec3(.92,.98,1.) * .92 * catchLight;
+        #include <opaque_fragment>`);
+    };
     this.mats.bare = this.mats.skin;
     // Rest-space folds run diagonally from the seams. Increase their relief
     // as the shirt winds up with the shoulders, before skeletal deformation.
     this.twist = { value: 0 };
+    this.hips = { value: new THREE.Vector2() };
+    this.legFolds = m => legFolds(m, this.hips);
     this.fabric = m => {
       const base = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.customProgramCacheKey = () => key + '-folds';
       m.onBeforeCompile = s => {
         base.call(m, s);
         s.uniforms.fabricTwist = this.twist;
-        s.vertexShader = 'uniform float fabricTwist;\n' + s.vertexShader.replace('#include <begin_vertex>', `
-        #include <begin_vertex>
-        float rib = sin(position.y*89. + position.x*23. + position.z*31.);
-        float hem = smoothstep(.95, 1.08, position.y) * (1. - smoothstep(1.21, 1.38, position.y));
-        transformed += normal * (.0011 + .0022 * fabricTwist) * hem * rib;
+        s.vertexShader = 'uniform float fabricTwist;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', `
+        #include <beginnormal_vertex>
+        // Align the pull at the waist with the direction of shoulder
+        // rotation. The leading and trailing sides take up different slack.
+        float hem = smoothstep(1.06, 1.125, position.y) * (1. - smoothstep(1.215, 1.387, position.y));
+        float twist = abs(fabricTwist);
+        vec3 thread = vec3(19. - 60. * fabricTwist, 83., 26.);
+        float wave = dot(position,thread) + .97 * sin(position.x * 36. + position.y * 19.);
+        float ease = hem * (.00115 + .00265 * twist) * (.8 + .2 * sin(position.z * 43.));
+        vec3 threadSlope = thread + vec3(36.,19.,0.) * .97 * cos(position.x * 36. + position.y * 19.);
+        objectNormal = normalize(objectNormal - ease * cos(wave) * (threadSlope - normal * dot(threadSlope,normal)));
+      `).replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed += normal * (ease * sin(wave));
       `);
       };
     };
+    leather(this.mats.glove);
     this.fabric(this.mats.shirt);
+    tailored(this.mats.shirt, false);
+    tailored(this.mats.shorts, true);
+    this.legFolds(this.mats.shorts);
     for (const [k, data] of Object.entries(D.geo)) {
       const mesh = modelPart(k, data, this.mats[k], sk);
       this.group.add(mesh);
       this.mesh[k] = mesh;
     }
+    if (window.Golf?.refine) this.group.add(cleats(this.mesh.shoes));
     this.expressionMeshes = Object.values(this.mesh);
     const R = this.R = n => V(...D.bones[this.idx[n]].head);
     // The wrist-to-shoulder reach is short for this rig's height. Extend
@@ -182,6 +664,11 @@ class Golfer {
       for (const part of ['upperarm02', 'lowerarm01', 'lowerarm02', 'wrist']) {
         this.bones[this.idx[part + '.' + s]].position.multiplyScalar(reachScale);
       }
+    }
+    this.endpoint = V(); this.inverse = Q(); this.segments = [];
+    for (const s of 'LR') for (const name of ['lowerarm01','wrist','lowerleg01','foot']) {
+      const end = this.idx[name + '.' + s], mid = D.bones[end].parent;
+      this.segments.push({ start: D.bones[mid].parent, mid, end });
     }
     this.legLen = [R('upperleg01.L').distanceTo(R('lowerleg01.L')), R('lowerleg01.L').distanceTo(R('foot.L'))];
     // rest-space hand frames: f = along the fingers, c = towards the index finger, n = out of the palm
@@ -207,18 +694,52 @@ class Golfer {
   /* dive watch on the left wrist, gold chain bracelet and signet ring on the right, as in the photo */
   accessories() {
     const M = (color, roughness = .22, metalness = 1) => new THREE.MeshStandardMaterial({ color, metalness, roughness }), steel = M(0xd2d5d8), gold = M(0xe0b04c), blk = M(0x07090a, .2, 0), lume = M(0xf4f6ee, .4, 0);
+    const links = (group, geo, material, n, set) => {
+      const mesh = new THREE.InstancedMesh(geo, material, n), part = new THREE.Object3D();
+      for (let i = 0; i < n; i++) {
+        set(part, i / n * 2 * Math.PI, i);
+        part.updateMatrix(); mesh.setMatrixAt(i, part.matrix);
+      }
+      group.add(mesh);
+    };
+    // A wrist spans two forearm joints and the base of the hand. Follow
+    // the same weighted center as the skin as the forearm turns.
+    this.bands = [];
     const on = (bone, a, b, t, build) => {
       const A = this.R(a), B = this.R(b), g = new THREE.Group(), dir = B.clone().sub(A).normalize(); g.position.copy(A.clone().lerp(B, t).sub(this.R(bone)));
-      build(g, dir); this.bones[this.idx[bone]].add(g); g.traverse(o => { o.castShadow = true; });
+      const parent = this.bones[this.idx[bone]];
+      if (bone.startsWith('lowerarm')) {
+        const wrist = this.bones[this.idx[b]], center = A.clone().lerp(B,t);
+        const low = center.clone().sub(A), high = center.clone().sub(B), mid = g.position.clone();
+        const c = V(), d = V(), inv = Q(), near = t > .85;
+        this.bands.push(() => {
+          c.copy(low).sub(parent.position).applyQuaternion(inv.copy(parent.quaternion).invert());
+          d.copy(high).applyQuaternion(wrist.quaternion).add(wrist.position);
+          g.position.copy(mid).multiplyScalar(near ? .52 : .51)
+            .addScaledVector(c, near ? .40 : .45).addScaledVector(d, near ? .08 : .04);
+        });
+      }
+      build(g, dir); parent.add(g); g.traverse(o => { o.castShadow = true; });
     };
-    on('lowerarm02.L', 'lowerarm01.L', 'wrist.L', .84, (g, dir) => {
+    on('lowerarm02.L', 'lowerarm01.L', 'wrist.L', .825, (g, dir) => {
       const back = this.hand.L.n.clone().negate(); back.addScaledVector(dir, -back.dot(dir)).normalize();
       g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dir.clone().cross(back), dir, back));
-      for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2, rx = .031, rz = .025, l = new THREE.Mesh(new THREE.BoxGeometry(.0072, .0175, .0032), steel); l.position.set(Math.sin(a) * rx, 0, Math.cos(a) * rz); l.rotation.y = Math.atan2(Math.sin(a) / rx, Math.cos(a) / rz); g.add(l); }
-      const c = new THREE.Group(); c.position.z = .0275; c.rotation.x = Math.PI / 2; g.add(c);
+      const band = new THREE.RoundedBoxGeometry(.0077, .0185, .0036, 1, .0007);
+      links(g, band, steel, 26, (l, a) => {
+        const rx = .032, rz = .0295;
+        l.position.set(Math.sin(a)*rx, 0, Math.cos(a)*rz);
+        l.rotation.y = Math.atan2(Math.sin(a)/rx, Math.cos(a)/rz);
+      });
+      links(g, new THREE.BoxGeometry(.0063,.008,.0013), M(0x888f98, .4, .83), 26, (l, a) => {
+        l.position.set(Math.sin(a)*.034,0,Math.cos(a)*.0315);
+        l.rotation.y = a;
+      });
+      const c = new THREE.Group(); c.position.z = .032; c.rotation.x = Math.PI / 2; g.add(c);
       const cy = (r, h, y, m) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 36), m); o.position.y = y; c.add(o); };
       cy(.0195, .010, 0, steel); cy(.0188, .0022, .0058, blk); cy(.0150, .0012, .0068, steel); cy(.0142, .0008, .0074, blk);
-      for (let i = 0; i < 12; i++) { const d = new THREE.Mesh(new THREE.CylinderGeometry(.0011, .0011, .0004, 10), lume); d.position.set(Math.sin(i * Math.PI / 6) * .0115, .0079, Math.cos(i * Math.PI / 6) * .0115); c.add(d); }
+      links(c, new THREE.BoxGeometry(.0011,.0004,.0024), lume, 12, (d, a) => {
+        d.position.set(Math.sin(a) * .0115, .0079, Math.cos(a) * .0115); d.rotation.y = a;
+      });
       for (const [a, l] of [[1.1, .008], [-1.18, .012]]) {
         const h = new THREE.Mesh(new THREE.BoxGeometry(.0013, .0005, l), lume);
         h.position.set(Math.sin(a)*l*.4, .0084, Math.cos(a)*l*.4); h.rotation.y = a; c.add(h);
@@ -226,7 +747,11 @@ class Golfer {
     });
     on('lowerarm02.R', 'lowerarm01.R', 'wrist.R', .88, (g, dir) => {
       g.quaternion.setFromUnitVectors(Y, dir);
-      for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2, l = new THREE.Mesh(new THREE.TorusGeometry(.0040, .0009, 6, 12), gold); l.scale.set(1.15, .58, 1); l.position.set(Math.sin(a) * .031, Math.sin(a) * .003, Math.cos(a) * .026); l.rotation.set(i % 2 ? Math.PI / 2 : .35, a + Math.PI / 2, 0, 'YXZ'); g.add(l); }
+      links(g, new THREE.TorusGeometry(.0041, .0011, 6, 12), gold, 34, (l, a, i) => {
+        l.scale.set(1.12, .77, 1);
+        l.position.set(Math.sin(a) * .030, Math.sin(a) * .0018, Math.cos(a) * .029);
+        l.rotation.set(i % 2 ? Math.PI / 2 : .35, a + Math.PI / 2, 0, 'YXZ');
+      });
     });
     on('finger4-1.R', 'finger4-1.R', 'finger4-2.R', .42, (g, dir) => {
       const back = this.hand.R.n.clone().negate(); back.addScaledVector(dir, -back.dot(dir)).normalize();
@@ -405,7 +930,7 @@ class Golfer {
   place(name) { const i = this.idx[name], p = this.rest[i].parent, a = this.rest[p].head, b = this.rest[i].head; return this.pos[i].set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).applyQuaternion(this.world[p]).add(this.pos[p]); }
   /** live: {lookAt, lookW} lets the game steer his head */
   pose(o, live = {}) {
-    this.twist.value = clamp(Math.abs(o.cy - o.py) / 45, 0, 1);
+    this.twist.value = clamp((o.cy - o.py) / 45, -1, 1);
     if (this.mesh.bare) { this.mesh.bare.visible = !!o.stand; this.mesh.glove.visible = !o.stand; }
     this.club.visible = !o.stand;
     const U = this.foot.on && this.foot, m = U ? (U.L + U.R) / 2 : 0; this.last = o;
@@ -417,9 +942,17 @@ class Golfer {
     pos[0].set(o.p.x, root.y - sink + o.p.y, root.z - hinge * Math.sin(o.pl * rad) + o.p.z + .02);
     W('root', Qp);
     const y0 = pos[0].y, feet = { L: this.footAt(o, 'L'), R: this.footAt(o, 'R') };
-    if (U) { // hips ride with the ground and sink until neither leg is stretched
-      pos[0].y += m - Math.max(0, m) * .3 - (o.bend || 0) * .004; pos[0].z += this.step; const reach = (this.legLen[0] + this.legLen[1]) * .978;
-      for (const s of 'LR') { const h = this.R('upperleg01.' + s).sub(root).applyQuaternion(Qp), a = feet[s].ankle; pos[0].y = Math.min(pos[0].y, a.y - h.y + Math.sqrt(Math.max(.1, reach ** 2 - (pos[0].x + h.x - a.x) ** 2 - (pos[0].z + h.z - a.z) ** 2))); }
+    // Keep weight on the turf throughout the turn. On flat lies the
+    // trail leg used to run out of reach and lift the entire shoe.
+    if (U) {
+      pos[0].y += m - Math.max(0, m) * .3 - (o.bend || 0) * .004;
+      pos[0].z += this.step;
+    }
+    const maxLeg = (this.legLen[0] + this.legLen[1]) * (U ? .978 : .998);
+    for (const side of 'LR') {
+      const h = this.R('upperleg01.' + side).sub(root).applyQuaternion(Qp), a = feet[side].ankle;
+      const height = Math.sqrt(Math.max(.1, maxLeg**2 - (pos[0].x+h.x-a.x)**2 - (pos[0].z+h.z-a.z)**2));
+      pos[0].y = Math.min(pos[0].y, a.y - h.y + height);
     }
     ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'].forEach((n, i) => { this.place(n); W(n, Qp.clone().slerp(Qc, [.12, .34, .58, .82, 1][i])); });
 
@@ -433,7 +966,18 @@ class Golfer {
     hz.normalize();
     const hx = V(-.05 * (1 - turn), 1, 0).cross(hz).normalize();
     let Qh = Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hz.clone().cross(hx), hz));
-    if (o.stand) Qh.multiply(Q().setFromAxisAngle(Z, .084)).multiply(Q().setFromAxisAngle(Y, -.067)).multiply(Q().setFromAxisAngle(X, -.058));
+    const resting = o.stand && !window.Wardrobe?.open;
+    // Brief glances have a fast eye movement and a slower head turn.
+    // Leave the swing's ball tracking and the wardrobe turntable alone.
+    const cycle = this.time % 9.7;
+    const glance = resting ? smooth(cycle, 4.72, 4.82) * (1 - smooth(cycle, 5.67, 5.80)) : 0;
+    if (o.stand) {
+      const shift = resting ? smooth(cycle, 4.78, 5.26) * (1 - smooth(cycle, 5.75, 6.3)) : 0;
+      const tilt = resting ? .024 * Math.sin(this.time * 1.27) - .022 * shift : 0;
+      Qh.multiply(Q().setFromAxisAngle(Z, .075 + tilt))
+        .multiply(Q().setFromAxisAngle(Y, -.038 - .095 * shift))
+        .multiply(Q().setFromAxisAngle(X, -.029 + .58 * tilt));
+    }
     if (o.nod) Qh.multiply(Q().setFromAxisAngle(Y, o.shake * rad)).multiply(Q().setFromAxisAngle(X, o.nod * rad));
     const ang = angle(Qc.clone().invert().multiply(Qh)), mx = 78 * rad; if (ang > mx) Qh = Qc.clone().slerp(Qh, mx / ang);
     const neck = Qc.clone().multiply(Q().setFromAxisAngle(X, -6 * rad * (1 - turn)));
@@ -444,7 +988,20 @@ class Golfer {
     });
     this.place('head'); W('head', Qh);
     this.place('jaw'); W('jaw', Qh);
-    for (const e of ['eye.L', 'eye.R']) { this.place(e); const d = look.clone().applyQuaternion(Qh.clone().invert()); d.z = Math.max(d.z, .75); W(e, Qh.clone().multiply(Q().setFromUnitVectors(Z, d.normalize()))); }
+    const gaze = look.clone().applyQuaternion(Qh.clone().invert());
+    if (resting) {
+      gaze.x -= .23 * glance + .018 * Math.sin(this.time * 3.13);
+      gaze.y += .031 * glance + .009 * Math.sin(this.time * 2.41);
+    }
+    gaze.z = Math.max(gaze.z, .75);
+    // A near target requires a small inward rotation of each eye.
+    const convergence = o.stand ? .009 : .016 * (1 - turn);
+    for (const e of ['eye.L','eye.R']) {
+      this.place(e);
+      const dir = gaze.clone();
+      dir.x += e === 'eye.L' ? -convergence : convergence;
+      W(e, Qh.clone().multiply(Q().setFromUnitVectors(Z, dir.normalize())));
+    }
 
     // shoulder girdle leans towards the hands
     const H = o.h.clone(), clav = s => {
@@ -458,50 +1015,68 @@ class Golfer {
     let q = o.q;
     const S = V(1).applyQuaternion(q), F = V(0, 1).applyQuaternion(q), choke = clamp(-m * .25, 0, .07);
     const hold = s => { // each hand is rigid with the club: wrist offset from the butt plus hand orientation
-      const lead = s === 'L', k = lead ? 1 : -1, n = F.clone().multiplyScalar(-k).applyAxisAngle(S, (putt ? lead ? -12 : -8 : lead ? -10 : -7) * rad), phi = (putt ? 56 : lead ? 35 : 59) * rad, side = S.clone().cross(n).multiplyScalar(k);
+      const lead = s === 'L', k = lead ? 1 : -1, n = Y.clone().applyQuaternion(q).multiplyScalar(-k).applyAxisAngle(S, (putt ? lead ? -12 : -18 : lead ? -10 : -29) * rad), phi = (putt ? 56 : lead ? 35 : 59) * rad, side = S.clone().cross(n).multiplyScalar(k);
       const f = side.clone().multiplyScalar(Math.cos(phi)).addScaledVector(S, Math.sin(phi)), c = S.clone().multiplyScalar(Math.cos(phi)).addScaledVector(side, -Math.sin(phi));
-      return { q: this.handQ(s, f, c), off: S.clone().multiplyScalar((lead ? .077 : .137) + choke).addScaledVector(n, -.030).addScaledVector(f, -.082), max: (this.armLen[s][0] + this.armLen[s][1]) * .992 };
+      return { q: this.handQ(s, f, c), off: S.clone().multiplyScalar((lead ? .077 : .137) + choke).addScaledVector(n, -.030).addScaledVector(f, -.082).addScaledVector(Z.clone().applyQuaternion(q), lead ? 0 : .005), max: (this.armLen[s][0] + this.armLen[s][1]) * .992 };
     };
     let grips = { L: hold('L'), R: hold('R') };
     // keep the club within reach of both arms
     const within = n => { for (let i = 0; i < n; i++) for (const s of 'RL') { const d = H.clone().add(grips[s].off).sub(sh[s]), over = d.length() - grips[s].max; if (over > 0) H.addScaledVector(d.normalize(), -over); } };
     const L = this.spec.len; if (!U || !o.tip) within(12);
     this.short = 0;
-    if (U || !o.tip && o.fix.lengthSq() > 1e-8) { // the club head follows the slope near the ground, then hands and shaft settle so that it is also within reach
+    if (U || o.tip || o.fix.lengthSq() > 1e-8) { // the club head follows the slope near the ground, then hands and shaft settle so that it is also within reach
       const tip = o.tip ? o.tip.clone() : H.clone().addScaledVector(S, L), G = this.foot, g = () => G.sx * (tip.x - this.ball.x) + G.sz * (tip.z - this.ball.z); tip.y += g() * (1 - smooth(tip.y, .1, 1)); const clear = () => { if (!o.tip) tip.y = Math.max(tip.y, g() + .022); }; clear(); tip.add(o.fix); clear(); this.wantTip = tip;
       for (let i = 0; i < 10; i++) { const d = tip.clone().sub(H).normalize(); H.copy(tip).addScaledVector(d, -L); q = basis(d, F); S.copy(d); grips = { L: hold('L'), R: hold('R') }; if (i < 9) within(2); }
       this.short = Math.max(...['L', 'R'].map(s => H.clone().add(grips[s].off).distanceTo(sh[s]) - grips[s].max));
       if (this.short > 1e-4) for (let i = 0; i < 4; i++) { within(4); const d = tip.clone().sub(H).normalize(); q = basis(d, F); S.copy(d); grips = { L: hold('L'), R: hold('R') }; } // too far: the head gives way, not the hands
-    } else if (o.tip) H.copy(o.tip).addScaledVector(S, -L);
+    }
     this.club.position.copy(H); this.club.quaternion.copy(q); this.headTip = H.clone().addScaledVector(S, this.spec.len);
     if (o.stand && !window.Wardrobe?.open) this.crossedArms(sh, Qc); else if (o.stand) this.standArms(sh, Qc); else if (o.free) this.freeArms(o, sh, Qc); else for (const s of 'LR') {
       const pole = putt ? V(s === 'L' ? .32 : -.32, -.3, -1) : s === 'L' ? V(lerp(-.25, .5, o.lk), -1, lerp(.1 - .5 * (o.near || 0), -.35, o.lk)) : V(lerp(-.45, .55, o.lk), -1, lerp(-.28, .25, o.lk));
       if (!putt) pole.lerp(V(s === 'L' ? .28 : -.45, -.38, -.96), (o.near || 0) * (1 - o.lk));
-      this.arm(s, sh[s], H.clone().add(grips[s].off), pole, grips[s].q, Qc); this.grip(s, grips[s].q, 1, putt ? .14 : .40, q);
+      this.arm(s, sh[s], H.clone().add(grips[s].off), pole, grips[s].q, Qc); this.wrapClub(s, grips[s].q, q, choke);
     }
 
     // legs: lead foot planted, trail foot rolls up onto the toe
     for (const s of 'LR') { const n = x => x + '.' + s, { yaw, ankle, Qf, Qy } = feet[s]; this.place(n('pelvis')); W(n('pelvis'), Qp); this.leg(s, this.place(n('upperleg01')), ankle, Qp, yaw, Qf, Qy); }
     for (let i = 0; i < this.bones.length; i++) { const b = this.bones[i], p = rest[i].parent; if (p < 0) { b.position.copy(pos[0]); b.quaternion.copy(world[0]); } else b.quaternion.copy(world[p]).invert().multiply(world[i]); }
+    // Preserve the solved endpoints after splitting twist between the two
+    // bones of each limb. Otherwise the hands drift and the heel slides.
+    for (const { start, mid, end } of this.segments) {
+      const delta = this.endpoint.copy(this.bones[mid].position).applyQuaternion(world[start]).add(pos[start]);
+      this.bones[end].position.copy(pos[end]).sub(delta).applyQuaternion(this.inverse.copy(world[mid]).invert());
+    }
     if (o.ease < 1) { // arms and head come over from the pose he was in; the club stays in the left hand
       const now = this.inHand(), { q, held } = this.snap; for (const i of this.upper) this.bones[i].quaternion.copy(q[i].clone().slerp(this.bones[i].quaternion, o.ease));
       const w = this.wristL(); this.club.position.copy(held.p.clone().lerp(now.p, o.ease).applyQuaternion(w.q).add(w.p)); this.club.quaternion.copy(w.q).multiply(held.q.clone().slerp(now.q, o.ease));
     }
+    for (const align of this.bands) align();
     for (const s of 'LR') { // contact shadows: under the middle of the shoe, at ground height, fading as the heel comes up
       const c = this.contact[s], { ankle, Qf } = feet[s], U = this.foot, f = this.R('toe1-1.' + s).sub(this.R('foot.' + s)).applyQuaternion(Qf), lift = s === 'L' ? o.lh : o.heel;
       c.position.set(ankle.x + f.x * .45, (U.on ? U[s] + U.sz * this.step : 0) + .004, ankle.z + f.z * .45); c.quaternion.setFromAxisAngle(Y, Math.atan2(f.x, f.z)); if (U.on) c.quaternion.premultiply(Q().setFromUnitVectors(Y, V(-U.sx, 1, -U.sz).normalize())); /* lies on the slope */ c.material.opacity = .6 * clamp(1 - (lift || 0) / .1, 0, 1); c.visible = c.material.opacity > .01;
     }
-    const expression = clamp(lerp(this.smile, o.smile ?? this.smile, o.ease ?? 1) + .017 * Math.sin(this.time * 2.4), 0, 1);
+    const expression = clamp(lerp(this.smile, o.smile ?? this.smile, o.ease ?? 1) + .017 * Math.sin(this.time * 2.4) - .23 * glance, 0, 1);
+    const attentive = resting ? smooth(cycle, 5.74, 6.19) * (1 - smooth(cycle, 6.3, 7.12)) : 0;
+    const brow = o.stand ? .15 + .14 * Math.sin(this.time * 1.6) + .61 * attentive
+      : clamp(-.46 + .38 * turn + .54 * expression - (o.nod || 0) * .017, -.86, .8);
+    const squint = o.stand ? .035 * glance : .15 * turn * (1 - expression);
+    const blink = squint + (1 - squint) * (this.blinkV || 0);
     for (const m of this.expressionMeshes) {
-      m.morphNames.forEach((n, i) => { m.morphTargetInfluences[i] = n === 'smile' ? expression : Math.max(this.blinkV || 0, .075 * (o.lk || 0) * (1 - expression)); });
+      m.morphNames.forEach((n, i) => {
+        m.morphTargetInfluences[i] = n === 'smile' ? expression : n === 'brow' ? brow : blink;
+      });
     }
     this.mats.face.smile.value = clamp(this.mesh.face.morphTargetInfluences[0], 0, 1);
   }
   /** Where a foot goes for pose o: lead foot planted, trail foot up on the toe by o.heel, both flat on the slope. */
   footAt(o, s) {
     const lead = s === 'L', n = x => x + '.' + s, heel = lead ? o.lh : o.heel, flare = lead ? 20 : -8;
-    const yaw = (lead ? 20 : lerp(-8, 58, clamp(o.heel / .185, 0, 1))) * rad, bx = (lead ? 1 : -1) * ((o.stand ? .20 : this.stance) / 2 + .04) + Math.sin(flare * rad) * .15, bz = Math.cos(flare * rad) * .15 - .01;
-    const toe = this.R(n('toe1-1')), fr = toe.clone().sub(this.R(n('foot'))), Qy = Q().setFromAxisAngle(Y, yaw - Math.atan2(fr.x, fr.z)), Qf = Q().setFromAxisAngle(V(1).applyAxisAngle(Y, yaw), heel / .185 * 60 * rad).multiply(Qy);
+    // Let the trail foot roll onto the ball of the foot as the hips open.
+    const release = lead ? 0 : smooth(heel, .08, .183);
+    const yaw = (lead ? 20 : lerp(-8, 63, clamp(o.heel / .185, 0, 1))) * rad;
+    const bx = (lead ? 1 : -1) * ((o.stand ? .20 : this.stance) / 2 + .04) + Math.sin(flare * rad) * .15 + release * .032;
+    const bz = Math.cos(flare * rad) * .15 - .01;
+    const toe = this.R(n('toe1-1')), fr = toe.clone().sub(this.R(n('foot'))), Qy = Q().setFromAxisAngle(Y, yaw - Math.atan2(fr.x, fr.z)), Qf = Q().setFromAxisAngle(V(1).applyAxisAngle(Y, yaw), heel / .185 * (60 + 10 * release) * rad).multiply(Qy);
     const ankle = V(bx, toe.y, bz).sub(fr.applyQuaternion(Qf)), U = this.foot;
     if (U.on) { const t = Q().setFromUnitVectors(Y, V(-U.sx, 1, -U.sz).normalize()), [x, z] = this.feet()[s], c = V(x, 0, z); ankle.sub(c).applyQuaternion(t).add(c); ankle.y += U[s] + U.sz * this.step; ankle.z += this.step; Qf.premultiply(t); Qy.premultiply(t); }
     return { yaw, ankle, Qf, Qy };
@@ -527,13 +1102,13 @@ class Golfer {
     const center = sh.L.clone().lerp(sh.R, .5);
     for (const [s, k] of [['L', 1], ['R', -1]]) {
       const upper = s === 'L';
-      const wrist = center.clone().add(V(-k * (upper ? .064 : .045), upper ? -.110 : -.194, upper ? .185 : .171).applyQuaternion(Qc));
-      const f = V(-k, upper ? .23 : .30, upper ? -.47 : -.31).normalize().applyQuaternion(Qc);
-      const c = V(.24 * k, 1, .10).applyQuaternion(Qc);
+      const wrist = center.clone().add(V(-k * (upper ? .067 : .057), upper ? -.115 : -.187, upper ? .215 : .175).applyQuaternion(Qc));
+      const f = V(-k, upper ? .19 : .27, upper ? -.345 : -.37).normalize().applyQuaternion(Qc);
+      const c = V(.24 * k, 1, .085).applyQuaternion(Qc);
       c.addScaledVector(f, -c.dot(f)).normalize();
       const q = this.handQ(s, f, c);
-      this.arm(s, sh[s], wrist, V(.54 * k, -1, .41).applyQuaternion(Qc), q, Qc);
-      this.grip(s, q, upper ? .17 : .235);
+      this.arm(s, sh[s], wrist, V(.51 * k, -1, .52).applyQuaternion(Qc), q, Qc);
+      this.grip(s, q, upper ? .161 : .27);
     }
   }
   /** Both arms hanging easily at his sides, breathing a little. */
@@ -569,7 +1144,38 @@ class Golfer {
     const d = smooth(t, .15, .6) * (1 - .55 * smooth(t, 1.5, 2.2)); return this.react(t, 'wince', { p: V(.01, .025, 0), py: 14, pl: 6, cy: 24, cl: 8 + 9 * d, cs: 1, lk: .95, nod: 34 * d, shake: 7 * d * Math.sin(Math.max(0, t - .6) * 6.5) * (1 - smooth(t, 1.3, 1.9)), smile: 0, free: { w: V(-.09, -.46, .07), palm: V(1, 0, -.1), curl: .45 } });
   }
   stand() { return { p: V(0, .045, .02), h: V(0, .8, .3), q: Q(), fix: V(), stand: 1, py: -6, pl: 2, ps: 0, cy: -5, cl: 2, cs: 2.4, r: 1, heel: 0, lk: 1, lh: 0 }; }
-  grip(s, Qw, k = 1, press = .40, shaft) {
+  // The wrist and handle move together, so solve only once per grip.
+  // Rotate each joint into place without changing its length. The resulting
+  // rotations live in club space and follow every clubface and wrist angle.
+  wrapClub(side, wrist, shaft, choke) {
+    const key = side + (this.putting ? 'P' : 'S');
+    const cache = this.holds ??= {};
+    if (!cache[key]) {
+      const list = cache[key] = [], inv = shaft.clone().invert();
+      const palm = inv.clone().multiply(wrist);
+      const root = this.pos[this.idx['wrist.' + side]].clone().sub(this.club.position).applyQuaternion(inv);
+      root.x -= choke;
+      for (let f = 1; f <= 5; f++) {
+        const start = this.R('finger' + f + '-1.' + side).sub(this.R('wrist.' + side)).applyQuaternion(palm).add(root);
+        let frame = palm;
+        for (let j = 1; j <= 3; j++) {
+          const name = 'finger' + f + '-' + j + '.' + side, id = this.idx[name];
+          const bone = V(...this.rest[id].tail).sub(this.R(name));
+          const target = V(...WRAP[side][f-1][j-1]).multiplyScalar(.001);
+          if (this.putting && f === 1) target.y *= .28;
+          const from = bone.clone().normalize().applyQuaternion(frame);
+          frame = Q().setFromUnitVectors(from, target.sub(start).normalize()).multiply(frame);
+          start.add(bone.applyQuaternion(frame));
+          list.push({ name, id, frame });
+        }
+      }
+    }
+    for (const { name, id, frame } of cache[key]) {
+      this.place(name);
+      this.world[id].copy(shaft).multiply(frame);
+    }
+  }
+  grip(s, Qw, k = 1, press = .40) {
     if (k < .5) {
       // Relax the spread of the open hand. The little finger curls most.
       const h = this.hand[s];
@@ -577,25 +1183,15 @@ class Golfer {
         const n = 'finger' + i + '-' + j + '.' + s, id = this.idx[n];
         this.place(n);
         const bone = V(...this.rest[id].tail).sub(this.R(n)).normalize();
-        const a = i === 1 ? .25 - .2 * (j - 1) : .001 * (3.5 - i);
-        const bend = i === 1 ? .43 : k * (1.2 * j + .035 * (i - 3));
+        const a = i === 1 ? .25 - .2 * (j - 1) : -.084 * (3.5 - i);
+        const bend = i === 1 ? .43 : k * (.79 * j + .095 * (i - 2));
         const aim = h.f.clone().multiplyScalar(Math.cos(bend)).addScaledVector(h.n, Math.sin(bend)).addScaledVector(h.c, a).normalize();
         this.world[id].copy(Qw).multiply(Q().setFromUnitVectors(bone, aim));
       }
       return;
     }
     const h = this.hand[s], ax = h.f.clone().cross(h.n).normalize(), C = { 2: [52, 62, 34], 3: [64, 66, 38], 4: [68, 68, 38], 5: [66, 66, 38] }, fist = clamp((k - 1) / .15, 0, 1);
-    for (let i = 2; i <= 5; i++) { let sum = 0; for (let j = 1; j <= 3; j++) { const n = `finger${i}-${j}.${s}`; this.place(n); sum += C[i][j - 1] * k * (shaft ? 1 + (press - .4) * .13 - (i === 2 && s === 'R' ? .07 : 0) : 1) + fist * [10, 24, 24][j - 1]; this.world[this.idx[n]].copy(Qw).multiply(Q().setFromAxisAngle(ax, sum * rad)); } }
-    if (shaft) {
-      // Lay each thumb down the grip with the pad on the shaft.
-      const lead = s === 'L', tip = V(lead ? .142 : .215, lead ? .004 : .012, .019).applyQuaternion(shaft).add(this.club.position);
-      for (let j = 1; j <= 3; j++) {
-        const n = 'finger1-' + j + '.' + s, i = this.idx[n], p = this.place(n);
-        const v = V(...this.rest[i].tail).sub(this.R(n)).normalize().applyQuaternion(Qw);
-        this.world[i].copy(Qw).premultiply(Q().setFromUnitVectors(v, tip.clone().sub(p).normalize()));
-      }
-      return;
-    }
+    for (let i = 2; i <= 5; i++) { let sum = 0; for (let j = 1; j <= 3; j++) { const n = `finger${i}-${j}.${s}`; this.place(n); sum += C[i][j - 1] * k + fist * [10, 24, 24][j - 1]; this.world[this.idx[n]].copy(Qw).multiply(Q().setFromAxisAngle(ax, sum * rad)); } }
     const t0 = this.R('finger1-3.' + s).sub(this.R('finger1-1.' + s)).normalize(), t1 = h.c.clone().multiplyScalar(.80).addScaledVector(h.n, press).addScaledVector(h.f, .56).normalize(), qt = Q().setFromUnitVectors(t0, t1);
     for (let j = 1; j <= 3; j++) { const n = `finger1-${j}.${s}`; this.place(n); this.world[this.idx[n]].copy(Qw).multiply(Q().slerp(qt, [.55, .95, 1][j - 1] * (k < 1 ? .5 : 1))); }
     if (fist) [[.5, .62, .62], [-.15, .62, .70], [-.85, .50, -.10]].forEach(([c, n, f], j) => { // thumb folds across the fingers
@@ -605,12 +1201,19 @@ class Golfer {
   leg(s, hip, ankle, Qp, yaw, Qf, Qy) {
     const { idx, world, pos } = this, n = x => x + '.' + s, pf = V(0, 0, 1).applyQuaternion(Qp), ky = yaw * .75 + Math.atan2(pf.x, pf.z) * .25, pole = V(Math.sin(ky), .05, Math.cos(ky)), [kn, an] = this.solve(hip, ankle, ...this.legLen, pole);
     const u0 = this.R(n('lowerleg01')).sub(this.R(n('upperleg01'))).normalize(), f0 = this.R(n('foot')).sub(this.R(n('lowerleg01'))).normalize(), z0 = V(s === 'L' ? .12 : -.12, 0, 1), u = kn.clone().sub(hip).normalize(), f = an.clone().sub(kn).normalize();
+    this.hips.value.setComponent(s === 'L' ? 0 : 1, clamp((u.dot(pf) + .08) / .8, 0, 1));
     const full = basis(u, pole).multiply(basis(u0, z0).invert()), low = basis(f, pole).multiply(basis(f0, z0).invert()), sw = Qp.clone().premultiply(Q().setFromUnitVectors(u0.clone().applyQuaternion(Qp), u));
     world[idx[n('upperleg01')]].copy(sw).slerp(full, .5); this.place(n('upperleg02')); world[idx[n('upperleg02')]].copy(full);
     pos[idx[n('lowerleg01')]].copy(kn); world[idx[n('lowerleg01')]].copy(low); this.place(n('lowerleg02')); world[idx[n('lowerleg02')]].copy(low).slerp(Qf, .25);
     pos[idx[n('foot')]].copy(an); world[idx[n('foot')]].copy(Qf); this.place(n('toe1-1')); world[idx[n('toe1-1')]].copy(Qf).slerp(Qy, .85);
   }
-  update(dt) { this.time += dt; this.blinkT -= dt; if (this.blinkT < 0) this.blinkT = 2 + Math.random() * 4; this.blinkV = this.blinkT < .14 ? 1 - Math.abs(this.blinkT - .07) / .07 : 0; }
+  update(dt) {
+    this.time += dt;
+    this.blinkT -= dt;
+    if (this.blinkT < 0) this.blinkT = 2 + Math.random() * 4;
+    // Close quickly, pause at full closure and open a little more slowly.
+    this.blinkV = smooth(this.blinkT, 0, .115) * (1 - smooth(this.blinkT, .14, .204));
+  }
 }
-window.Golf = Object.assign(window.Golf || {}, { Golfer, TOP, HIT, END, tex, decode, modelPart });
+window.Golf = Object.assign(window.Golf || {}, { Golfer, TOP, HIT, END, tex, decode, modelPart, tailored });
 })();

@@ -41,6 +41,7 @@ window.startGame = async progress => {
   // On touch devices, spend the Ultra budget on shading and nearby detail.
   // FXAA avoids the extra multisampled color and depth buffers on tiled GPUs.
   if (coarse && Q.ultra) Object.assign(Q, { msaa: 0, shadow: 2048, dpr: 1.75 });
+  Golf.refine = Q.ultra || (level === 'high' && !coarse);
   Q.reflect = Q.ultra || (!coarse && level === 'high');
   if (built && level === 'medium') Object.assign(Q, { msaa: 0, bloom: false, grass: 16000, dpr: 1 }); Q.fxaa = !Q.msaa && !Q.flat; Golf.msaa = Q.msaa > 0; // phones draw at up to twice the CSS size and smooth edges with FXAA; the frame-rate governor steps that down
   const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); R.debug.checkShaderErrors = location.protocol === 'file:'; R.shadowMap.enabled = !Q.flat; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NeutralToneMapping; // Keep thin flagsticks and distant branches when the canvas resolves to display pixels.
@@ -88,29 +89,74 @@ window.startGame = async progress => {
     const qs = new THREE.Scene(), qc = new THREE.Camera(), qm = new THREE.Mesh(tri); qm.frustumCulled = false; qs.add(qm);
     const mk = (frag, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: frag, uniforms, defines, depthTest: false, depthWrite: false, toneMapped: false });
     const rtOpt = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }, aoA = new THREE.WebGLRenderTarget(4, 4, rtOpt), aoB = new THREE.WebGLRenderTarget(4, 4, rtOpt), shA = new THREE.WebGLRenderTarget(4, 4, rtOpt), shB = new THREE.WebGLRenderTarget(4, 4, rtOpt);
-    const U = { tDepth: { value: null }, tDiffuse: { value: null }, tAO: { value: null }, tSh: { value: null }, proj: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, camW: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2(1, 1) }, dir: { value: new THREE.Vector2() },
+    const focusRT = new THREE.WebGLRenderTarget(4, 4, { ...rtOpt, type: THREE.HalfFloatType });
+    const U = { aperture: { value: .008 }, portraitDepth: { value: 0 }, tBackground: { value: null }, tDepth: { value: null }, tDiffuse: { value: null }, tAO: { value: null }, tSh: { value: null }, proj: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, camW: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2(1, 1) }, dir: { value: new THREE.Vector2() },
       sunV: { value: new THREE.Vector3() }, sunW: { value: new THREE.Vector3(0, 1, 0) }, sunUV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, fogCol: { value: new THREE.Color() }, k: { value: new THREE.Vector4() }, aspect: { value: 1 } };
     const DEPTH = `uniform highp sampler2D tDepth; uniform mat4 proj, inv; uniform vec2 px; float dAt(vec2 u){ return textureLod(tDepth, u, 0.).r; } vec3 at(vec2 u){ vec4 p = inv * vec4(u * 2. - 1., dAt(u) * 2. - 1., 1.); return p.xyz / p.w; } float lz(vec2 u){ return proj[3][2] / (dAt(u) * 2. - 1. + proj[2][2]); }
       float ign(){ return fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); }\n`;
-    // r: occlusion from TAPS samples within 0.55 m. g: is the sun hidden within the next 0.35 m (eight steps towards it in the depth picture)
+    // Scale occlusion, ray length and depth bias down together for close-ups.
+    // r measures ambient occlusion, g measures contact shadows from the sun.
     const aoM = mk(`varying vec2 v; uniform vec3 sunV; uniform vec4 k; ${DEPTH}
       void main(){ float d = dAt(v); if (d > .9999999) { gl_FragColor = vec4(1.); return; } vec3 P = at(v), l = at(v - vec2(px.x, 0.)), r = at(v + vec2(px.x, 0.)), u = at(v + vec2(0., px.y)), b = at(v - vec2(0., px.y));
         vec3 dx = abs(l.z - P.z) < abs(r.z - P.z) ? P - l : r - P, dy = abs(b.z - P.z) < abs(u.z - P.z) ? P - b : u - P, N = normalize(cross(dx, dy)); // the nearer neighbour each way, so an edge does not bend the normal
-        float n = ign(), a = 6.2832 * n, R = mix(.46, 3.8, smoothstep(6., 95., -P.z)), rp = min(R * proj[1][1] / -P.z * .5 / px.y, 70.), o = 0., sh = 1.;
-        if (k.x > 0. && rp > 2. && -P.z < 240.) { for (int i = 0; i < TAPS; i++) { float f = sqrt((float(i) + .5) / float(TAPS)); vec3 s = at(v + vec2(cos(a), sin(a)) * f * rp * px) - P; a += 2.39996; float l2 = dot(s, s); o += max(0., dot(s, N) - .025 - .002 * -P.z) / (l2 + .01) * (1. - smoothstep(R * R * .5, R * R * 1.8, l2)); } o *= (9.6 + 6. * R) / float(TAPS); }
-        if (k.y > 0. && -P.z < 45. && dot(N, sunV) > .02) { float L = .30 + .008 * -P.z; for (int i = 0; i < 8; i++) { vec3 q = P + N * .012 + sunV * (L * (float(i) + n) / 8.); vec4 c = proj * vec4(q, 1.); vec2 uq = c.xy / c.w * .5 + .5; float dz = at(uq).z - q.z; if (dz > .012 + .0025 * -P.z && dz < .30) { sh = min(sh, float(i) / 12.); break; } } }
-        gl_FragColor = vec4(clamp(1. - o * .11, 0., 1.), sh, 0., 1.); }`, U, { TAPS: Q.post.taps });
+        float closeUp = 1. - smoothstep(3.9, 7.0, -P.z);
+        float n = ign(), a = 6.2832 * n, R = mix(.46, 3.8, smoothstep(6., 95., -P.z));
+        R = mix(R, .066, closeUp);
+        float rp = min(R * proj[1][1] / -P.z * .5 / px.y, 70.), o = 0., sh = 1.;
+        if (k.x > 0. && rp > 2. && -P.z < 240.) {
+          float bias = mix(.025 - .002 * P.z, .002, closeUp), soft = mix(.01, .00065, closeUp);
+          for (int i = 0; i < TAPS; i++) {
+            float f = sqrt((float(i) + .5) / float(TAPS));
+            vec3 s = at(v + vec2(cos(a), sin(a)) * f * rp * px) - P;
+            a += 2.39996;
+            float l2 = dot(s, s);
+            o += max(0., dot(s, N) - bias) / (l2 + soft) * (1. - smoothstep(R * R * .5, R * R * 1.8, l2));
+          }
+          o *= mix(9.6 + 6. * R, 1.76, closeUp) / float(TAPS);
+        }
+        if (k.y > 0. && -P.z < 45. && dot(N, sunV) > .02) {
+          float L = mix(.30 - .008 * P.z, .092, closeUp);
+          float offset = mix(.012, .0024, closeUp);
+          for (int i = 0; i < 8; i++) {
+            vec3 q = P + N * offset + sunV * (L * (float(i) + n) / 8.);
+            vec4 c = proj * vec4(q, 1.);
+            vec2 uq = c.xy / c.w * .5 + .5;
+            float dz = at(uq).z - q.z;
+            if (dz > mix(.012 - .0025 * P.z, .0045, closeUp) && dz < L) { sh = min(sh, float(i) / 12.); break; }
+          }
+        }
+        gl_FragColor = vec4(clamp(1. - o * .11, .39 * closeUp, 1.), sh, 0., 1.); }`, U, { TAPS: Q.post.taps });
     // nine taps each way; a neighbour at another depth does not count, so the shading keeps to its own surface
     const blurM = mk(`varying vec2 v; uniform sampler2D tAO; uniform vec2 dir; ${DEPTH}
-      void main(){ float z = lz(v), ws = 0.; vec2 s = vec2(0.); for (int i = -4; i <= 4; i++) { vec2 q = v + dir * float(i); float w = exp(-float(i * i) / 9.) * max(0., 1. - abs(lz(q) - z) / (.03 * z + .06)); s += textureLod(tAO, q, 0.).rg * w; ws += w; } gl_FragColor = vec4(s / max(ws, 1e-4), 0., 1.); }`, U);
+      void main(){ float z = lz(v), ws = 0.; vec2 s = vec2(0.); for (int i = -4; i <= 4; i++) { vec2 q = v + dir * float(i); float w = exp(-float(i * i) / 9.) * max(0., 1. - abs(lz(q) - z) / mix(.021, .03 * z + .06, smoothstep(3.9, 7., z))); s += textureLod(tAO, q, 0.).rg * w; ws += w; } gl_FragColor = vec4(s / max(ws, 1e-4), 0., 1.); }`, U);
     // how much open sky lies between each pixel and the sun, weighted to the sky near the sun: bright fans where it shows, dark fingers behind trunks
     const shM = mk(`varying vec2 v; uniform vec3 sunUV; uniform float aspect; ${DEPTH}
       void main(){ vec2 d = sunUV.xy - v; float s = 0., n = ign(); for (int i = 0; i < 20; i++) { vec2 q = v + d * (float(i) + n) / 20.; vec2 e = (q - sunUV.xy) * vec2(aspect, 1.); s += step(.9999999, dAt(clamp(q, 0., 1.))) * exp(-dot(e, e) * 4.); } gl_FragColor = vec4(vec3(s / 20. * sunUV.z), 1.); }`, U);
     const sbM = mk('varying vec2 v; uniform sampler2D tSh; uniform vec2 dir; void main(){ float s = 0.; for (int i = -2; i <= 2; i++) s += textureLod(tSh, v + dir * float(i), 0.).r; gl_FragColor = vec4(vec3(s / 5.), 1.); }', U);
+    // Gather only behind the focus plane so hair and clubs stay crisp.
+    const background = mk(`varying vec2 v; uniform sampler2D tDiffuse; uniform float portraitDepth, aperture; ${DEPTH}
+      void main() {
+        vec4 sum = vec4(0.);
+        vec2 stepUV = vec2(px.x / px.y, 1.) * aperture, ray = vec2(1., 0.);
+        for (int i = 0; i < 16; ++i) {
+          vec2 q = v + ray * stepUV * sqrt((float(i) + .5) / 16.);
+          float weight = smoothstep(portraitDepth, portraitDepth + .95, lz(q));
+          sum += vec4(textureLod(tDiffuse, q, 0.).rgb, 1.) * weight;
+          ray = mat2(-.737369, .67549, -.67549, -.737369) * ray;
+        }
+        gl_FragColor = sum / 16.;
+      }`, U);
     // k: x occlusion strength, y contact shadow strength, z haze per metre, w shaft strength
-    const art = new THREE.ShaderPass({ uniforms: U, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse, tAO, tSh; uniform mat4 camW; uniform vec3 sunW, sunCol, fogCol; uniform vec4 k; ${DEPTH}
+    const art = new THREE.ShaderPass({ uniforms: U, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse, tAO, tSh, tBackground; uniform float portraitDepth; uniform mat4 camW; uniform vec3 sunW, sunCol, fogCol; uniform vec4 k; ${DEPTH}
       void main(){ vec4 c = texture2D(tDiffuse, v); float d = dAt(v); vec3 P = at(v), dw = normalize(mat3(camW) * P); float mu = max(dot(dw, sunW), 0.);
-        if (d < .9999999) { float dist = length(P); vec2 a = texture2D(tAO, v).rg; float lum = dot(c.rgb, vec3(.3, .6, .1));
+        float defocus = 0.;
+        if (portraitDepth > 0. && -P.z > portraitDepth) {
+          vec4 farColor = texture2D(tBackground, v);
+          float fade = smoothstep(portraitDepth, portraitDepth + 4., -P.z);
+          defocus = fade * smoothstep(.01, .22, farColor.a);
+          c.rgb = mix(c.rgb, farColor.rgb / max(.01, farColor.a), defocus);
+        }
+        if (d < .9999999) { float dist = length(P); vec2 a = mix(texture2D(tAO, v).rg, vec2(1.), .82 * defocus); float lum = dot(c.rgb, vec3(.3, .6, .1));
           c.rgb *= mix(1., mix(a.r, 1., smoothstep(.6, 2.4, lum) * .5), k.x * (1. - smoothstep(135., 230., dist))) * mix(1., mix(.55, 1., a.g), k.y * smoothstep(45., 25., dist)); // bright sunlit surfaces keep more of their light: occlusion is for the sky's share
           float f = 1. - exp(-dist * k.z); vec3 sunT = sunCol / max(max(sunCol.r, sunCol.g), max(sunCol.b, 1e-3)); vec3 haze = fogCol * mix(vec3(.63, .81, 1.04), sunT * 1.12, pow(mu, 5.) * .85 + .10); // blue away from the sun, the sun's own colour towards it
           c.rgb = mix(c.rgb, haze, f * .62); }
@@ -118,13 +164,21 @@ window.startGame = async progress => {
         float air = mix(.12, .84, smoothstep(3., 42., length(P)));
         c.rgb += sunCol * texture2D(tSh, v).r * k.w * air; ${ART_.aoView ? 'c.rgb = vec3(texture2D(tAO, v).r * mix(.55, 1., texture2D(tAO, v).g)) * .8;' : ''} gl_FragColor = c; }` });
     Object.assign(art.uniforms, U); /* ShaderPass copies its uniforms; share ours instead */ const draw = art.render.bind(art), v3 = new THREE.Vector3(), put = (r, m, target) => { qm.material = m; r.setRenderTarget(target); r.render(qs, qc); };
-    art.setSize = (w, h) => { aoA.setSize(w >> 1, h >> 1); aoB.setSize(w >> 1, h >> 1); shA.setSize(w >> 2, h >> 2); shB.setSize(w >> 2, h >> 2); };
+    art.setSize = (w, h) => { aoA.setSize(w >> 1, h >> 1); aoB.setSize(w >> 1, h >> 1); shA.setSize(w >> 2, h >> 2); shB.setSize(w >> 2, h >> 2); focusRT.setSize(w >> 2, h >> 2); };
     art.render = (r, wb, rb, ...x) => { const T = W.time || {}, P = Q.post, sd = W.sunDir || v3.set(0, 1, 0), day = Math.max(0, Math.min(1, ((T.power ?? 4) - .8) / 3)) * (T.shade ?? 1);
       U.tDepth.value = rb.depthTexture; U.proj.value.copy(cam.projectionMatrix); U.inv.value.copy(cam.projectionMatrixInverse); U.camW.value.copy(cam.matrixWorld); U.px.value.set(1 / rb.width, 1 / rb.height); U.aspect.value = rb.width / rb.height;
       U.sunW.value.copy(sd); U.sunV.value.copy(sd).transformDirection(cam.matrixWorldInverse); U.sunCol.value.setRGB(...(T.sun || [1, 1, 1])); U.fogCol.value.copy(W.scene.fog.color);
       const s = v3.copy(sd).multiplyScalar(1e4).add(cam.position).project(cam), front = U.sunV.value.z < -.05 ? 1 : 0, low = 1 - Math.max(0, Math.min(1, (sd.y - .22) / .5)); U.sunUV.value.set(s.x * .5 + .5, s.y * .5 + .5, front);
       U.k.value.set(P.ao * (ART_.aoK ?? .85), P.contact * day * (ART_.csK ?? .8), P.atmo * clamp((T.fog || .0005) * .52, .00014, .0024) * (ART_.hazeK ?? 1), P.atmo * front * day * (.024 + .19 * low) * (ART_.shaftK ?? 1));
       const old = r.getRenderTarget(), ac = r.autoClear; r.autoClear = false;
+      const focusGolfer = S.state === 'title' || playback?.onPlayer;
+      U.portraitDepth.value = focusGolfer ? Math.max(1.7, cam.position.distanceTo(matt.group.position) + .28) : 0;
+      if (U.portraitDepth.value) {
+        U.aperture.value = S.state === 'title' ? .0085 : .0046;
+        U.tDiffuse.value = rb.texture;
+        put(r, background, focusRT);
+        U.tBackground.value = focusRT.texture;
+      }
       if (P.ao) { put(r, aoM, aoA); U.tAO.value = aoA.texture; U.dir.value.set(2 / rb.width, 0); put(r, blurM, aoB); U.tAO.value = aoB.texture; U.dir.value.set(0, 2 / rb.height); put(r, blurM, aoA); U.tAO.value = aoA.texture; }
       if (U.k.value.w > 0) { put(r, shM, shA); U.tSh.value = shA.texture; U.dir.value.set(4 / rb.width, 4 / rb.height); put(r, sbM, shB); U.tSh.value = shB.texture; }
       r.setRenderTarget(old); r.autoClear = ac; draw(r, wb, rb, ...x); };
@@ -152,7 +206,11 @@ window.startGame = async progress => {
           vec3 A = .5 * (tx(v - d / 6.) + tx(v + d / 6.)), B = A * .5 + .25 * (tx(v - d * .5) + tx(v + d * .5)); float lB = lum(B); if (hi - lo > .04) c = lB < lo || lB > hi ? A : B; }
       #endif
       ${Q.flat ? '' : 'c = resolveDetail(c);'}
-      float l = lum(c); c = mix(vec3(l), c, sat / 1.19); c = clamp(c, 0., 1.); c = mix(c, c * c * (3. - 2. * c), con); c *= mix(lift, gain, smoothstep(.04, .75, l)); vec2 d = v - .5; c *= 1. - dot(d, d) * vig; c += (fract(sin(dot(gl_FragCoord.xy + t, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; gl_FragColor = vec4(c, 1.); }` }); Object.assign(grade.uniforms, World.grade); comp.addPass(grade); // ShaderPass copies its uniforms, so hand back the shared ones
+      float l = lum(c);
+      // Preserve variations in greens while rolling off intensely lit turf.
+      float grass = smoothstep(.035,.19,c.g-max(c.r,c.b));
+      c = mix(vec3(l), c, (sat / 1.19) * (1. - .145 * grass));
+      c *= mix(vec3(1.), vec3(1.024,.955,.928), grass); c = clamp(c, 0., 1.); c = mix(c, c * c * (3. - 2. * c), con); c *= mix(lift, gain, smoothstep(.04, .75, l)); vec2 d = v - .5; c *= 1. - dot(d, d) * vig; c += (fract(sin(dot(gl_FragCoord.xy + t, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.; gl_FragColor = vec4(c, 1.); }` }); Object.assign(grade.uniforms, World.grade); comp.addPass(grade); // ShaderPass copies its uniforms, so hand back the shared ones
   let portrait = false; const size = () => { const w = innerWidth, h = innerHeight; portrait = w < h; fitResolution(); R.setPixelRatio(dpr); R.setSize(w, h, false); comp.setPixelRatio(dpr); comp.setSize(w, h); grade.uniforms.px.value.set(1 / (w * dpr), 1 / (h * dpr)); cam.aspect = w / h; cam.updateProjectionMatrix(); };
   addEventListener('resize', () => {
     const wasPortrait = portrait;
@@ -983,14 +1041,36 @@ window.startGame = async progress => {
     return tape && tape.world === W && tape.finished && tape.frames.length > 1 &&
       ['address', 'result'].includes(S.state) && !meter;
   }
+  function snapshotGolfer() {
+    const { spec, foot, onTee, group, back, smile, blinkV } = matt;
+    return { spec, foot, onTee, back, smile, blinkV, p: group.position.clone(), q: group.quaternion.clone() };
+  }
+  function positionGolfer(g) {
+    matt.setClub(g.spec, g.onTee);
+    if (g.foot.on) matt.setFooting(g.foot.L, g.foot.R);
+    matt.group.position.copy(g.p); matt.group.quaternion.copy(g.q);
+    matt.back = g.back; matt.smile = g.smile; matt.blinkV = g.blinkV;
+  }
   function startReplay() {
     if (!canReplay() || playback || dialogOpen) return;
-    const live = S.state === 'result';
-    const hidden = [tracer, guide, grid?.mesh, W.grid, W.grounds.marks, partners, W.peg, ...W.pins.map(p => p.ring)].filter(Boolean);
-    playback = { t: live ? -.33 : 0, i: 0, live,
+    // The active golfer may have changed in a shared round. Only re-stage
+    // the swing on the proper rig, otherwise begin at the ball in flight.
+    const actor = tape.seat === seat && tape.player === (onCourse() ? coursePlayer().name : golfer.name);
+    const saved = actor ? snapshotGolfer() : null;
+    const lead = actor ? tape.pre : 0;
+    const hidden = [tracer, guide, grid?.mesh, W.grid, W.grounds.marks, partners, W.peg, Bag.group, ...W.pins.map(p => p.ring)].filter(Boolean);
+    playback = { t: -lead, lead, i: 0, saved,
+      peg: W.peg.position.clone(), teeRotation: W.peg.quaternion.clone(),
       position: ballM.position.clone(), q: ballM.quaternion.clone(), scale: ballM.scale.clone(),
       visible: ballM.visible, golfer: matt.group.visible, hidden: hidden.map(o => [o, o.visible]) };
     for (const o of hidden) o.visible = false;
+    if (actor) {
+      positionGolfer(tape.setup);
+      matt.smile = .08;
+      matt.blinkV = 0;
+      W.peg.position.copy(tape.at); W.peg.position.y += matt.tee - .034;
+      W.peg.quaternion.identity();
+    }
     document.body.classList.add('replaying');
     tv.hidden = false;
     $('replayLabel').textContent = tape.player + ' · ' + tape.name;
@@ -1003,6 +1083,8 @@ window.startGame = async progress => {
     ballM.position.copy(b.position); ballM.quaternion.copy(b.q); ballM.scale.copy(b.scale);
     ballM.visible = b.visible; matt.group.visible = b.golfer;
     for (const [o, visible] of b.hidden) o.visible = visible;
+    if (b.saved) positionGolfer(b.saved);
+    W.peg.position.copy(b.peg); W.peg.quaternion.copy(b.teeRotation);
     playback = null; tv.hidden = true;
     document.body.classList.remove('replaying');
     if (S.state === 'result') S.t = Math.max(0, S.t - .85);
@@ -1013,7 +1095,7 @@ window.startGame = async progress => {
     b.t += dt * Number($('replaySpeed').value);
     const duration = frames.at(-1).t;
     if (b.t > duration + .64) { stopReplay(); return; }
-    $('replayProgress').value = clamp(b.t / duration, 0, 1);
+    $('replayProgress').value = clamp((b.t + b.lead) / (duration + b.lead), 0, 1);
     while (b.i < frames.length - 2 && frames[b.i + 1].t < b.t) b.i++;
     const a = frames[b.i], c = frames[b.i + 1], u = clamp((b.t - a.t) / Math.max(.00001, c.t - a.t), 0, 1);
     // A divot appears only after contact in the swing close-up.
@@ -1023,16 +1105,32 @@ window.startGame = async progress => {
     ballM.visible = !(tape.gone && b.t >= duration);
     const side = V(-dir.z, 0, dir.x);
     let eye, aim, lens;
-    matt.group.visible = b.live && b.t < .28;
-    if (matt.group.visible) {
-      const t = Math.max(matt.T.top, matt.T.hit + b.t);
-      matt.pose(b.t < 0 ? matt.sample(t, tape.pull) : matt.through(t, tape.pull, shot));
-    }
-    if (b.t < .10 && b.live) {
-      eye = at.clone().addScaledVector(side, 3.6).addScaledVector(dir, .75); eye.y += 1.1;
-      aim = at.clone().lerp(pos, smoothstep(b.t, 0, .1)).addScaledVector(UP, .78);
-      if (b.t > 0) eye.addScaledVector(dir, flat(at, pos) * .78);
-      lens = 42;
+    // Film the actual swing and weight transfer. Short shots cut away
+    // early enough to keep the roll into the hole in view.
+    const follow = putt ? .105 : Math.min(.86, duration * .27);
+    const onPlayer = b.onPlayer = !!b.saved && b.t < follow;
+    matt.group.visible = onPlayer;
+    W.peg.visible = onPlayer && b.t < 0 && matt.tee > 0;
+    if (onPlayer) {
+      const { hit, top } = matt.T;
+      const swing = hit + b.t, pull = Math.min(1, tape.pull);
+      const t = swing < top ? clamp(swing / top, 0, 1) * top * pull : swing;
+      matt.pose(b.t < 0 ? matt.sample(t, pull) : matt.through(t, pull, tape.delivery));
+      const body = matt.group.position;
+      if (b.t < .075 || putt) {
+        const arc = smoothstep(b.t, -b.lead, .08);
+        eye = body.clone().addScaledVector(side, 6.18 - arc * .24).addScaledVector(dir, 1.48 - arc * .58);
+        eye.y += .84 + arc * .18;
+        aim = body.clone().addScaledVector(side, .23).addScaledVector(UP, putt ? .737 : .88);
+        lens = putt ? 21.5 : 24.75;
+      } else {
+        const pan = smoothstep(b.t, .075, .86);
+        eye = body.clone().addScaledVector(dir, -6.6 + pan * .52).addScaledVector(side, .96 - pan * .52);
+        eye.y += 1.05 - .21 * pan;
+        aim = body.clone().addScaledVector(side, .48 - .18 * pan).addScaledVector(UP, 1.00 - pan * .128);
+        lens = 24.4 - 1.7 * pan;
+      }
+      if (!portrait && innerHeight < 550) lens *= 1.27;
     } else if (pin && flat(pos, pin) < (putt ? 2.5 : 8) && pos.y < pin.y + 1.9) {
       const dist = flat(pos, pin);
       eye = pin.clone().addScaledVector(side, putt ? 1.18 : 2.7).addScaledVector(dir, .65);
@@ -1049,7 +1147,9 @@ window.startGame = async progress => {
     over(eye, .16); cam.position.copy(eye); cam.lookAt(aim); cam.fov = lens * (portrait ? 1.26 : 1);
     cam.near = .035; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     ballM.scale.setScalar(putt ? 1 : Math.max(1, eye.distanceTo(pos) * 65 / innerHeight));
-    W.focus(pos, 12); W.update(dt * .5, cam, S.wind);
+    W.fill.position.copy(eye).addScaledVector(UP, .76);
+    W.fill.intensity = onPlayer ? 10.5 : 0;
+    W.focus(onPlayer ? at : pos, onPlayer ? 6 : 12); W.update(dt * .5, cam, S.wind);
     if (Q.reflect) W.grounds.mirror(cam, dpr);
     renderScene(dt);
   }
@@ -1076,6 +1176,7 @@ window.startGame = async progress => {
       $('shotClub').textContent = clubName(S.club); $('shotName').textContent = 'In the air';
     }
     tape = { world: W, at: a.clone(), dir: h, pull: S.pose || matt.back || 1, putt: putting(), frames: [],
+      seat, setup: snapshotGolfer(), delivery: { axis: shot.axis, o: { ...o } }, pre: matt.T.hit + .10,
       pin: onCourse() ? V(S.pin.x, S.pin.h, S.pin.z) : null,
       player: onCourse() ? coursePlayer().name : golfer.name, name: clubName(S.club) };
     recordFrame();
@@ -1787,10 +1888,10 @@ window.startGame = async progress => {
   }
   function camTarget(dt) {
     const h = head(S.aim), r = V(-h.z, 0, h.x), wide = portrait ? 1.5 : 1, o = S.at, teeH = o.y, putt = onCourse() && putting(); let p, l, f = 38, k = 6;
-    W.fill.intensity = S.state === 'title' ? 2.6 : S.state === 'fly' ? 0 : Math.min(7., cp.distanceTo(o) ** 2 * .15);
+    W.fill.intensity = S.state === 'title' ? 2.45 : S.state === 'fly' ? 0 : Math.min(9.6, cp.distanceTo(o) ** 2 * .29);
     W.fill.position.copy(cp).add(V(.5, 1, .1));
     if (soloPreview && dlg.open && S.state === 'title') return soloCamera(teeH);
-    if (S.state === 'title') { const q = window.Wardrobe?.camera(teeH); if (q) return [...q, 7]; const a = Math.sin(W.uni.time.value * .12) * .10; p = V(-.62 + a, teeH + 1.52, 3.35); l = V(-.80, teeH + 1.28, 0); f = 36; k = 3; if (portrait) { const u = clamp($('title').firstElementChild.getBoundingClientRect().top / innerHeight, .12, .5), H = clamp(.74 / u, 1.5, 3), y = teeH + 1.95 - H / 2; f = 34; p.set(.2 + a, y + .22, H / 2 / Math.tan(17 * rad)); l.set(0, y, 0); } } // held upright, his head and shoulders fill the space above the menu
+    if (S.state === 'title') { const q = window.Wardrobe?.camera(teeH); if (q) return [...q, 7]; const a = Math.sin(W.uni.time.value * .12) * .10; p = V(-.59 + a * .68, teeH + 1.48, 3.35); l = V(-.71, teeH + 1.31, 0); f = 30.5; k = 3; if (portrait) { const u = clamp($('title').firstElementChild.getBoundingClientRect().top / innerHeight, .12, .5), H = clamp(.74 / u, 1.5, 3), y = teeH + 1.95 - H / 2; f = 34; p.set(.2 + a, y + .22, H / 2 / Math.tan(17 * rad)); l.set(0, y, 0); } } // held upright, his head and shoulders fill the space above the menu
     else if (S.state === 'load') { p = over(V(o.x - h.x * 5.5, teeH + 2, o.z - h.z * 5.5), 1); l = V(o.x + h.x * 20, teeH, o.z + h.z * 20); }
     else if (S.state === 'fly') return flyCamera();
     else if (ball && (S.state === 'flight' || S.state === 'result')) {
@@ -1828,13 +1929,13 @@ window.startGame = async progress => {
   }
   function teeCam(h, r) {
     const o = S.at, at = (b, s, y) => V(o.x, o.y + y, o.z).addScaledVector(h, b).addScaledVector(r, s), tilt = onCourse() ? clamp((site.height(o.x + h.x * 50, o.z + h.z * 50) - o.y) * .4, -2, 5) : 0, see = onCourse() ? p => over(p, 1.1) : p => p; // look up or down the slope he is facing
-    if (S.cam === 1) return clearOfHint(see(at(.1, 3.7, 1.25)), at(.05, -.4, .95)); if (S.cam === 2) return clearOfHint(see(at(-3.1, .75, .55)), at(20, -.6, 2.3 + tilt)); return portrait ? clearOfHint(see(at(onCourse() ? -7 : -5.3, .15, 2.1)), at(20, 0, -1.2 + tilt)) : clearOfHint(see(at(onCourse() ? -6.3 : -5.3, .62, 1.9)), at(20, .40, -.95 + tilt)); // the range has a tee box standing behind him
+    if (S.cam === 1) return clearOfHint(see(at(.1, 3.7, 1.25)), at(.05, -.4, .95)); if (S.cam === 2) return clearOfHint(see(at(-3.1, .75, .55)), at(20, -.6, 2.3 + tilt)); return portrait ? clearOfHint(see(at(onCourse() ? -7 : -5.3, .15, 2.1)), at(20, 0, -1.2 + tilt)) : clearOfHint(see(at(onCourse() ? -5.45 : -5.3, .52, 1.72)), at(20, .36, -.76 + tilt)); // the range has a tee box standing behind him
   }
 
   /* ---------------------------------------------------------------- loop */
   const stand = matt.stand(); let prev = performance.now(), fpsT = 0, fpsN = 0, fpsC = 0, headroom = 0;
   function updateGolfer(dt) {
-    if (!matt.group.visible) return; const { top: TOP, hit: HIT, end: END } = matt.T; matt.update(dt); const at = cam.position; if (S.state === 'title') { const w = window.Wardrobe; matt.group.rotation.y = .10 + (w?.turn(dt) || 0); matt.group.position.set(0, S.at.y, 0); matt.smile = damp(matt.smile, .86, 4, dt); const to = at.clone().sub(matt.group.position).applyAxisAngle(UP, -matt.group.rotation.y); w?.look(to); matt.pose(stand, { lookAt: to, lookW: 1 }); w?.after(matt); return; }
+    if (!matt.group.visible) return; const { top: TOP, hit: HIT, end: END } = matt.T; matt.update(dt); const at = cam.position; if (S.state === 'title') { const w = window.Wardrobe; matt.group.rotation.y = .205 + (w?.turn(dt) || 0); matt.group.position.set(0, S.at.y, 0); matt.smile = damp(matt.smile, .8 + .054 * Math.sin(matt.time * .82), 4, dt); const to = at.clone().sub(matt.group.position).applyAxisAngle(UP, -matt.group.rotation.y); w?.look(to); matt.pose(stand, { lookAt: to, lookW: 1 }); w?.after(matt); return; }
     if (S.state === 'address' || S.state === 'load') { if (S.ease) { S.pose = damp(S.pose, 0, 9, dt); if (S.pose < .004) { S.pose = 0; S.ease = false; } } else if (!meter) S.pose = 0; const t = matt.time % 9, w = smoothstep(t, 5.6, 6.1) * (1 - smoothstep(t, 7.4, 8.0)), wag = putting() ? 0 : Math.max(0, Math.sin((t - 2) * 3.1)) * (t > 2 && t < 4.05 ? 1 : 0) * .035, far = putting() ? S.goalD : 60; matt.smile = damp(matt.smile, .1, 3, dt); const settle = matt.sample(S.pose * TOP + (S.pose ? 0 : wag));
       if (!S.pose && !putting()) {
         const sway = Math.sin(t * 2.25);

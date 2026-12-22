@@ -19,6 +19,7 @@ const { pathToFileURL } = require('node:url');
     await p.goto(process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.html')).href);
     await p.waitForSelector('body:not(.loading) #play button', { timeout: 120000 });
     await p.click('#play button');
+    await p.waitForSelector('#courses option', { state: 'attached', timeout: 60000 });
     const courses = await p.locator('#courses option').evaluateAll(a => a.map(o => o.value).filter(Boolean));
     assert.ok(courses.length > 0);
     const state = s => p.waitForFunction(s => GAME.S.state === s, s, { timeout: 60000 });

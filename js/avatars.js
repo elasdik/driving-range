@@ -8,34 +8,93 @@ const fetchPart = key => Boot.load('js/data/avatars/' + key + '.js');
 function prefetch(input) {
   return Promise.all(keys(Players.appearance(input)).filter(Boolean).map(fetchPart));
 }
+// Grow tapered wisps from the hairstyle itself. Each root inherits the
+// scalp's weights and UVs, and the wardrobe can still fit the complete
+// hairstyle under a hat. Keep the extra strands in a single draw.
+function wisps(g) {
+  const { position, normal } = g.attributes;
+  let seed = 8897;
+  const next = () => ((seed = Math.imul(1664525, seed) + 1013904223 | 0) >>> 0) / 4294967296;
+  const N = position.count, count = Math.min(2300, Math.ceil(N / 2));
+  const attrs = Object.values(g.attributes);
+  const sizes = attrs.map(a => a.itemSize);
+  const buffers = attrs.map(a => {
+    const dst = new a.array.constructor((N + count * 5) * a.itemSize);
+    dst.set(a.array);
+    return new THREE.BufferAttribute(dst, a.itemSize, a.normalized);
+  });
+  const dest = buffers[attrs.indexOf(position)], fade = new Float32Array(N + count * 5);
+  const ix = Array.from(g.index.array);
+  const p = new THREE.Vector3(), n = p.clone(), grow = p.clone(), across = p.clone(), q = p.clone();
+  for (let i = 0; i < count; i++) {
+    const root = Math.floor(next() * N);
+    p.fromBufferAttribute(position,root); n.fromBufferAttribute(normal,root).normalize();
+    if (n.x*p.x + n.y*(p.y - 1.75) + n.z*(p.z - .05) < 0) n.negate();
+    grow.set(next() - .5, -1, -.27 + next() * .22);
+    grow.addScaledVector(n,-grow.dot(n)).normalize();
+    across.crossVectors(grow,n).normalize();
+    const length = .005 + next() * .011, height = .0007 + next() ** 2 * .0018;
+    const width = .000095 + next() * .00018, tilt = next() - .5;
+    const start = N + i * 5;
+    for (let j = 0; j < 5; j++) {
+      const idx = start+j, f = Math.floor(j/2) / 2;
+      for (let a = 0; a < attrs.length; a++) {
+        const s = sizes[a];
+        for (let b = 0; b < s; b++) buffers[a].array[idx*s+b] = attrs[a].array[root*s+b];
+      }
+      q.copy(p).addScaledVector(n, f === 0 ? -.0006 : f === .5 ? height : .0012)
+        .addScaledVector(grow, f * length)
+        .addScaledVector(across, (j%2 ? 1 : -1)*width*(1-f) + tilt*f*f*.004);
+      dest.setXYZ(idx, q.x,q.y,q.z);
+      buffers[attrs.indexOf(normal)].setXYZ(idx, n.x,n.y,n.z);
+      fade[idx] = .64 + .38 * f;
+    }
+    ix.push(start,start+1,start+2, start+1,start+3,start+2, start+2,start+3,start+4);
+  }
+  Object.keys(g.attributes).forEach((key,i) => g.setAttribute(key,buffers[i]));
+  g.setAttribute('wisp', new THREE.BufferAttribute(fade,1));
+  g.setIndex(ix);
+}
+
 function load(g, key) {
   if (loading.has(key)) return loading.get(key);
   const job = fetchPart(key).then(async () => {
     const data = cache.get(key), hair = !!data.geo.hair, map = tex(data.texture, !hair, false, Golf.texMax || Infinity);
     const materials = { eyes: g.mats.eyes, lashes: g.mats.lashes };
     if (hair) {
-      const m = materials.hair = new THREE.MeshStandardMaterial({ map, roughness: .65, alphaTest: .41, side: THREE.DoubleSide, alphaToCoverage: !!Golf.msaa });
+      const m = materials.hair = new THREE.MeshPhysicalMaterial({ map, roughness: .66, specularIntensity: .45, sheen: .24, sheenColor: new THREE.Color(.84,.72,.60), alphaTest: .35, side: THREE.DoubleSide, alphaToCoverage: !!Golf.msaa });
       // Reuse the source strand shading with any color, without dyeing the scalp.
       m.onBeforeCompile = s => {
         s.uniforms.hairMid = { value: data.mid / 255 };
+        if (Golf.refine) {
+          s.vertexShader = 'attribute float wisp; varying float fine;\n' + s.vertexShader
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nfine = wisp;');
+          s.fragmentShader = 'varying float fine;\n' + s.fragmentShader.replace('#include <normal_fragment_begin>',
+            THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', 'if (fine < .01) normal *= faceDirection;'));
+        } else s.fragmentShader = 'const float fine = 0.;\n' + s.fragmentShader;
         s.fragmentShader = 'uniform float hairMid;\n' + s.fragmentShader.replace('#include <map_fragment>', `
           vec4 strand = texture2D(map, vMapUv);
           float yarn = dot(strand.rgb, vec3(.33,.34,.33)) / max(hairMid,.02);
-          diffuseColor *= vec4(vec3(clamp(.17 + .69 * yarn, .2, 1.9)), strand.a);
+          float fiber = sin(vMapUv.x * 2563. + 3. * sin(vMapUv.y * 81.));
+          float detail = 1. - smoothstep(.0003,.002, fwidth(vMapUv.x));
+          float tint = clamp(.12 + .76 * yarn + .09 * detail * fiber, .15, 1.84);
+          diffuseColor *= vec4(vec3(mix(tint, .77 + .3 * tint, min(fine,1.))), strand.a);
         `);
       };
     } else {
       materials.face = g.mats.skin;
       materials.eyes = g.mats.eyes.clone();
       materials.eyes.color.set('#c4b8ae');
-      materials.eyes.roughness = .32;
-      materials.eyes.clearcoat = .4;
+      materials.eyes.onBeforeCompile = g.mats.eyes.onBeforeCompile;
+      materials.eyes.roughness = .21;
+      materials.eyes.clearcoat = .78;
       materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: .62 });
     }
     await Promise.all([map.ready, materials.brows?.map.ready]);
     const parts = {};
     for (const [name, d] of Object.entries(data.geo)) {
       const mesh = modelPart(name, d, materials[name], g.mesh.skin.skeleton);
+      if (name === 'hair' && Golf.refine) wisps(mesh.geometry);
       mesh.name = key + '-' + name;
       mesh.visible = false;
       mesh.avatar = true;
@@ -151,7 +210,7 @@ function portraitStudio(g, renderer) {
       // Retain the original positions and indices for this view.
       const src = source.geometry, geo = new THREE.BufferGeometry();
       const pos = source.own?.p || src.attributes.position.rest || src.attributes.position;
-      for (const key of ['normal', 'uv']) geo.setAttribute(key, src.attributes[key]);
+      for (const key of ['normal', 'uv', 'wisp']) if (src.attributes[key]) geo.setAttribute(key, src.attributes[key]);
       geo.setAttribute('position', hair ? new THREE.BufferAttribute((src.loose || pos.array).slice(), 3) : pos);
       geo.setIndex(source.own?.i || source.whole || (source === M.shirt && g.own?.index) || src.index);
       geo.morphAttributes = src.morphAttributes;
