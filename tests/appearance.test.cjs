@@ -39,9 +39,35 @@ async function check(browser, phone) {
   await tap('#addPlayer button');
   await tap('[data-act=profileLook]');
   await pick('female');
+  // Compare untouched rest coordinates with the fitted calf and sleeve.
+  // Switching builds repeatedly must be reversible, even on a phone.
+  const dimensions = () => ev(() => {
+    const g = GAME.matt;
+    const width = (mesh,lo,hi) => {
+      const p = mesh.geometry.attributes.position, rest = p.rest;
+      let max = 0;
+      for (let i=0; i<p.count; i++) {
+        if (!Number.isFinite(p.getX(i)+p.getY(i)+p.getZ(i))) throw Error('Invalid fitted vertex');
+        if (rest.getY(i) > lo && rest.getY(i) < hi) max = Math.max(max,p.getX(i));
+      }
+      return max;
+    };
+    return [width(g.mesh.skin,.33,.48), width(g.mesh.shirt,1.31,1.48)];
+  });
+  await pick('lean');
+  const slim = await dimensions();
+  await pick('broad');
+  const wide = await dimensions();
+  assert.ok(wide.every((x,i) => x > slim[i] + .003), 'sleeve and calf should follow the build');
+  await pick('lean');
+  assert.deepEqual(await dimensions(),slim);
   await pick('athletic');
   await shot('body');
   await tap('[data-tab=face]'); await pick('strong'); await shot('face');
+  assert.ok(await ev(() => {
+    const g = GAME.matt, head = g.alt.face.material;
+    return head !== g.mats.skin && head.map === g.mats.skin.map && !head.normalMap;
+  }), 'the custom face uses its own relief and matches the body texture');
   await tap('[data-tab=hair]');
   for (const style of ['short01','short02','short03','short04','afro01','ponytail01','braid01','bob02','bob01']) {
     await pick(style);

@@ -178,7 +178,7 @@ function combShort(g, geo, key, rnd) {
     for (let k = 0; k <= seg; k++) {
       const idx = j + 2*k, t = k / seg, arc = Math.sin(2.52*t);
       a.fromBufferAttribute(pos,idx); b.fromBufferAttribute(pos,idx+1);
-      const half = Math.max(.00042,a.distanceTo(b)*.55);
+      const half = Math.max(.00115,a.distanceTo(b)*.72);
       if (curly) {
         const phase = phi + turns*t;
         const vol = (.029 + .014 * top + irregular * .005) * (.52 + .56*lift);
@@ -197,7 +197,7 @@ function combShort(g, geo, key, rnd) {
         point.lerp(v.lerpVectors(a,b,.5), cropped ? .13 : .21);
         tip.copy(across);
       }
-      const width = half * (curly ? 1.07 : .94) * (1 - .52 * t*t);
+      const width = half * (curly ? 1.07 : .94) * (1 - .28 * t*t);
       for (let side = -1; side <= 1; side += 2) {
         const h = idx + (side === 1 ? 1 : 0);
         v.copy(point).addScaledVector(tip,side*width);
@@ -234,21 +234,83 @@ const fetchPart = key => strandCuts.has(key) ? Promise.resolve() : Boot.load('js
 function prefetch(input) {
   return Promise.all(keys(Players.appearance(input)).filter(Boolean).map(fetchPart));
 }
+// Keep the body atlas, but use the selected face's own fine detail for
+// relief. The body normal map contains a different person's features.
+function complexion(g, key, map) {
+  const skin = g.mats.skin, m = skin.clone();
+  const female = key.startsWith('female-'), mature = key.endsWith('-mature');
+  m.map = map;
+  m.normalMap = null;
+  m.roughness = .55;
+  m.onBeforeCompile = function(s) {
+    skin.onBeforeCompile.call(this, s);
+    s.uniforms.expression = g.mats.face.smile;
+    s.uniforms.features = { value: new THREE.Vector2(female ? 1 : 0, mature ? 1 : 0) };
+    s.fragmentShader = 'uniform vec2 features; uniform float expression;\n' + s.fragmentShader
+      .replace('#include <map_fragment>', `
+        #include <map_fragment>
+        float lightness = dot(diffuseColor.rgb,vec3(.28,.57,.15));
+        float close = 1. - smoothstep(.00085,.0043,length(fwidth(skinPoint)));
+        float front = smoothstep(.091,.128,skinPoint.z) * smoothstep(1.605,1.662,skinPoint.y);
+        vec3 soft = texture2D(map,vMapUv,1.85).rgb;
+        float micro = clamp((lightness - dot(soft,vec3(.28,.57,.15))) / (.08+lightness),-.42,.42);
+        diffuseColor.rgb = mix(diffuseColor.rgb,soft,vec3(.41,.27,.16)*front*close);
+        float fx = abs(skinPoint.x), fy = skinPoint.y;
+        float dy = fy - mix(1.685,1.692,features.x);
+        float creaseY = (dy-.013)*52.;
+        float creaseX = (fx - (.032 - .51*dy - 6.1*dy*dy - .0027*features.x)) * 530.;
+        float fold = exp(-creaseX*creaseX-creaseY*creaseY) * (.22 + .38*features.y + .47*expression);
+        float lip = exp(-pow(fx*40.,4.) - dy*dy*8500.);
+        float browY = fy - 1.79 - fx*fx*2.4 + .0006*sin(379.*skinPoint.x);
+        float browLine = sin(browY*(773.+browY*3211.) + .35*sin(fx*162.) + .46*sin(fy*728. + skinPoint.x*64.));
+        float furrow = exp(-browY*browY*3900. - fx*fx*511.) * (.10+.83*features.y) * pow(max(0.,browLine),5.);
+        vec2 orbit = vec2((fx-.03)*41.,(fy-1.753)*84.);
+        float bounce = exp(-dot(orbit,orbit));
+        float jaw = (1. - features.x) * (1. - smoothstep(.003,.026,dy+.015*cos(fx*53.))) * (1. - lip);
+        float stubble = smoothstep(.68,.97,speck(floor(skinPoint*985.))) * close;
+        diffuseColor.rgb += front*bounce*vec3(.017,.010,.008);
+        diffuseColor.rgb *= 1. + front * (vec3(.08,-.08,.035)*lip - vec3(.15,.11,.072)*jaw*(.55+.78*stubble)
+          - .13*fold - .092*furrow*close);
+        float skinHeight = front * close * (.00044*micro - .00055*fold - .00016*furrow - .000041*jaw*stubble);
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor -= .19 * lip * front;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+        vec3 row = cross(sy,normal), column = cross(normal,sx);
+        float det = dot(sx,row);
+        vec3 slope = row * dFdx(skinHeight) + column * dFdy(skinHeight);
+        normal = normalize(normal - slope * sign(det) / max(abs(det),1.e-11));
+      `);
+  };
+  m.customProgramCacheKey = () => skin.customProgramCacheKey() + '-complexion';
+  return m;
+}
 // Extend the mouth-corner expression into the cheeks. Store the lift
 // with the existing smile so the lips and cheeks always move together,
 // even during replay or when a different player takes the next shot.
-function cheeks(mesh) {
+function cheeks(mesh, key) {
+  const female = key.startsWith('female-'), broad = key.endsWith('-strong');
+  const { smoothstep: smooth } = THREE.MathUtils;
   const g = mesh.geometry, p = g.attributes.position;
   const slot = mesh.morphNames.indexOf('smile');
   if (slot < 0) return;
   const d = g.morphAttributes.position[slot], dn = g.morphAttributes.normal[slot];
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (y < 1.655 || y > 1.75 || z < .096) continue;
+    if (y < 1.603 || y > 1.75 || z < .073) continue;
+    // Round the tip of the jaw without displacing the neck or lips.
+    const chin = smooth(z,.073,.12) * (1-smooth(Math.abs(x),.018,.059))
+      * smooth(y,1.603,1.638) * (1-smooth(y,female ? 1.651 : 1.643,female ? 1.687 : 1.680));
+    p.setXYZ(i,x * (1 + (female ? .18 : .075)*chin),y + (female ? .0068 : .0036)*chin,
+      z - (broad ? .0018 : .0035)*chin);
+    if (y < 1.655 || z < .096) continue;
     const dx = (Math.abs(x)-.037) / .020, dy = (y-1.717) / .023;
     const weight = Math.exp(-dx*dx-dy*dy) * THREE.MathUtils.smoothstep(z,.096,.126)
       * (1-THREE.MathUtils.smoothstep(y,1.733,1.749)) * (x < 0 ? .87 : 1);
-    d.setXYZ(i,d.getX(i)*1.23 + x * .032 * weight,d.getY(i)+.0048*weight,d.getZ(i)+.0032*weight);
+    const corner = Math.exp(-(((Math.abs(x)-.023)/.011)**2 + ((y-(female ? 1.692 : 1.685))/.012)**2)) * smooth(z,.105,.13);
+    d.setXYZ(i,d.getX(i)*1.28 + x * .047 * weight,d.getY(i)+.0061*weight + (x < 0 ? .0012 : .0025)*corner,
+      d.getZ(i)+.0049*weight-.0015*corner);
     dn.setXYZ(i,dn.getX(i)+.32*Math.sign(x)*dx*weight,dn.getY(i)+.28*dy*weight,dn.getZ(i));
   }
 }
@@ -257,17 +319,15 @@ function load(g, key) {
   const job = fetchPart(key).then(async () => {
     if (strandCuts.has(key)) return groom(g,key);
     const data = cache.get(key), map = tex(data.texture, true, false, Golf.texMax || Infinity);
-    const materials = { face: g.mats.skin, eyes: g.mats.eyes.clone(), lashes: g.mats.lashes };
-    materials.eyes.color.set('#c9c3bc');
+    const materials = { face: complexion(g,key,map), eyes: g.mats.eyes.clone(), lashes: g.mats.lashes };
+    materials.eyes.color.set('#e4dcd5');
     materials.eyes.onBeforeCompile = g.mats.eyes.onBeforeCompile;
-    materials.eyes.roughness = .21;
-    materials.eyes.clearcoat = .78;
     materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: .86 });
     await Promise.all([map.ready, materials.brows.map.ready]);
     const parts = {};
     for (const [name, d] of Object.entries(data.geo)) {
       const mesh = modelPart(name, d, materials[name], g.mesh.skin.skeleton);
-      if (name === 'face') cheeks(mesh);
+      if (name === 'face') cheeks(mesh,key);
       mesh.name = key + '-' + name;
       mesh.visible = false;
       mesh.avatar = true;
@@ -287,10 +347,58 @@ function prepare(g, input) {
 // Fit the shirt, shorts, all outer layers and embroidered marks with the same
 // continuous change in rest coordinates. Hands, feet and joint pivots stay fixed.
 const bell = (x, width) => Math.exp(-((x / width) ** 2));
+// Resize around the bones so both sides of a sleeve follow the arm.
+// The radius returns to its original value before reaching the glove,
+// watch, socks or shoes. This runs on a change of build, never per frame.
+function limbShape(g, build, female) {
+  const [arm, forearm, thigh, calf] = {
+    lean: [-.123,-.10,-.095,-.105], regular: [0,0,0,0],
+    athletic: [.144,.081,.08,.08], broad: [.166,.132,.13,.115]
+  }[build];
+  const { smoothstep: smooth } = THREE.MathUtils;
+  const upper = g.R('upperarm01.L'), elbow = g.R('lowerarm01.L'), wrist = g.R('wrist.L');
+  const hip = g.R('upperleg01.L'), knee = g.R('lowerleg01.L'), ankle = g.R('foot.L');
+  const point = new THREE.Vector3(), center = new THREE.Vector3();
+  const biceps = new THREE.Line3(upper,elbow), radius = new THREE.Line3(elbow,wrist);
+  const femur = new THREE.Line3(hip,knee), shin = new THREE.Line3(knee,ankle);
+  const foreAxis = radius.delta(new THREE.Vector3()), legAxis = shin.delta(new THREE.Vector3());
+  return (out,j) => {
+    const x = out[j], w = Math.abs(x), y = out[j+1], z = out[j+2];
+    const sleeve = w > .184 && y > 1.13 && w < .52;
+    const leg = y > .19 && y < .976;
+    if (!sleeve && !leg) return;
+    point.set(w,y,z);
+    const start = sleeve ? biceps : femur, end = sleeve ? radius : shin;
+    const t = start.closestPointToPointParameter(point, true);
+    const u = end.closestPointToPointParameter(point, true);
+    const along = t+u;
+    let scale;
+    if (sleeve) {
+      const mid = smooth(along,.78,1.23);
+      const bicep = arm * (.65 + .35 * bell(t-.6,.27));
+      const lower = forearm * (.61 + .39 * bell(u-.34,.26));
+      scale = (bicep*(1-mid) + lower*mid - (female ? .143 : 0))
+        * smooth(w,.184,.258) * smooth(along,.0,.4) * (1-smooth(along,1.49,1.82));
+    } else {
+      const mid = smooth(along,.85,1.19);
+      const quadriceps = thigh * (.72 + .28 * bell(t-.54,.32));
+      const lower = calf * (.52 + .48 * bell(u-.34,.2));
+      scale = (quadriceps*(1-mid) + lower*mid - (female ? .034+.055*mid : 0))
+        * smooth(w,0,.06) * smooth(along,.14,.55) * (1-smooth(along,1.52,1.78));
+    }
+    if (!scale) return;
+    start.at(t,center).addScaledVector(sleeve ? foreAxis : legAxis,u);
+    point.addScaledVector(center.sub(point),-scale);
+    out[j] = Math.sign(x)*point.x;
+    out[j+1] = point.y;
+    out[j+2] = point.z;
+  };
+}
 function fit(g) {
   const a = g.appearance || Players.appearance(), female = a.body === 'female';
   const [waist, chest, hip] = { regular: [0, 0, 0], lean: [-.15, -.09, -.08], athletic: [-.10, .08, -.025], broad: [.14, .105, .07] }[a.build];
   const key = a.body + a.build;
+  const shapeLimb = female || a.build !== 'regular' ? limbShape(g,a.build,female) : null;
   for (const mesh of g.group.children) {
     if (!mesh.isSkinnedMesh || (mesh.avatar && mesh !== g.alt?.face) || !mesh.visible || [g.mesh.eyes, g.mesh.hair, g.mesh.teeth, g.mesh.lashes].includes(mesh)) continue;
     const isPolo = mesh === g.mesh.shirt, cuff = /wear-(pants|jog)-trim/.test(mesh.name);
@@ -332,6 +440,7 @@ function fit(g) {
       p.array[j] = x * (1 + trunk * (delta - (female ? .135 : 0) * bell(y - 1.51, .124)));
       p.array[j+1] = y;
       p.array[j+2] = z + trunk * ((z - .014) * delta + shape);
+      if (shapeLimb) shapeLimb(p.array,j);
     }
     p.needsUpdate = true;
   }
@@ -344,7 +453,7 @@ function apply(g, input, deferFit = false) {
   for (const k of ['face', 'eyes', 'lashes', 'teeth']) M[k].visible = !head?.parts;
   g.alt = head?.parts;
   g.mats.skin.map = g.alt ? head.map : g.textures.skin;
-  g.mats.skin.normalScale.setScalar(g.alt ? .36 : .9);
+  g.mats.skin.normalScale.setScalar(g.alt ? .27 : .43);
   g.mats.hair.color.set(a.color === 'silver' ? '#ffffff' : colors[a.color]);
   M.hair.visible = !style?.parts && a.hair !== 'none';
   g.style = style?.parts?.hair;

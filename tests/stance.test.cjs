@@ -32,15 +32,25 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
       }
       g.pose(g.stand());
       const relaxed = face.morphTargetInfluences[brow];
+      for (const side of 'LR') {
+        const padding = bone('elbowFold.' + side).distanceTo(bone('lowerarm01.' + side));
+        if (!(padding > .005 && padding <= .0311)) throw Error('Invalid crossed elbow on ' + side);
+      }
       g.pose(g.sample(0));
       if (!(face.morphTargetInfluences[brow] < relaxed)) throw Error('No change in expression');
-      const hip = g.hips.value.clone(), shirt = g.twist.value;
+      const hip = g.hips.value.clone(), shirt = g.twist.value, sleeves = g.sleeveBend.value.clone();
       g.pose(g.sample(g.T.top, 1));
+      if (!(g.sleeveBend.value.distanceTo(sleeves) > .10)) throw Error('Sleeves did not follow elbow bend');
       if (!(g.hips.value.distanceTo(hip) > .04 && Math.abs(g.twist.value - shirt) > .1)) throw Error('Static fabric');
       g.pose(g.sample(g.T.hit, 1));
       const release = g.fabricSwing.value;
+      g.pose(g.sample(g.T.hit + .105, 1));
+      const travel = g.hairLag.value;
+      if (!(travel > .95 && Math.abs(g.fabricSwing.value) < .25)) throw Error('Hair and fabric should settle separately');
       g.pose(g.sample(g.T.end, 1));
-      if (!(release > .95 && g.fabricSwing.value === 0)) throw Error('Shirt did not settle');
+      if (!(release > .95 && g.fabricSwing.value === 0 && g.hairLag.value === 0)) throw Error('Swing did not settle');
+      g.pose(g.sample(g.T.hit + .105, 1));
+      if (travel !== g.hairLag.value) throw Error('Replay changed hair timing');
       g.pose(g.sample(g.T.hit, 1));
       if (g.fabricSwing.value !== release) throw Error('Replay changed the shirt timing');
       // A flexed elbow used to reverse the forearm frame at 90 degrees.
