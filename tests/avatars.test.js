@@ -40,6 +40,13 @@ test('every appearance option has a skinned model and a WebP texture', () => {
   }
 });
 
+test('each new player starts on Ball Follow even when the host uses the tee camera', () => {
+  const roster = Players.roster(() => ({ getItem: () => null }), Scores, { follow: false, units: 'm' });
+  const p = roster.add('Alex');
+  assert.equal(p.controls.follow, true);
+  assert.equal(p.controls.units, 'm');
+});
+
 test('each player keeps their own equipment, look and control settings', () => {
   let data;
   const restore = () => Players.roster(() => ({ setItem(k, s) { data = s; }, getItem() { return data; } }), Scores, {});

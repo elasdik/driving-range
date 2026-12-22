@@ -125,7 +125,7 @@ function roster(storage, scores, main) {
     const color = valid(data.color) ? data.color : list.length % colors.length;
     const outfit = Object.hasOwn(data, 'outfit') ? data.outfit : { shirt: { c: shirts[color], l: 'none' } };
     const p = { name, color, outfit, appearance: appearance(data.appearance), equipment: equipment(data.equipment),
-      controls: controls(data.controls || main), omit: Array.isArray(data.omit) ? data.omit.filter(k => !required(k)) : [],
+      controls: controls(data.controls || { ...main, follow: true }), omit: Array.isArray(data.omit) ? data.omit.filter(k => !required(k)) : [],
       stats: { shots: 0, putts: 0, longest: 0, clubs: {}, ...data.stats } };
     // Older saved bags can hide Matt's stock hybrid. Restore it once, keeping later edits.
     if (scores.key(name) === scores.key(scores.MATT)) {
