@@ -404,6 +404,20 @@ function fit(g) {
     const isPolo = mesh === g.mesh.shirt, cuff = /wear-(pants|jog)-trim/.test(mesh.name);
     const p = mesh.geometry.attributes.position;
     if (p.fitKey === key) continue; // some zips share their jacket's position buffer
+    // A group shares one skeleton. Reuse the tailored vertices when a golfer
+    // returns, retaining at most four shapes per buffer until the round closes.
+    if (g.fitCache) {
+      let fits = g.fitCache.get(p);
+      if (!fits) g.fitCache.set(p, fits = new Map());
+      if (p.fitKey && !fits.has(p.fitKey)) {
+        if (fits.size === 4) fits.delete(fits.keys().next().value);
+        fits.set(p.fitKey, p.array.slice());
+      }
+      if (fits.has(key)) {
+        p.array.set(fits.get(key)); p.fitKey = key; p.needsUpdate = true;
+        continue;
+      }
+    }
     p.fitKey = key;
     // Never upload a neutral body between outfits. Tailoring and decals
     // read the untouched coordinates, and each fit starts from that copy.

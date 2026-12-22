@@ -6,8 +6,8 @@ test('old profiles retain stats, standard clubs and appearance without accepting
   const roster = Players.roster(() => ({ getItem: () => JSON.stringify([{ name: 'Alex', stats: { shots: 123 } }]) }), Scores, {});
   const p = roster.find('Alex');
   assert.equal(p.stats.shots, 123);
-  assert.deepEqual(p.equipment, { clubs: 'titleist', bag: 'tour', ball: 'prov1' });
-  assert.deepEqual(Players.equipment({ clubs: '__proto__', bag: 'invalid', ball: 123 }), p.equipment);
+  assert.deepEqual(p.equipment, { clubs: 'titleist', bag: 'tour', covers: 'match', ball: 'prov1' });
+  assert.deepEqual(Players.equipment({ clubs: '__proto__', bag: 'invalid', covers: 'toString', ball: 123 }), p.equipment);
   assert.deepEqual(Players.appearance({ hair: '../other', color: 'toString', face: ['oval'] }), p.appearance);
   assert.equal(Players.appearance({ body: 'female', face: 'matt' }).face, 'classic');
   assert.equal(Players.controls({ mouseSensitivity: 0 }).mouseSensitivity, 0);
@@ -45,7 +45,7 @@ test('each player keeps their own equipment, look and control settings', () => {
   const restore = () => Players.roster(() => ({ setItem(k, s) { data = s; }, getItem() { return data; } }), Scores, {});
   const r = restore(), p = r.add('Alex');
   p.appearance = Players.appearance({ body: 'female', face: 'strong', hair: 'short02' });
-  p.equipment = { clubs: 'callaway', bag: 'orange', ball: 'chrome' };
+  p.equipment = { clubs: 'callaway', bag: 'orange', covers: 'wolfpack', ball: 'chrome' };
   p.controls = Players.controls({ mouseSensitivity: 65, assist: 'easy', units: 'm', follow: false });
   assert.ok(r.persist());
   const saved = restore();

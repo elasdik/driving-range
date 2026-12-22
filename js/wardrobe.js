@@ -134,7 +134,9 @@ const team = c => { const k = COL(c), red = k.r > .35 && k.g < .12 && k.b < .15;
 const marks = {};
 /** embroidery: the mark in slanting satin stitch, a little raised */
 function patch(id, cloth) {
-  const key = id + cloth; if (marks[key]) return marks[key]; const [ratio, draw] = MARK[id], h = 256, w = Math.round(h * ratio), c = canvas(w, h, g => { draw(g, cloth); const d = g.getImageData(0, 0, w, h), a = d.data; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const s = .86 + .14 * Math.abs(Math.sin((x * .55 + y * .95) * .62)) + ((x * 7 + y * 13) % 5) * .008; a[i] *= s; a[i + 1] *= s; a[i + 2] *= s; } g.putImageData(d, 0, 0); });
+  // Many different fabric colors use exactly the same embroidery.
+  const ink = id === 'title' ? lum(cloth) > .62 : id === 'mono' ? lum(cloth) > .5 : team(cloth).join();
+  const key = id + ink; if (marks[key]) return marks[key]; const [ratio, draw] = MARK[id], h = 256, w = Math.round(h * ratio), c = canvas(w, h, g => { draw(g, cloth); const d = g.getImageData(0, 0, w, h), a = d.data; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const s = .86 + .14 * Math.abs(Math.sin((x * .55 + y * .95) * .62)) + ((x * 7 + y * 13) % 5) * .008; a[i] *= s; a[i + 1] *= s; a[i + 2] *= s; } g.putImageData(d, 0, 0); });
   const b = canvas(w, h, (g, W, H) => { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.filter = 'blur(1.2px)'; g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, W, H), src = c.getContext('2d').getImageData(0, 0, W, H).data, a = d.data; for (let i = 0; i < a.length; i += 4) { const v = src[i + 3] / 255 * (190 + 60 * Math.abs(Math.sin(((i / 4 % W) * .55 + (i / 4 / W | 0) * .95) * .62))); a[i] = a[i + 1] = a[i + 2] = v; } g.putImageData(d, 0, 0); });
   const map = new THREE.CanvasTexture(c), bump = new THREE.CanvasTexture(b); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = bump.anisotropy = 8; return marks[key] = { map, bump, ratio };
 }
@@ -304,25 +306,34 @@ async function wear(matt, outfit, prep) {
   try { await putOn(matt, outfit, prep); }
   finally { Golf.avatars.fit(matt); }
 }
+// Decals share the garment's skin buffers. Keep one mesh per placement and
+// logo, and change the thread color without recompiling on each player's turn.
+const badges = new WeakMap();
 async function putOn(matt, outfit, prep) {
   const o = whole(outfit), my = wear.n = (wear.n || 0) + 1, M = matt.mesh; if (!worn && classic(o)) return; const w = own(matt), top = o.jacket.k !== 'none' ? garment(matt, o.jacket.k) : null, shirt = o.shirt.k !== 'polo' ? garment(matt, o.shirt.k) : null, legs = o.legs.k !== 'shorts' ? garment(matt, o.legs.k) : null, h = o.hat.k !== 'none' ? hat(matt, o.hat.k) : null, used = [top, shirt, legs].filter(Boolean), full = top && top.id !== 'vest', arm = armAt(matt);
-  await Promise.all(used.flatMap(g => g.ready)); const logos = []; for (const m of wear.marks || []) logos.push(m);
+  await Promise.all(used.flatMap(g => g.ready));
+  if (my !== wear.n) return;
   // colours
   top?.paint(o.jacket.c, o.jacket.d); shirt?.paint(o.shirt.c, o.shirt.d); legs?.paint(o.legs.c, o.legs.d); if (h) { h.A.color.set(o.hat.c); h.B.color.set(o.hat.k === 'bucket' ? o.hat.c : o.hat.d); }
   // new meshes: marks, and shaders built before anything is swapped, so the picture never stops
-  const fresh = [], mark = (host, id, cloth, at) => { const d = decal(matt, host, id, cloth, at); d.visible = false; fresh.push(d); return d; }, chest = { ...w.spot, x: w.spot.x }, size = { state: .078, pack: .086, block: .042, wolf: .068, title: .082, mono: .043 };
+  const fresh = [], mark = (host, id, cloth, at) => {
+    let set = badges.get(host);
+    if (!set) badges.set(host, set = new Map());
+    if (!set.has(id)) {
+      const mesh = decal(matt, host, id, cloth, at);
+      mesh.visible = false; set.set(id, mesh);
+    }
+    const d = set.get(id), thread = patch(id, cloth);
+    d.material.map = thread.map; d.material.bumpMap = thread.bump;
+    fresh.push(d); return d;
+  }, chest = { ...w.spot, x: w.spot.x }, size = { state: .078, pack: .086, block: .042, wolf: .068, title: .082, mono: .043 };
   if (h && o.hat.l !== 'none') { const c = o.hat[h.front.spot.cloth || 'c'], d = mark(h.front, o.hat.l, c, { x: 0, y: h.front.at.y, w: h.front.spot.w[o.hat.l], z: 0 }); d.hat = true; }
   if (top && o.jacket.l !== 'none') mark(top.main, o.jacket.l, o.jacket.c, { ...chest, y: chest.y + .004, w: size[o.jacket.l] });
   if (!top && o.shirt.l !== 'none' && !(o.shirt.k === 'polo' && o.shirt.l === 'mono' && lum(o.shirt.c) > .5)) { const host = shirt ? shirt.main : M.shirt, big = o.shirt.k === 'tee' && o.shirt.l !== 'mono'; host.full ??= M.shirt.geometry.index.array; mark(host, o.shirt.l, o.shirt.c, big ? { x: 0, y: chest.y - .012, w: { state: .235, pack: .25, block: .13, wolf: .165, title: .22 }[o.shirt.l] } : { ...chest, w: size[o.shirt.l] }); }
-  if (prep) await prep([...fresh, ...used.flatMap(g => g.meshes), ...(h ? h.g.children : [])]); const drop = l => l.forEach(m => {
-    m.parent?.remove(m);
-    // A badge owns only its UVs and index. Freeing the shirt's shared buffers
-    // here leaves its vertex array bound to the previous player's body.
-    for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) m.geometry.deleteAttribute(k);
-    m.geometry.dispose();
-    m.material.dispose();
-  }); if (my !== wear.n) return drop(fresh);
-  drop(logos); wear.marks = fresh; fresh.forEach(m => { m.visible = true; });
+  if (prep) await prep([...fresh, ...used.flatMap(g => g.meshes), ...(h ? h.g.children : [])]);
+  if (my !== wear.n) return;
+  for (const m of wear.marks || []) m.visible = false;
+  wear.marks = fresh; fresh.forEach(m => { m.visible = true; });
   for (const k in cache) if (cache[k].meshes) for (const m of cache[k].meshes) m.visible = used.includes(cache[k]) && !(full && cache[k] === shirt); for (const k of ['cap', 'visor', 'bucket', 'beanie']) if (cache['hat' + k]) cache['hat' + k].g.visible = cache['hat' + k] === h; comb(matt, h);
   // his own shirt, shorts, shoes and glove
   const polo = !shirt && !full, plain = o.shirt.l === 'mono' && lum(o.shirt.c) > .5 && !top ? w.shirt : null, base = w.tint; M.shirt.visible = polo; M.shorts.visible = !legs;
@@ -346,14 +357,15 @@ const css = `#panel.mirror{width:100vw;height:100dvh;max-width:none;max-height:n
 #panel.mirror #panelBody{padding:0;height:100%;display:block}.wear{height:100%;display:grid;grid-template-columns:minmax(0,1fr) min(440px,46vw)}.wear .glass{position:relative;cursor:grab;touch-action:none}.wear .glass:active{cursor:grabbing}.wear .glass:focus-visible{outline:3px solid var(--ball);outline-offset:-6px}
 .wear .glass small{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(16,35,27,.78);color:#fff;border-radius:6px;padding:4px 12px;font-size:14px;white-space:nowrap;pointer-events:none;transition:opacity .4s}.wear .glass.turned small{opacity:0}
 .wear .rail{background:var(--paper);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px;padding:22px 22px 0;overflow:hidden}.wear nav{display:flex;flex-wrap:wrap;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -22px;padding:3px 22px}.wear nav button{flex:1 0 auto;padding:0 12px}
-#panelBody .wear button[aria-pressed=true]{background:var(--ball)}.wear .opts{overflow:auto;overscroll-behavior:contain;display:grid;gap:16px;align-content:start;margin:0 -22px;padding:3px 22px 14px}.wear h3{font:600 16px/1.2 Barlow,sans-serif;margin:0 0 8px}.wear .ways{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}.wear .ways button{padding:0 10px;line-height:1.15}.wear .looks{grid-template-columns:1fr 1fr}.wear .looks button{min-height:56px;text-align:left;display:grid;align-content:center;gap:6px}.wear .looks i{display:flex;height:8px;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px rgba(16,35,27,.25)}.wear .looks i b{flex:1}
+#panelBody .wear button[aria-pressed=true]{background:var(--ball)}.wear .ways.covers{grid-template-columns:1fr}.wear .ways.covers button{min-height:44px}
+.wear .opts{overflow:auto;overscroll-behavior:contain;display:grid;gap:16px;align-content:start;margin:0 -22px;padding:3px 22px 14px}.wear h3{font:600 16px/1.2 Barlow,sans-serif;margin:0 0 8px}.wear .ways{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}.wear .ways button{padding:0 10px;line-height:1.15}.wear .looks{grid-template-columns:1fr 1fr}.wear .looks button{min-height:56px;text-align:left;display:grid;align-content:center;gap:6px}.wear .looks i{display:flex;height:8px;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px rgba(16,35,27,.25)}.wear .looks i b{flex:1}
 .wear .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}#panelBody .wear .cols button,.wear .cols label{min-height:44px;padding:0;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(16,35,27,.28);position:relative;overflow:hidden}#panelBody .wear .cols button{background:var(--c)}#panelBody .wear .cols [aria-pressed=true]{box-shadow:inset 0 0 0 1px rgba(16,35,27,.28),0 0 0 2px var(--paper),0 0 0 5px var(--green);overflow:visible}
 .wear .cols label{grid-column:span 2;display:grid;place-content:center;font-weight:600;font-size:15px;background:conic-gradient(from 90deg,#f2c9c4,#f4ecc2,#cfe8cb,#c6e4ec,#cfcdf0,#efc9e4,#f2c9c4);cursor:pointer}.wear .cols label:focus-within{outline:3px solid var(--green);outline-offset:2px}.wear .cols input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;padding:0;border:0}
 #panelBody .wear footer{margin:0 -22px;padding:12px 22px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);position:static}
 @media(max-width:700px),(max-height:520px){.wear nav{flex-wrap:nowrap}}@media(orientation:portrait),(max-height:520px){.wear .glass small{left:10px;transform:none}}@media(orientation:portrait){.wear{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,54%)}.wear .rail{padding:12px 16px 0;gap:10px;border-radius:10px 10px 0 0}#panelBody .wear h2{font-size:28px}.wear nav,.wear .opts,#panelBody .wear footer{margin:0 -16px;padding-left:16px;padding-right:16px}#panelBody .wear footer{padding-top:8px;padding-bottom:max(8px,env(safe-area-inset-bottom))}}
 @media(orientation:portrait) and (max-height:600px){.wear .rail{grid-template-rows:auto minmax(0,1fr) auto;padding-top:8px;gap:6px}.wear .rail h2,.wear .fine{display:none}.wear .glass small{bottom:6px;font-size:13px;padding:2px 10px}#panelBody .wear footer{padding-top:6px;padding-bottom:max(6px,env(safe-area-inset-bottom))}}
 @media(max-height:520px) and (orientation:landscape){.wear{grid-template-columns:minmax(0,1fr) minmax(280px,54vw)}.wear .rail{padding:8px 14px 0;gap:6px;grid-template-rows:auto minmax(0,1fr) auto}.wear .rail h2{display:none}.wear nav,.wear .opts,#panelBody .wear footer{margin:0 -14px;padding-left:14px;padding-right:14px}.wear nav button{padding:0 9px}#panelBody .wear footer{padding-top:6px;padding-bottom:6px}}`;
-const VIEW = { body: [.94, 2.10], face: [1.728, .40], hair: [1.676, .55], looks: [.93, 2.16], hat: [1.66, .50], shirt: [1.27, .92], jacket: [1.27, .92], legs: [.62, 1.36], shoes: [.12, .56], glove: [.88, .62] }; // middle height and how much height to show, metres
+const VIEW = { body: [.94, 2.10], face: [1.728, .40], hair: [1.676, .55], looks: [.93, 2.16], covers: [1.15, .49], hat: [1.66, .50], shirt: [1.27, .92], jacket: [1.27, .92], legs: [.62, 1.36], shoes: [.12, .56], glove: [.88, .62] }; // middle height and how much height to show, metres
 let mirror = null;
 /** g: { open(html), matt, save, store, sound, prep }. Opens the panel and returns what to do when it closes */
 function openMirror(g, TABS, tab, title, footer) {
@@ -431,26 +443,59 @@ function appearance(g) {
   return () => { revision++; hide(); };
 }
 function show(g) {
-  let tab = 'looks', o = whole(g.save.outfit), busy = 0; const TABS = [['looks', 'Outfits'], ...Object.keys(KINDS).map(k => [k, KINDS[k].name])];
+  let tab = 'looks', o = whole(g.save.outfit), busy = 0; const TABS = [['looks', 'Outfits'], ['covers', 'Headcovers'], ...Object.keys(KINDS).map(k => [k, KINDS[k].name])];
   const hide = openMirror(g, TABS, 'looks', 'Wardrobe', '<button type="button" class="go" data-act="close">Done</button><button type="button" data-reset>Classic look</button>');
   const box = document.querySelector('.wear'), opts = box.querySelector('.opts');
   const btn = (attr, v, name, on, extra = '') => `<button type="button" data-${attr}="${v}" aria-pressed="${on}"${extra}>${name}</button>`, colours = (key, title, v) => `<div><h3>${title}</h3><div class="cols" data-key="${key}">${SWATCH.map(([n, c]) => btn('col', c, '', c === v, ` style="--c:${c}" aria-label="${n}" title="${n}"`)).join('')}<label title="Any color"${SWATCH.some(s => s[1] === v) ? '' : ' aria-pressed="true"'}>Any color<input type="color" value="${v}" aria-label="${title}: any color"></label></div></div>`;
+  const glass = box.querySelector('.glass'), label = glass.getAttribute('aria-label');
+  function showCover(on) {
+    if (on === !!mirror.cover) return;
+    if (on) {
+      mirror.cover = Bag.sample();
+      g.matt.group.parent.add(mirror.cover);
+      mirror.prevTurn = mirror.want; mirror.turn = mirror.want = 0;
+      glass.setAttribute('aria-label', 'Driver headcover. Drag or use the arrow keys to turn.');
+    } else {
+      mirror.cover.removeFromParent(); mirror.cover = null;
+      mirror.turn = mirror.want = mirror.prevTurn;
+      glass.setAttribute('aria-label', label);
+    }
+    g.matt.group.visible = !on;
+  }
   function draw() {
+    showCover(tab === 'covers');
+    box.querySelector('[data-reset]').hidden = tab === 'covers';
     box.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab)); mirror.tab = tab; const keep = opts.scrollTop, K = KINDS[tab], p = o[tab];
-    if (!K) opts.innerHTML = `<div class="ways looks">${LOOKS.map(([n, l], i) => { const f = whole(l), bar = [f.hat.k === 'none' ? null : f.hat.c, f.jacket.k === 'none' ? f.shirt.c : f.jacket.c, f.legs.c, f.shoes.c].filter(Boolean); return btn('look', i, `${n}<i>${bar.map(c => `<b style="background:${c}"></b>`).join('')}</i>`, same(l, o)); }).join('')}</div><p class="fine">Pick one to start with, then change any piece. Your outfit is kept on this device.</p>`;
+    if (tab === 'covers') {
+      const choices = Object.entries(Players.headcovers).map(([id, name]) =>
+        btn('cover', id, name, id === g.gear.covers)).join('');
+      opts.innerHTML = `<div class="ways covers">${choices}</div>
+        <p class="fine">Fits your driver, 5 wood, hybrids and putter. Your bag color stays the same.</p>
+        <p role="status" class="fine"></p>`;
+    } else if (!K) opts.innerHTML = `<div class="ways looks">${LOOKS.map(([n, l], i) => { const f = whole(l), bar = [f.hat.k === 'none' ? null : f.hat.c, f.jacket.k === 'none' ? f.shirt.c : f.jacket.c, f.legs.c, f.shoes.c].filter(Boolean); return btn('look', i, `${n}<i>${bar.map(c => `<b style="background:${c}"></b>`).join('')}</i>`, same(l, o)); }).join('')}</div><p class="fine">Pick one to start with, then change any piece. Your outfit is kept on this device.</p>`;
     else { const names = Object.entries(K.styles), bare = p.k === 'none', second = K.two?.[p.k ?? '']; opts.innerHTML = (names.length ? `<div class="ways">${names.map(([k, n]) => btn('style', k, n, k === p.k)).join('')}</div>` : '') + (bare ? '' : colours('c', 'Color', p.c) + (K.logos ? `<div><h3>Logo</h3><div class="ways">${K.logos.map(k => btn('logo', k, LOGOS[k], k === p.l)).join('')}</div>${tab === 'shirt' && o.jacket.k !== 'none' && o.jacket.k !== 'vest' ? '<p class="fine">Under the jacket for now. Take the jacket off to see it.</p>' : ''}</div>` : '') + (second ? colours('d', second, p.d) : '')); }
     opts.scrollTop = draw.last === tab ? keep : 0; draw.last = tab;
   }
   async function put() { const my = ++busy; g.save.outfit = classic(o) ? null : o; g.store(); box.classList.add('busy'); try { await fetchFor(o); if (my === busy) await wear(g.matt, o, g.prep); } catch (e) { console.warn(e); if (my === busy) opts.insertAdjacentHTML('afterbegin', '<p>Those clothes didn’t load. Check your connection and pick them again.</p>'); } if (my === busy) box.classList.remove('busy'); }
   const set = (k, v) => { const p = o[tab]; if (k === 'c' && (p.d === p.c)) p.d = v; p[k] = v; draw(); put(); }; // the second colour follows the first until it is chosen itself
-  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.tab) { tab = d.tab; draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } else if (d.look) { o = whole(LOOKS[d.look][1]); draw(); put(); } else if ('reset' in d) { o = whole(null); draw(); put(); } else if (d.style) set('k', d.style); else if (d.logo) set('l', d.logo); else if (d.col) set(b.closest('[data-key]').dataset.key, d.col); });
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.tab) { tab = d.tab; draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } else if (d.cover) {
+      if (g.setCover(d.cover)) {
+        for (const button of opts.querySelectorAll('[data-cover]')) button.setAttribute('aria-pressed', button === b);
+        opts.querySelector('[role=status]').textContent = '';
+      } else opts.querySelector('[role=status]').textContent = 'Could not save this selection. Check your device storage.';
+    } else if (d.look) { o = whole(LOOKS[d.look][1]); draw(); put(); } else if ('reset' in d) { o = whole(null); draw(); put(); } else if (d.style) set('k', d.style); else if (d.logo) set('l', d.logo); else if (d.col) set(b.closest('[data-key]').dataset.key, d.col); });
   box.addEventListener('input', e => { if (e.target.type !== 'color') return; e.stopPropagation(); const key = e.target.closest('[data-key]').dataset.key, p = o[tab], v = e.target.value; if (key === 'c' && p.d === p.c) p.d = v; p[key] = v; clearTimeout(show.t); show.t = setTimeout(put, 60); }); box.addEventListener('change', e => { if (e.target.type === 'color') { e.stopPropagation(); draw(); } });
   draw(); fetchFor(LOOKS[3][1]).catch(() => { }); // the clothes come in while he looks at the ready-made outfits
-  return hide;
+  return () => { showCover(false); hide(); };
 }
 /** where the camera stands so that he fills the glass, not the part under the choices. Returns [position, target, field of view] or null */
 function camera(teeH) {
-  if (!mirror) return null; const r = mirror.glass.getBoundingClientRect(), W = innerWidth, H = innerHeight, f = 24, [mid, tall] = VIEW[mirror.tab], share = clamp(r.height / H, .1, 1), wide = clamp(r.width / r.height, .2, 4), show = Math.max(tall, { body: .95, face: .34, hair: .48, looks: .95, shirt: .86, jacket: .86, legs: .75, glove: .5, shoes: .56, hat: .36 }[mirror.tab] / wide), full = show / share, d = full / 2 / Math.tan(f * rad / 2), nx = (r.left + r.width / 2) / W * 2 - 1, ny = 1 - (r.top + r.height / 2) / H * 2, dx = -nx * full / 2 * W / H, dy = -ny * full / 2;
+  if (!mirror) return null;
+  if (mirror.cover) {
+    mirror.cover.position.set(0, teeH + VIEW.covers[0], 0);
+    mirror.cover.rotation.y = mirror.turn;
+  }
+  const r = mirror.glass.getBoundingClientRect(), W = innerWidth, H = innerHeight, f = 24, [mid, tall] = VIEW[mirror.tab], share = clamp(r.height / H, .1, 1), wide = clamp(r.width / r.height, .2, 4), show = Math.max(tall, { body: .95, face: .34, hair: .48, looks: .95, covers: .24, shirt: .86, jacket: .86, legs: .75, glove: .5, shoes: .56, hat: .36 }[mirror.tab] / wide), full = show / share, d = full / 2 / Math.tan(f * rad / 2), nx = (r.left + r.width / 2) / W * 2 - 1, ny = 1 - (r.top + r.height / 2) / H * 2, dx = -nx * full / 2 * W / H, dy = -ny * full / 2;
   return [V(dx, teeH + mid + dy + d * .045, d), V(dx, teeH + mid + dy, 0), f];
 }
 /** how far he has been turned */

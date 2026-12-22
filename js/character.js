@@ -915,14 +915,23 @@ function cleats(shoe) {
   }
   // Sample the instep on the fitted shoe, including its skin weights.
   // Each flat lace crosses over one neighbour and under the next.
-  const tris = shoe.geometry.index.array, tongue = [];
+  // Bin the shoe triangles once. A lace only needs the triangles crossing
+  // its centimetre of the instep, including triangles straddling two bins.
+  const tris = shoe.geometry.index.array, tongue = new Map();
+  const band = z => Math.floor(z * 100);
   for (let i=0; i<tris.length; i+=3) {
     const a = tris[i];
-    if (p.getY(a) > .043 && p.getZ(a) > .03 && p.getZ(a) < .18) tongue.push(i);
+    if (p.getY(a) <= .043 || p.getZ(a) <= .03 || p.getZ(a) >= .18) continue;
+    const za = p.getZ(a), zb = p.getZ(tris[i+1]), zc = p.getZ(tris[i+2]);
+    const last = band(Math.max(za, zb, zc));
+    for (let k = band(Math.min(za, zb, zc)); k <= last; k++) {
+      if (!tongue.has(k)) tongue.set(k, []);
+      tongue.get(k).push(i);
+    }
   }
   function instep(x,z) {
     let y = 0, joint = 0;
-    for (const i of tongue) {
+    for (const i of tongue.get(band(z)) || []) {
       const a = tris[i], b = tris[i+1], c = tris[i+2];
       const u = p.getX(b)-p.getX(a), v = p.getZ(b)-p.getZ(a);
       const s = p.getX(c)-p.getX(a), t = p.getZ(c)-p.getZ(a);

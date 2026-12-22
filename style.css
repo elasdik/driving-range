@@ -114,29 +114,31 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th{f
 #play{display:grid;gap:8px}#play button{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:baseline;text-align:left;padding:14px 16px;background:var(--ball);color:var(--ink)}
 #play button:hover{background:#ffe27a}#play b{font:700 34px/1 var(--num)}#play em{font:600 19px/1 var(--num)}#play span{font-weight:400;font-size:15px;line-height:1.3;grid-column:1/3}#play strong{font-weight:600}
 /* Match the shot controls to the score ribbon, with a fine keyline over bright sky. */
-#hud{--panel:linear-gradient(140deg,rgba(16,43,36,.95),rgba(6,25,22,.91));--edge:inset 0 0 0 1px #f1f8e92b,0 3px 12px #031b1729}
-#mapBox,#score,#meter{box-shadow:var(--edge)}
-#mapBox::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px #fbfffb66,inset 0 0 24px #05241d50}
+/* Flat translucent panels keep the first HUD paint cheap on mobile GPUs. */
+#hud{--panel:#0e2721ef;--edge:1px solid #f1f8e92b}
+#mapBox,#score,#meter{outline:var(--edge);outline-offset:-1px}
+#mapBox::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;border:1px solid #fbfffb66}
 #score{background:var(--panel)}
-#score .hot{background:linear-gradient(125deg,#ffe68a,var(--ball))}
+#score .hot{background:var(--ball)}
 #score .hot b{font-variant-numeric:tabular-nums}
-#hud #wind{background:var(--panel);color:var(--paper);box-shadow:var(--edge)}
+#hud button:focus-visible{outline:3px solid var(--ball);outline-offset:2px}
+#hud #wind{background:var(--panel);color:var(--paper);outline:var(--edge);outline-offset:-1px}
 #windArrow{fill:var(--ball)}
 #wind small{color:#d0dcd8}
 body:not(.small) #wind{--soft:#c7d6cf}
 body:not(.small) #btnMenu{gap:10px}
 body:not(.small) #btnMenu::before{content:"";width:15px;height:2px;background:currentColor;box-shadow:0 -5px currentColor,0 5px currentColor}
 body:not(.small) :is(#btnMenu,#clubBox button,#aimRow button,#aimBox .pair button,#shape button:not(.on)){
-  background:var(--panel);color:var(--paper);box-shadow:var(--edge);--soft:#c0d5ca
+  background:var(--panel);color:var(--paper);outline:var(--edge);outline-offset:-1px;--soft:#c0d5ca
 }
 body:not(.small) #hud :is(#aimL,#aimR,#clubPrev,#clubNext){color:#ffdf73;font-size:11px}
-body:not(.small) #clubNow{box-shadow:var(--edge),inset 3px 0 var(--ball)}
+body:not(.small) #clubNow{border-left:3px solid var(--ball)}
 body:not(.small) :is(#clubNow span,#aimNote){letter-spacing:.02em}
 body:not(.small) #btnFlyover::after{content:"R";display:inline-block;vertical-align:1px;color:#ffdf73;border:1px solid #ffdf7375;border-radius:3px;margin-left:8px;padding:1px 4px;font:600 12px/1 Barlow,sans-serif}
 .touch:not(.small) #btnFlyover::after{display:none}
 body:not(.small) #hud :is(#btnMenu,#clubBox button,#aimRow button,#aimBox .pair button,#shape button:not(.on)):hover{background:#24563e}
 body:not(.small) #shape button.on{background:#f6f4e9;box-shadow:inset 0 -3px var(--ball)}
-body:not(.small) #monitor{background:var(--panel);box-shadow:var(--edge);color:#fff;--soft:#c0d5ca;--line:#edf7ee35}
+body:not(.small) #monitor{background:var(--panel);outline:var(--edge);outline-offset:-1px;color:#fff;--soft:#c0d5ca;--line:#edf7ee35}
 body:not(.small) #meter{background:#0a231fd9}
 body:not(.small) #hint:not(:empty){font-weight:600;font-size:15px;background:#071f1acc;border-radius:5px;text-shadow:none;padding:5px 12px}
 #hole{position:fixed;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:12px;background:var(--ink);color:var(--paper);text-align:center}

@@ -33,7 +33,10 @@ const FIELD = [['R. Alvarez', 2.72], ['T. Brennan', 4.1], ['G. Whitcomb', 5.35],
 
 window.startGame = async progress => {
   /* ---------------------------------------------------------------- renderer */
-  const canvas = $('view'), coarse = matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch', coarse); const gpu = (() => { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'), s = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; g.getExtension('WEBGL_lose_context')?.loseContext(); return s; })();
+  const canvas = $('view'), coarse = matchMedia('(pointer: coarse)').matches;
+  document.body.classList.toggle('touch', coarse);
+  const context = canvas.getContext('webgl2'), infoGPU = context.getExtension('WEBGL_debug_renderer_info');
+  const gpu = infoGPU ? context.getParameter(infoGPU.UNMASKED_RENDERER_WEBGL) : '';
   // integrated graphics (Iris Xe, the Arc and Radeon built into laptop chips) get medium without its multisampling and bloom; older Intel and unknown mobile chips get low
   const soft = /SwiftShader|Basic Render|llvmpipe|Software/i.test(gpu), strong = /RTX|RX [5-9]\d{3}|Apple M|GTX 1[06]|Arc.{0,6}[AB]\d{3}/i.test(gpu), built = !strong && /Iris|Arc(\(TM\))? Graphics|Radeon(\(TM\))? (Graphics|Vega)|Radeon.{0,5}\d{3}M/i.test(gpu);
   const auto = soft ? 'bare' : coarse ? 'low' : strong ? 'high' : built ? 'medium' : /Intel|UHD|HD Graphics|Mali|Adreno|PowerVR/i.test(gpu) ? 'low' : 'medium', level = ['ultra', 'high', 'medium', 'low'].includes(save.quality) ? save.quality : auto;
@@ -44,7 +47,7 @@ window.startGame = async progress => {
   Golf.refine = Q.ultra || (level === 'high' && !coarse);
   Q.reflect = Q.ultra || (!coarse && level === 'high');
   if (built && level === 'medium') Object.assign(Q, { msaa: 0, bloom: false, grass: 16000, dpr: 1 }); Q.fxaa = !Q.msaa && !Q.flat; Golf.msaa = Q.msaa > 0; // phones draw at up to twice the CSS size and smooth edges with FXAA; the frame-rate governor steps that down
-  const R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); R.debug.checkShaderErrors = location.protocol === 'file:'; R.shadowMap.enabled = !Q.flat; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NeutralToneMapping; // Keep thin flagsticks and distant branches when the canvas resolves to display pixels.
+  const R = new THREE.WebGLRenderer({ canvas, context }); R.debug.checkShaderErrors = location.protocol === 'file:'; R.shadowMap.enabled = !Q.flat; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NeutralToneMapping; // Keep thin flagsticks and distant branches when the canvas resolves to display pixels.
   const pixelBudget = coarse ? 2600000 : Q.ultra ? 8400000 : 6200000;
   const sampleScale = coarse ? 1 : Q.ultra ? 2 : level === 'high' ? 1.4 : 1;
   const targetScale = Math.min(Math.max(devicePixelRatio || 1, sampleScale), Q.dpr);
@@ -60,7 +63,8 @@ window.startGame = async progress => {
   // three.js never settles compileAsync if the card is reset or a material goes away meanwhile, so never wait on it alone
   const settle = p => new Promise(ok => { const n = losses, t0 = performance.now(), t = setInterval(() => { if (losses !== n || glx.isContextLost() || performance.now() - t0 > 15000) end(); }, 50), end = () => { clearInterval(t); ok(); }; p.then(end, end); });
   try { await Promise.all(['700 40px "Barlow Condensed"', '600 40px "Barlow Condensed"'].map(f => document.fonts.load(f))); } catch { }
-  progress(.1); await new Promise(r => setTimeout(r, 20));
+  progress(.1);
+  Boot.load('js/data/sky-' + Weather.look(save.time, save.weather, 0, false).sky + '.js').catch(() => { });
   Golf.texMax = level === 'low' || level === 'bare' ? 1280 : Infinity; // small tiers decode the big maps at half size: less to upload and keep
   // the range is built and its shaders compile while Matt and the textures are still downloading (js/boot.js)
   await alive(); Season.current = save.season; Season.leaves = { trees: save.leaves, ground: save.litter }; let W = new World(R, Q), site = W.site; const rangeW = W, stage = new THREE.Group(); W.scene.add(stage); progress(.2); W.skyFor(Weather.look(save.time, save.weather, 0, false).sky).catch(() => { }); const early = precompile(W.scene).then(() => prerender(W.scene));
@@ -222,6 +226,7 @@ window.startGame = async progress => {
   const spinQ = new THREE.Quaternion();
   const ballM = new THREE.Mesh(W.ballGeo, W.ballMat.clone()); ballM.castShadow = true; stage.add(ballM);
   const partners = new THREE.InstancedMesh(W.ballGeo, W.ballMat.clone(), 3);
+  partners.setColorAt(0, new THREE.Color());
   partners.material.color.set(0xffffff); partners.count = 0; partners.frustumCulled = false;
   partners.castShadow = true; stage.add(partners);
   const MAXP = 900, tg = new THREE.BufferGeometry(), tp = new Float32Array(MAXP * 6), tq = new Float32Array(MAXP * 6), ts = new Float32Array(MAXP * 2), tu = new Float32Array(MAXP * 2), ti = []; for (let i = 0; i < MAXP; i++) { ts[i * 2] = 1; ts[i * 2 + 1] = -1; if (i) ti.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); }
@@ -304,10 +309,23 @@ window.startGame = async progress => {
   const top = (x, z) => W.surface ? W.surface(x, z) : site.course && site.type(x, z) === 'water' ? site.ground(x, z).h : site.height(x, z); rain.height = (x, z) => top(x, z); // the surface you see: height() is the sea bed under water
   const lieOf = (x, z) => site.ground(x, z).type; // what a ball there really sits on: a bridge counts, the water under it doesn't
   const plant = () => { const d = W.season.density; obs = window.Obstacles ? Obstacles.build(site, Math.random, d) : null; obsP = window.Obstacles ? Obstacles.build(site, () => 0, d) : null; if (window.HoleMap) HoleMap.season = W.season.map; }; // bare trees let more balls through
-  const enter = w => { W = w; site = w.site; w.grounds.gallery(save.gallery); w.scene.add(stage); pass.scene = w.scene; rain.fog = w.scene.fog; plant(); /* the planner's trees: any pass through a crown counts, the same every time (one random roll let the planner miss a tree the real ball then hit) */ if (S.thin && (w.thin || 1) !== S.thin) { const k = S.thin / (w.thin || 1); w.blades.forEach(b => { b.geometry.instanceCount = b.geometry.instanceCount * k | 0; }); w.thin = S.thin; } };
+  function grassDensity(w, fraction) {
+    if ((w.thin || 1) === fraction) return;
+    w.thin = fraction;
+    for (const blade of w.blades) {
+      const count = blade.userData.fullCount ??= blade.geometry.instanceCount;
+      blade.geometry.instanceCount = Math.floor(count * fraction);
+    }
+  }
+  const enter = w => {
+    if (W !== w) W.releaseSky();
+    W = w; site = w.site; w.grounds.gallery(save.gallery); w.scene.add(stage);
+    pass.scene = w.scene; rain.fog = w.scene.fog; plant();
+    grassDensity(w, S.thin || 1);
+  };
 
   const bag = title => Bag.follow({ matt, site, at: S.at, aim: S.aim, club: S.club.id, putt: onCourse() && putting(), narrow: portrait, title }); // his golf bag, behind him or off the green (js/bag.js)
-  function place() { // stand Matt to the ball for the current club and aim
+  function place(aimOnly = false) { // stand Matt to the ball for the current club and aim
     const tee = S.lie === 'tee', o = S.at, g = matt.group; matt.setClub(S.club, tee); g.rotation.y = Math.PI / 2 - S.aim * rad; const b = V(matt.ball.x, 0, matt.ball.z).applyAxisAngle(UP, g.rotation.y); g.position.set(o.x - b.x, o.y, o.z - b.z); g.visible = true;
     const f = matt.feet?.(); if (f) { const dy = p => { const q = V(p[0], 0, p[1]).applyAxisAngle(UP, g.rotation.y).add(g.position); return site.height(q.x, q.z) - o.y; }; matt.setFooting(dy(f.L), dy(f.R)); } bag();
     const peg = tee && matt.tee > 0; W.peg.visible = peg; W.peg.position.set(o.x, o.y + matt.tee - .034, o.z); ballM.position.set(o.x, o.y + (tee ? matt.ball.y : Phys.R * (1 - (S.buried || 0) * .72)), o.z); ballM.scale.setScalar(1); ballM.visible = true; matt.group.updateMatrixWorld(true);
@@ -319,7 +337,7 @@ window.startGame = async progress => {
       drawGuide();
       if (changed) place.t = setTimeout(() => { if (S.state === 'address') need(); }, 140);
     }
-    hud();
+    hud(aimOnly);
   }
   const guideD = () => putting() ? Math.max(1, S.goalD) : S.need ? S.goalD : carry[S.club.id] * YD * S.scale;
   function drawGuide() { // hangs between the ball and the ring, lifted over any ground in between
@@ -338,9 +356,17 @@ window.startGame = async progress => {
     if (S.need && save.assist !== 'pro') el.style.cssText = `display:block;left:${14 + Math.min(S.need, 1.12) * 72}%`; zone(S.need ?? 1); drawGuide();
   }
   function ready() {
+    S.free = null;
     replayButton.hidden = true;
     S.state = 'address'; S.t = 0; S.fw = S.celebrate = S.over = S.wince = false; sky.stop(); ball = null; S.skip = false; tn = 0; tg.setDrawRange(0, 0); W.peg.rotation.set(0, 0, 0); S.react = 0; S.orbit.x = S.orbit.y = 0; S.needClub = null; S.idle = 0; $('call').classList.remove('on'); $('swing').classList.remove('on'); guide.visible = true; document.body.classList.remove('flying', 'cheer', 'dragging'); snapCam = true; endMeter(true);
-    if (onCourse()) { if (S.next) { S.at.set(S.next.x, site.height(S.next.x, S.next.z), S.next.z); S.lie = S.next.lie; S.buried = S.next.buried || 0; S.next = null; } plan(); }
+    if (onCourse()) { if (S.next) { S.at.set(S.next.x, site.height(S.next.x, S.next.z), S.next.z); S.lie = S.next.lie; S.buried = S.next.buried || 0; S.next = null; }
+      if (!teePlan || S.lie !== 'tee' || teePlan.pin !== S.pin || teePlan.player !== golfer ||
+          teePlan.wind !== S.wind || teePlan.x !== S.at.x || teePlan.z !== S.at.z) {
+        const work = plan();
+        while (!work.next().done) { /* finish an unprepared lie before aiming */ }
+      }
+      teePlan = null;
+    }
     else { S.at.set(0, site.height(0, 0), 0); S.lie = 'tee'; S.buried = 0; if (save.wind !== 'calm' && S.shots.length % 3 === 0) newWind(); nextTarget(); }
     place(); seatCaption(); announce();
   }
@@ -363,6 +389,7 @@ window.startGame = async progress => {
   }
   function title() {
     tape = null; replayButton.hidden = true;
+    matt.fitCache = null;
     clearPartners(); ballM.material.color.copy(W.ballMat.color);
     if (onCourse() || golfer !== roster.matt) dress(roster.matt);
     equip(roster.matt);
@@ -395,13 +422,25 @@ window.startGame = async progress => {
     // The score book already maps plain "Matt" to Matt Lojko.
     window.Commentary?.setPlayer?.(seat, name === Scores.MATT || /^Matt Loyko$/i.test(name));
   }
-  async function loadClothes() {
+  async function loadClothes(opening, id) {
     // Prepare the whole group before the first shot so a turn never waits on a download.
     const profiles = round.players?.map(p => roster.find(p.name)) || [coursePlayer()];
     const outfits = round.outfits || [roster.clothing(coursePlayer())];
     for (const p of profiles) if (p) R.initTexture(Bag.ballMap(p.equipment.ball));
     const looks = profiles.map(p => Golf.avatars.prepare(matt, p?.appearance).catch(e => console.warn(e)));
     await Promise.all([loadOutfits(outfits), ...looks]);
+    // Build each different outfit before the first warm-up traversal. The
+    // active golfer is dressed last in loadHole, after these hidden meshes.
+    if (!opening || !round.players) return;
+    const key = i => JSON.stringify([profiles[i]?.appearance, outfits[i]]);
+    const built = new Set([key(seat)]);
+    for (const [i, player] of profiles.entries()) {
+      if (!player || built.has(key(i))) continue;
+      await nextTick();
+      if (id !== loadHole.id) return;
+      built.add(key(i));
+      await dress(player, outfits[i]);
+    }
   }
   async function loadOutfits(outfits) {
     if (!outfits.some(Boolean)) return;
@@ -483,10 +522,10 @@ window.startGame = async progress => {
   const played = () => round.players ? info.holes.filter(h => Multiplayer.complete(round, h.n)).length : round.scores.filter(v => v != null).length;
   /** the next hole without a score after hole n (0 = from the start), or null */
   const unplayed = n => { if (round.players) return Multiplayer.nextHole(round, n); const i = round.scores.findIndex((v, k) => k >= n && v == null); return i < 0 ? null : i + 1; };
-  const vs = () => Scorecard.vs(active().scores, info.holes), nextTick = () => new Promise(r => setTimeout(r, 16));
+  const vs = () => Scorecard.vs(active().scores, info.holes), nextTick = () => window.scheduler?.yield?.() ?? new Promise(r => setTimeout(r));
   const bestKey = r => r.id + (r.count < Course.list.find(c => c.id === r.id).holes.length ? '-9' : ''), par = h => h.reduce((s, x) => s + x.par, 0), courseOf = r => { const c = Course.list.find(x => x.id === r.id); return { ...c, holes: c.holes.slice(0, r.count) }; };
   // Keep the names when the course or nine changes, even before the round starts.
-  const newGroup = () => ({ count: 1, solo: Scores.MATT, names: [Scores.MATT, '', '', ''], looks: [], order: 'shot' });
+  const newGroup = () => ({ count: 1, solo: Scores.MATT, names: [Scores.MATT, '', '', ''], looks: [], covers: [], order: 'shot' });
   let group = newGroup();
   const orders = {
     shot: ['After each shot', 'Take one shot per turn.'],
@@ -698,9 +737,12 @@ window.startGame = async progress => {
     }
     round = rounds[key]; info = courseOf(round); seat = 0;
     if (multi) round.outfits ??= roster.forRound(round.players.map(p => p.name), fresh ? group.looks : []);
+    const playing = (round.players || [{ name: group.solo }]).map((p, i) => roster.add(p.name, { color: i }));
+    if (fresh && multi) playing.forEach((player, i) => {
+      if (group.covers[i]) player.equipment.covers = group.covers[i];
+    });
     group = newGroup();
     group.solo = round.solo || Scores.MATT;
-    const playing = (round.players || [{ name: group.solo }]).map((p, i) => roster.add(p.name, { color: i }));
     palette = multi ? Players.distinct(playing.map(p => p.color)) : [Players.colors[playing[0].color][1]];
     roster.persist();
     if (multi) {
@@ -708,35 +750,42 @@ window.startGame = async progress => {
       round.players.forEach((p, i) => { group.names[i] = p.name; });
       group.order = round.order;
     }
+    matt.fitCache = multi ? new WeakMap() : null;
     storeRounds(); store(); S.mode = 'course';
     if (multi && !unplayed(0)) return groupCard(true);
     loadHole(true);
   }
   async function loadHole(opening = false) {
     clearPartners();
+    teePlan = null;
     seat = round.players ? (round.progress[round.n]?.turn ?? Multiplayer.first(round, round.n)) : 0;
     syncCommentator();
-    if (opening) {
-      talk('welcome', { mode: 'course' });
-      window.Commentary?.preload?.('course', round.id);
-    }
+    if (opening) talk('welcome', { mode: 'course' });
     histories = round.players?.map(() => []) || [];
     tape = null; replayButton.hidden = true;
     const h = info.holes[round.n - 1], el = $('hole'), bar = $('holeBar'); S.state = 'load'; S.hole = h; S.shots = []; S.stroke = S.putts = 0; S.next = null; S.fw = S.celebrate = S.over = S.wince = false; S.target = -1; last = shot = ball = null; tn = 0; tg.setDrawRange(0, 0); $('call').classList.remove('on'); sky.stop(); grid.hide(); close();
     $('holeName').textContent = `Hole ${h.n}`; $('holeText').textContent = `${h.name ? h.name + ' · ' : ''}Par ${h.par}, ${U.n(h.yards[round.tee])} ${save.units === 'm' ? 'metres' : 'yards'}`; bar.style.width = '4%'; el.hidden = false; $('title').hidden = true; $('hud').hidden = true; document.body.classList.remove('flying', 'putting', 'cheer'); document.body.classList.add('course');
     const my = loadHole.id = (loadHole.id || 0) + 1, step = p => { bar.style.width = p * 100 + '%'; };
     try {
-      await nextTick(); const [s] = await Promise.all([Course.load(round.id, h.n), World.courseTextures?.().catch(() => { }), loadClothes().catch(e => console.warn(e))]); await Season.load(save.season, s.region); if (my !== loadHole.id) return;
+      const [s] = await Promise.all([Course.load(round.id, h.n), World.courseTextures?.().catch(() => { }), loadClothes(opening, my).catch(e => console.warn(e)), nextTick()]); await Season.load(save.season, s.region); if (my !== loadHole.id) return;
       equip(coursePlayer());
       ballM.material.color.set(ink()); await dress(coursePlayer(), round.outfits?.[seat]); step(.25); await nextTick();
-      const w = new World(R, Q, s); step(.4); await Promise.all([w.ready(), w.setSky({ time: save.time, weather: save.weather, wet: wetness() })]); const old = W; enter(w); if (old !== rangeW) old.dispose(); Sound.scene(s.sea === false ? 'park' : 'course'); step(.5); await nextTick();
+      const w = new World(R, Q, s); step(.4); await Promise.all([w.ready(), w.setSky({ time: save.time, weather: save.weather, wet: wetness() })]); const old = W; enter(w); if (old !== rangeW) old.dispose();
+      w.sharpenSky();
+      Sound.scene(s.sea === false ? 'park' : 'course'); step(.5); await nextTick();
       const p = s.pin((round.day + h.n) % s.hole.pins.length); S.pin = w.pins?.[0]?.pos || p; if (w.pins?.[0] && w.setPin) { w.setPin(0, p); S.pin = p; } const t = s.hole.tees[round.tee]; S.at.set(t[0], s.height(t[0], t[1]), t[1]); S.lie = 'tee'; S.buried = 0;
       const weather = round.progress?.[h.n];
       if (weather?.wind && weather.windSetting === save.wind + '/' + save.windDir) S.wind = field(weather.wind);
       else newWind();
       findSea(); conditions(); rain.set(Weather.look(save.time, save.weather, wetness(), true).rain); sounds();
-      matt.group.visible = true; S.aim = heading(S.at, S.pin); S.goal = S.pin; S.goalD = dist2pin(); grid.show(site, p, { x: p.x + 2, z: p.z + 2 }); await warm(x => step(.5 + .5 * x)); grid.hide(); if (my !== loadHole.id) return;
-      storeRounds(); el.hidden = true; S.ring = null; flyover(); if (h.n < info.holes.length) setTimeout(() => { if (onCourse() && S.hole === h) Course.load(round.id, h.n + 1).catch(() => { }); }, 2500); if (S.live) W.sharpenSky?.();
+      matt.group.visible = true; S.aim = heading(S.at, S.pin); S.goal = S.pin; S.goalD = dist2pin();
+      // Prepare the opening recommendation and painted map while the GPU warms up.
+      const prepared = prepareTee(my, weather);
+      grid.show(site, p, { x: p.x + 2, z: p.z + 2 });
+      await Promise.all([prepared, warm(x => step(.5 + .5 * x))]);
+      grid.hide(); if (my !== loadHole.id) return;
+      w.useSky();
+      storeRounds(); el.hidden = true; S.ring = null; flyover(); if (h.n < info.holes.length) setTimeout(() => { if (onCourse() && S.hole === h) Course.load(round.id, h.n + 1).catch(() => { }); }, 2500);
     } catch (e) { console.error(e); el.hidden = true; open('<h2>That hole didn’t load</h2><p>Your round is saved.</p><footer><button class="go" data-act="retry">Try again</button><button data-act="title">Main menu</button></footer>', true); }
   }
   // The opening and on-demand flights share a camera. Only an opening flight
@@ -849,14 +898,35 @@ window.startGame = async progress => {
   }
   const risk = (x, z) => inside({ x, z }) ? HAZARD[site.type(x, z)] || 0 : HAZARD.water;
   /** club and aim for the next shot: at the pin when it is in range, otherwise the best place on the way there */
-  function plan() {
+  let teePlan = null;
+  async function prepareTee(id, progress) {
+    const fresh = !progress?.balls?.[seat]?.next && !progress?.choices?.length;
+    if (fresh) {
+      const work = plan();
+      let start = performance.now();
+      while (!work.next().done) {
+        if (performance.now() - start < 4) continue;
+        await nextTick();
+        if (id !== loadHole.id) return;
+        start = performance.now();
+      }
+      teePlan = { pin: S.pin, player: golfer, wind: S.wind, x: S.at.x, z: S.at.z };
+    }
+    await nextTick();
+    if (id !== loadHole.id) return;
+    // Measure the actual phone/desktop layout without displaying the HUD.
+    const hud = $('hud');
+    hud.hidden = false;
+    try { HoleMap.prepare(mapC, site); } finally { hud.hidden = true; }
+  }
+  function* plan() {
     const D = dist2pin(), at = S.at, loft = c => c.loft || 0; S.shape = S.height = 0; S.read = null; S.goal = S.pin; S.goalD = D; S.aim = S.base = heading(at, S.pin); S.layup = false; S.scale = 1; S.dry = { x: at.x, z: at.z }; const isGreen = S.lie === 'green' || (S.lie === 'fringe' && D < 12); S.windAim = false; setGreen(isGreen); if (isGreen) { S.club = clubOf('PT'); if (save.assist === 'easy' && S.read) S.aim = S.read.line; return; } // Forgiving: the caddie lines the putt up
     const ok = c => c.id !== 'PT' && (S.lie === 'tee' || loft(c) >= { sand: 30, heavy: 28, rough: 21, path: 24 }[S.lie] || (!(S.lie in { sand: 1, heavy: 1, rough: 1, path: 1 }) && c.id !== 'D'));
     const c = shortest(D, S.aim, ok) || null; let p = shortest.p, t = c && preview(c, p, S.aim); if (D < 30) { S.club = clubOf('54'); return setScale(D); }
     if (c && windOn() && (Math.hypot(S.wind.x, S.wind.z) > .45 || Math.abs(groundLie().cross || 0) > .012)) { const h = head(S.base); for (let i = 0; i < 2; i++) { const side = (t.x - at.x) * -h.z + (t.z - at.z) * h.x; S.aim = turn(S.aim - Math.atan2(side, D) / rad); p = Phys.need(c.id, site, at, S.aim, D, { pace: save.reach, gear: ballFlight, lie: S.lie, buried: S.buried, max: 1.05, wind: windOn() }) || p; t = preview(c, p, S.aim); } S.base = S.aim; S.windAim = true; } // aim off for a crosswind
     if (c && !t.wood && (t.type !== 'water' || D < 130) && flat(t, S.pin) < Math.max(25, D * .3)) { S.club = c; return setScale(D); }
     let best = null; const fits = CLUBS.filter(x => inBag(x) && ok(x) && total[x.id] * YD < D + 15), bag = fits.length ? fits.slice(0, 6) : [clubOf('54')], left = remain(at);
-    for (const x of bag) { const reach = Math.min(total[x.id] * YD, D); if (reach < D * .25 && bag.length > 1) continue; const q = along(Math.max(0, left - reach)), a0 = heading(at, q); for (const off of [0, -4, 4, -8, 8, -13, 13]) { const a = a0 + off, e = preview(x, 1, a), h = head(a), d = flat(at, e); let cost = remain(e) + (HAZARD[e.type] || 0) + (e.wood ? 90 : 0); for (const [l, f] of [[-.08, 0], [.08, 0], [-.14, -.03], [.14, -.03], [0, -.05], [0, -.10], [0, .06]]) cost += .28 * risk(e.x - h.z * d * l + h.x * d * f, e.z + h.x * d * l + h.z * d * f); if (!best || cost < best.cost) best = { cost, c: x, a, e, d }; } }
+    for (const x of bag) { const reach = Math.min(total[x.id] * YD, D); if (reach < D * .25 && bag.length > 1) continue; const q = along(Math.max(0, left - reach)), a0 = heading(at, q); for (const off of [0, -4, 4, -8, 8, -13, 13]) { const a = a0 + off, e = preview(x, 1, a), h = head(a), d = flat(at, e); let cost = remain(e) + (HAZARD[e.type] || 0) + (e.wood ? 90 : 0); for (const [l, f] of [[-.08, 0], [.08, 0], [-.14, -.03], [.14, -.03], [0, -.05], [0, -.10], [0, .06]]) cost += .28 * risk(e.x - h.z * d * l + h.x * d * f, e.z + h.x * d * l + h.z * d * f); if (!best || cost < best.cost) best = { cost, c: x, a, e, d }; yield; } }
     if (!best) { S.club = c || clubOf('54'); return; } S.club = best.c; S.aim = S.base = turn(best.a); S.windAim = false; S.goal = { x: best.e.x, z: best.e.z }; S.goalD = best.d; S.layup = true; S.planned = best.c;
   }
   /** use as much of the club as the shot needs, so a short one still gets most of the meter */
@@ -1333,7 +1403,7 @@ window.startGame = async progress => {
   addEventListener('blur', releaseAim);
   const club = d => { if (S.state !== 'address') return; const bag = CLUBS.filter(inBag), i = clamp(bag.indexOf(S.club) + d, 0, bag.length - 1 - (onCourse() ? 0 : 1)); if (bag[i] !== S.club) { Sound.click(); pickClub(bag[i]); } };
   function pickClub(c) { const was = putting(); S.club = c; if (onCourse()) { if (was !== putting()) { setGreen(putting()); if (S.layup) { S.goal = S.pin; S.goalD = dist2pin(); S.aim = S.base = heading(S.at, S.pin); S.layup = false; } if (putting() && save.assist === 'easy' && S.read) S.aim = S.read.line; } if (!putting()) S.layup || dist2pin() > total[c.id] * YD ? S.scale = 1 : setScale(S.goalD); } S.needClub = null; place(); if (onCourse()) snapCam = was !== putting(); }
-  const shape = d => { if (S.state !== 'address' || putting()) return; S.shape = clamp(S.shape + d, -1, 1); hud(); }, aim = d => { if (S.state !== 'address') return; S.aim = onCourse() ? turn(S.aim + d) : clamp(S.aim + d, -24, 24); place(); }, camera = () => { S.cam = (S.cam + 1) % 3; S.orbit.x = S.orbit.y = 0; say(['Behind the ball', 'Face on', 'Low behind'][S.cam], '', 1100); }, nudge = d => aim(d * (putting() ? .15 : .5));
+  const shape = d => { if (S.state !== 'address' || putting()) return; S.shape = clamp(S.shape + d, -1, 1); hud(); }, aim = d => { if (S.state !== 'address') return; S.aim = onCourse() ? turn(S.aim + d) : clamp(S.aim + d, -24, 24); place(true); }, camera = () => { S.cam = (S.cam + 1) % 3; S.orbit.x = S.orbit.y = 0; say(['Behind the ball', 'Face on', 'Low behind'][S.cam], '', 1100); }, nudge = d => aim(d * (putting() ? .15 : .5));
   /** the caddie's line: on Forgiving the line that rolls in; otherwise his read in words (aim off by the stated break), which is close but not exact */
   const caddieAim = () => save.assist === 'easy' ? S.read.line : turn(heading(S.at, S.pin) - Math.atan2(S.read.breakCm / 100, Math.max(.3, S.goalD)) / rad);
   const caddie = () => { if (S.state !== 'address' || !putting() || !S.read) return; S.aim = caddieAim(); Sound.click(); place(); };
@@ -1527,16 +1597,29 @@ window.startGame = async progress => {
     }
     if (S.state !== 'title') return;
     const main = profile === roster.matt;
-    const hide = Wardrobe.show({ open, matt, save: main ? save : profile, store: slot != null ? () => { group.looks[slot] = profile.outfit; } : main ? store : roster.persist, prep: list => { const old = R.getRenderTarget(); R.setRenderTarget(rt); const jobs = list.map(m => R.compileAsync(m, cam, W.scene)); R.setRenderTarget(old); return settle(Promise.all(jobs)); } });
+    const owner = slot == null ? profile : roster.find(group.names[slot]);
+    const gear = slot == null ? profile.equipment : Players.equipment(owner?.equipment);
+    if (slot != null && group.covers[slot]) gear.covers = group.covers[slot];
+    const name = owner?.name || group.names[slot]?.trim() || 'Player ' + (slot + 1);
+    function setCover(id) {
+      const previous = gear.covers;
+      gear.covers = id;
+      if (slot != null) group.covers[slot] = id;
+      else if (!roster.persist()) { gear.covers = previous; return false; }
+      Bag.equip(gear, name);
+      return true;
+    }
+    const hide = Wardrobe.show({ open, matt, gear, setCover, save: main ? save : profile, store: slot != null ? () => { group.looks[slot] = profile.outfit; } : main ? store : roster.persist, prep: list => { const old = R.getRenderTarget(); R.setRenderTarget(rt); const jobs = list.map(m => R.compileAsync(m, cam, W.scene)); R.setRenderTarget(old); return settle(Promise.all(jobs)); } });
     if (slot != null) {
-      const name = group.names[slot].trim() || 'Player ' + (slot + 1);
+
       body.querySelector('.wear h2').textContent = name;
       body.querySelector('.wear .glass').setAttribute('aria-label', 'Outfit for ' + name + '. Drag or use the arrow keys to turn.');
       const back = body.querySelector('.wear [data-act=close]');
       back.dataset.act = 'outfitBack';
       back.textContent = 'Done · P' + (slot + 1);
     } else if (fromProfile) body.querySelector('.wear [data-act=close]').dataset.act = 'profileBack';
-    hideGear = () => { hide(); if (!main) dress(roster.matt); };
+    Bag.equip(gear, name);
+    hideGear = () => { hide(); Bag.equip(golfer.equipment, golfer.name); if (!main) dress(roster.matt); };
   }
   let editing, renderPortrait;
   const portraits = new WeakMap();
@@ -1601,6 +1684,7 @@ window.startGame = async progress => {
         <div class="gearSelect">
           ${sel('setClubs', 'Club set', '', sets, pick.clubs)}
           ${sel('setBall', 'Ball', '', balls, pick.ball)}
+          ${sel('setCovers', 'Headcovers', '', Object.entries(Players.headcovers), pick.covers)}
         </div>
         <fieldset class="bagStyles"><legend>Bag style</legend>${swatches}</fieldset>
         <p id="gearFeel" class="fine" aria-live="polite"></p>
@@ -1624,11 +1708,11 @@ window.startGame = async progress => {
     }
     describe();
     body.querySelector('.equipment').onchange = e => {
-      const key = { setClubs: 'clubs', setBall: 'ball', bagStyle: 'bag' }[e.target.id || e.target.name];
+      const key = { setClubs: 'clubs', setBall: 'ball', setCovers: 'covers', bagStyle: 'bag' }[e.target.id || e.target.name];
       if (!key) return;
       pick[key] = e.target.value;
       Bag.equip(pick, p.name);
-      preview.show({ bag: 0, clubs: 2, ball: 4 }[key]);
+      preview.show({ bag: 0, covers: 1, clubs: 2, ball: 4 }[key]);
       describe();
     };
     hideGear = () => {
@@ -1661,7 +1745,7 @@ window.startGame = async progress => {
       <div class="playerStats"><div><b>${s.shots}</b>Course shots</div><div><b>${s.putts}</b>Putts</div><div><b>${s.longest ? U.yd(s.longest) : '–'}</b>Longest drive</div></div>
       <fieldset id="ballColors"><legend>Ball color</legend>${Players.colors.map(([name, color], i) => `<label title="${name}" style="--paint:${color}"><input type="radio" name="paint" value="${i}" aria-label="${name}" ${i === p.color ? 'checked' : ''}></label>`).join('')}</fieldset>
       <button data-act="profileLook" class="playerLook"><b>Appearance</b><span>Body, face &amp; hair</span><strong>›</strong></button>
-      <button data-act="profileDress" class="playerLook"><b>Wardrobe</b><span>Clothing, shoes &amp; hats</span><strong>›</strong></button>
+      <button data-act="profileDress" class="playerLook"><b>Wardrobe</b><span>Clothing, shoes &amp; headcovers</span><strong>›</strong></button>
       <button data-act="profileControls" class="playerLook"><b>Player settings</b><span>Mouse swing sensitivity, distance &amp; assists</span><strong>›</strong></button>
       <button data-act="profileGear" class="playerLook"><b>My bag</b><span>${Players.clubSets[p.equipment.clubs].name} · ${Players.bagStyles[p.equipment.bag][0]} · ${Players.balls[p.equipment.ball].name}</span><strong>›</strong></button>
       <details class="personalBag"><summary>Clubs and average carry</summary><p class="fine">Choose the clubs available on the course. Everyone carries a 54° wedge and putter.</p><div>${checks}</div></details>
@@ -1816,12 +1900,20 @@ window.startGame = async progress => {
     const base = buried ? 'Plugged bunker lie' : depth > .75 ? 'Buried in rough' : LIES[S.lie] || '';
     return base + (Math.abs(cross) < .045 ? '' : cross > 0 ? ' · Ball above feet' : ' · Ball below feet');
   }
-  function hud() {
-    const putt = putting(), c = onCourse(), sizes = c && !putt && S.club.loft >= 30; $('clubName').textContent = small ? clubName(S.club).replace('hybrid', 'hyb.').replace('Pitching wedge', 'PW').replace(' wedge', '').replace(/.*putter/i, 'Putter') : clubName(S.club); $('clubCarry').textContent = putt ? small ? 'Green' : 'For the green' : S.scale < 1 ? `Up to ${U.yd(carry[S.club.id] * S.scale)}` : U.yd(carry[S.club.id]) + (small ? '' : ' carry'); const [o, l] = offLine(); $('aimText').textContent = o; $('aimNote').textContent = l; { const b = $('aimBack'); b.hidden = !small || (putt ? o === 'At the hole' : l !== 'Reset aim'); b.textContent = o + ' ↺'; b.setAttribute('aria-label', `Aim ${o}. Reset aim`); $('btnMore').classList.toggle('set', !putt && (S.shape || S.height || (sizes && S.scale < 1) ? true : false)); }
-    document.querySelectorAll('#shape button').forEach(b => { b.classList.toggle('on', b.dataset.shape ? +b.dataset.shape === S.shape : b.dataset.size ? SIZES[b.dataset.size] === S.scale : +b.dataset.height === S.height); if (b.dataset.size) b.hidden = !sizes; if (b.dataset.shape) b.hidden = sizes; });
-    const w = S.wind, s = Math.hypot(w.x, w.z) / Phys.MPH; { const [v, u] = save.units === 'm' ? [(s * 1.609).toFixed(0), 'km/h'] : [s.toFixed(0), 'mph']; $('windText').innerHTML = small ? `${v}<small>${u}</small>` : `${v} ${u}`; } $('windArrow').setAttribute('transform', `rotate(${Math.atan2(w.x, -w.z) / rad - S.aim})`); $('windArrow').style.opacity = s < .5 ? .2 : 1;
+  function hud(aimOnly = false) {
+    const putt = putting(), c = onCourse(), sizes = c && !putt && S.club.loft >= 30;
+    const [o, l] = offLine(); $('aimText').textContent = o; $('aimNote').textContent = l; { const b = $('aimBack'); b.hidden = !small || (putt ? o === 'At the hole' : l !== 'Reset aim'); b.textContent = o + ' ↺'; b.setAttribute('aria-label', `Aim ${o}. Reset aim`); $('btnMore').classList.toggle('set', !putt && (S.shape || S.height || (sizes && S.scale < 1) ? true : false)); }
+    const w = S.wind, s = Math.hypot(w.x, w.z) / Phys.MPH;
+    $('windArrow').setAttribute('transform', `rotate(${Math.atan2(w.x, -w.z) / rad - S.aim})`); $('windArrow').style.opacity = s < .5 ? .2 : 1;
+    if (!aimOnly) {
+      $('clubName').textContent = small ? clubName(S.club).replace('hybrid', 'hyb.').replace('Pitching wedge', 'PW').replace(' wedge', '').replace(/.*putter/i, 'Putter') : clubName(S.club); $('clubCarry').textContent = putt ? small ? 'Green' : 'For the green' : S.scale < 1 ? `Up to ${U.yd(carry[S.club.id] * S.scale)}` : U.yd(carry[S.club.id]) + (small ? '' : ' carry');
+      document.querySelectorAll('#shape button').forEach(b => { b.classList.toggle('on', b.dataset.shape ? +b.dataset.shape === S.shape : b.dataset.size ? SIZES[b.dataset.size] === S.scale : +b.dataset.height === S.height); if (b.dataset.size) b.hidden = !sizes; if (b.dataset.shape) b.hidden = sizes; });
+      { const [v, u] = save.units === 'm' ? [(s * 1.609).toFixed(0), 'km/h'] : [s.toFixed(0), 'mph']; $('windText').innerHTML = small ? `${v}<small>${u}</small>` : `${v} ${u}`; }
+      score();
+    }
     const how = small && coarse ? 'Slide to aim. Pull down, flick up to swing.' : coarse ? 'Slide sideways to aim. Pull down and flick up to swing.' : 'Drag sideways to aim. Drag down and flick up to swing.', learn = save.good < 3 || (S.badRun || 0) >= 2; let t = learn ? how : ''; // until three good swings, and again after two bad ones
-    if (c && S.state === 'address') { const up = S.pin.h - S.at.y, n = U.n(Math.abs(up) / YD); t = putt ? (S.read?.text || '') + (small ? '' : ' · Green speed ' + Phys.stimp().toFixed(1)) : learn && S.lie === 'tee' ? how : `${lieDetail()}${n > 1 ? `, plays ${n} ${save.units === 'm' ? (n > 1 ? 'metres' : 'metre') : 'yards'} ${up > 0 ? 'uphill' : 'downhill'}` : ''}`; } $('hint').textContent = t; if (S.state === 'address') S.free = null; score();
+    if (c && S.state === 'address') { const up = S.pin.h - S.at.y, n = U.n(Math.abs(up) / YD); t = putt ? (S.read?.text || '') + (small ? '' : ' · Green speed ' + Phys.stimp().toFixed(1)) : learn && S.lie === 'tee' ? how : `${lieDetail()}${n > 1 ? `, plays ${n} ${save.units === 'm' ? (n > 1 ? 'metres' : 'metre') : 'yards'} ${up > 0 ? 'uphill' : 'downhill'}` : ''}`; }
+    if ($('hint').textContent !== t) { $('hint').textContent = t; S.free = null; }
   }
   function score() {
     $('ballMap').hidden = $('turnBadge').hidden = !(onCourse() && round?.players);
@@ -1955,9 +2047,13 @@ window.startGame = async progress => {
   }
 
   /* ---------------------------------------------------------------- loop */
-  const stand = matt.stand(); let prev = performance.now(), fpsT = 0, fpsN = 0, fpsC = 0, headroom = 0;
+  const stand = matt.stand(); let prev = performance.now(), fpsT = 0, fpsN = 0, fpsC = 0, headroom = 0, lockedFrames = 0;
   function updateGolfer(dt) {
-    if (!matt.group.visible) return; const { top: TOP, hit: HIT, end: END } = matt.T; matt.update(dt); const at = cam.position; if (S.state === 'title') { const w = window.Wardrobe; matt.group.rotation.y = .205 + (w?.turn(dt) || 0); matt.group.position.set(0, S.at.y, 0); matt.smile = damp(matt.smile, .8 + .054 * Math.sin(matt.time * .82), 4, dt); const to = at.clone().sub(matt.group.position).applyAxisAngle(UP, -matt.group.rotation.y); w?.look(to); matt.pose(stand, { lookAt: to, lookW: 1 }); w?.after(matt); return; }
+    if (!matt.group.visible) {
+      if (S.state === 'title') window.Wardrobe?.turn(dt);
+      return;
+    }
+    const { top: TOP, hit: HIT, end: END } = matt.T; matt.update(dt); const at = cam.position; if (S.state === 'title') { const w = window.Wardrobe; matt.group.rotation.y = .205 + (w?.turn(dt) || 0); matt.group.position.set(0, S.at.y, 0); matt.smile = damp(matt.smile, .8 + .054 * Math.sin(matt.time * .82), 4, dt); const to = at.clone().sub(matt.group.position).applyAxisAngle(UP, -matt.group.rotation.y); w?.look(to); matt.pose(stand, { lookAt: to, lookW: 1 }); w?.after(matt); return; }
     if (S.state === 'address' || S.state === 'load') { if (S.ease) { S.pose = damp(S.pose, 0, 9, dt); if (S.pose < .004) { S.pose = 0; S.ease = false; } } else if (!meter) S.pose = 0; const t = matt.time % 9, w = smoothstep(t, 5.6, 6.1) * (1 - smoothstep(t, 7.4, 8.0)), wag = putting() ? 0 : Math.max(0, Math.sin((t - 2) * 3.1)) * (t > 2 && t < 4.05 ? 1 : 0) * .035, far = putting() ? S.goalD : 60; matt.smile = damp(matt.smile, .1, 3, dt); const settle = matt.sample(S.pose * TOP + (S.pose ? 0 : wag));
       if (!S.pose && !putting()) {
         const sway = Math.sin(t * 2.25);
@@ -2024,27 +2120,41 @@ window.startGame = async progress => {
     const o = S.at, off = Math.hypot(cp.x - o.x, cp.z - o.z) > 22, c = ball ? V(ball.p.x, top(ball.p.x, ball.p.z), ball.p.z) : S.state === 'fly' ? V(cl.x, top(cl.x, cl.z), cl.z) : V(o.x, o.y, o.z); W.focus(off ? c : V(o.x, o.y, o.z), S.state === 'fly' ? 60 : off ? 22 : S.state === 'title' ? 7 : 12); W.ringDim = S.state === 'flight' || S.state === 'result'; W.update(dt, cam, S.wind); if (Q.reflect) W.grounds.mirror(cam, dpr); rain.update(dt, cam, S.wind); grid?.update(dt); if ((S.snd = (S.snd || 0) + dt) > .5) { S.snd = 0; sounds(); } grade.uniforms.t.value = (grade.uniforms.t.value + 1.7) % 97; R.getDrawingBufferSize(tm.uniforms.res.value); tm.uniforms.w.value = (putting() ? 2.4 : 5.5) * dpr; pm.uniforms.h.value = innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2)); renderScene(dt);
   }
   function loop(now) {
-    requestAnimationFrame(loop); if (document.hidden || S.state === 'load') { prev = now; return; } const raw = (now - prev) / 1000; prev = now; frame(clamp(raw, .001, .12));
-    // Paused tabs and long browser stalls must not permanently blur the next hole.
-    if (raw > .4 || !(save.quality === 'auto' || Q.ultra)) return;
+    requestAnimationFrame(loop);
+    if (document.hidden || S.state === 'load') { prev = now; return; }
+    const raw = (now - prev) / 1000;
+    // The menu and its animated golfer stay responsive. A paused round only
+    // needs an occasional background frame, never a quality adjustment.
+    if (dialogOpen && S.state !== 'title' && !playback && raw < 1/15) return;
+    prev = now;
+    if (W.pendingSky && (S.state === 'title' || (S.state === 'address' && !drag && !meter))) W.useSky();
+    frame(clamp(raw, .001, .12));
+    if (dialogOpen || raw > .4 || !(save.quality === 'auto' || Q.ultra)) return;
     fpsT += raw; fpsN++;
+    if (Math.abs(raw - 1/30) < .001) lockedFrames++;
     if (fpsT < 2.5) return;
-    const fps = fpsN / fpsT;
-    fpsT = fpsN = 0;
+    const fps = fpsN / fpsT, capped = lockedFrames > .92 * fpsN;
+    fpsT = fpsN = lockedFrames = 0;
     if (++fpsC < 2) return;
-    headroom = fps >= 56 ? headroom + 1 : 0;
+    // A steady 30 Hz presentation cap cannot be improved by blurring the game.
+    headroom = fps >= 56 || capped ? headroom + 1 : 0;
+    if ((S.state !== 'address' && S.state !== 'title') || meter || drag || playback) return;
     const before = resolution;
-    if (fps < 42) {
+    if (fps < 42 && !capped) {
       if (dpr > 1) resolution = Math.max(1, dpr * .84);
       else {
         if (W.blades.length && (S.thin || 1) > .125) {
-          S.thin = W.thin = (S.thin || 1) * .5;
-          W.blades.forEach(b => { b.geometry.instanceCount = b.geometry.instanceCount * .5 | 0; });
+          S.thin = (S.thin || 1) * .5;
+          grassDensity(W, S.thin);
         }
         if (fps < 28 && dpr > .65) resolution = Math.max(.65, dpr * .85);
       }
-    } else if (headroom >= 4 && resolution < targetScale && S.state === 'address' && !meter && !drag && !dialogOpen) {
-      // Recover in small increments, exclusively between shots.
+    } else if (headroom >= 2 && S.thin < 1 && dpr >= 1) {
+      // Restore inexpensive grass detail before the extra supersampling.
+      S.thin = Math.min(1, S.thin * 2);
+      grassDensity(W, S.thin);
+      headroom = 0;
+    } else if (headroom >= 4 && resolution < targetScale) {
       resolution = Math.min(targetScale, resolution * 1.08);
       headroom = 0;
     }
@@ -2057,7 +2167,15 @@ window.startGame = async progress => {
     const scene = W.scene, tick = () => new Promise(r => setTimeout(r, 0)); await alive(); if (drawn !== losses) { drawn = losses; World.redraw(R); await setSky(); }
     await precompile(scene, cam, comp.renderTarget2, true); report(.4);
     const tex = new Set(); scene.traverse(o => { for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k]?.isTexture) tex.add(m[k]); for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) tex.add(u.value); } });
-    let i = 0; for (const t of tex) { R.initTexture(t); if (++i % 3 === 0) { report(.4 + .5 * i / tex.size); await tick(); } }
+    // Yield for expensive uploads only. Most textures are already resident on hole changes.
+    let i = 0, start = performance.now();
+    for (const t of tex) {
+      R.initTexture(t); i++;
+      if (performance.now() - start < 5) continue;
+      report(.4 + .5 * i / tex.size);
+      await (window.scheduler?.yield?.() ?? tick());
+      start = performance.now();
+    }
     const was = []; scene.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); frame(.001); for (const [o, v, c] of was) { o.visible = v; o.frustumCulled = c; }
     if (drawn !== losses && (warm.again = (warm.again || 0) + 1) < 4) return warm(report); /* reset meanwhile: once more */ warm.again = 0; report(1); snapCam = true;
   }
@@ -2076,9 +2194,15 @@ window.startGame = async progress => {
     if (R.shadowMap.enabled) scene.traverse(o => { if (!o.isMesh || !o.castShadow) return; for (const m of [].concat(o.material)) {
       const id = (o.customDepthMaterial?.uuid || '') + m.uuid + (o.isSkinnedMesh ? 's' : o.isInstancedMesh ? 'i' : ''); if (seen.has(id)) continue; seen.add(id);
       const d = o.customDepthMaterial || new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); Object.assign(d, { side: m.shadowSide ?? FLIP[m.side], alphaMap: m.alphaMap, alphaTest: m.alphaToCoverage ? .5 : m.alphaTest, map: m.map, displacementMap: m.displacementMap, displacementScale: m.displacementScale });
-      let p; if (o.isSkinnedMesh) { p = new THREE.SkinnedMesh(o.geometry, d); p.bind(o.skeleton, o.bindMatrix); } else if (o.isInstancedMesh) { p = new THREE.InstancedMesh(o.geometry, d, o.count); Object.assign(p, { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor, morphTexture: o.morphTexture }); } else p = new THREE.Mesh(o.geometry, d);
+      let p; if (o.isSkinnedMesh) { p = new THREE.SkinnedMesh(o.geometry, d); p.bind(o.skeleton, o.bindMatrix); } else if (o.isInstancedMesh) { p = new THREE.InstancedMesh(o.geometry, d, 0); Object.assign(p, { count: o.count, instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor, morphTexture: o.morphTexture }); } else p = new THREE.Mesh(o.geometry, d);
       p.morphTargetInfluences = o.morphTargetInfluences; p.receiveShadow = o.receiveShadow; proxies.add(p); } });
-    if (!env) scene.environment = P.env ??= new THREE.PMREMGenerator(R).fromScene(new THREE.Scene(), 0, .1, 50).texture; const fog = scene.fog;
+    if (!env) {
+      // Only the mapping and height affect the shader. A placeholder matching
+      // the 256px PMREM avoids filtering an empty sky on the first visit.
+      P.env ??= Object.assign(new THREE.Texture({ width: 768, height: 1024 }), { mapping: THREE.CubeUVReflectionMapping });
+      scene.environment = P.env;
+    }
+    const fog = scene.fog;
     try {
       R.setRenderTarget(target); jobs.push(R.compileAsync(scene, c)); scene.fog = null; if (proxies.children.length) jobs.push(R.compileAsync(proxies, c, scene)); scene.fog = fog; // three draws shadows with the scene's lights but no fog
       if (post) { const on = comp.passes.filter(p => p.enabled), quad = new THREE.PlaneGeometry(); for (const p of on) { if (p instanceof THREE.OutputPass) continue; const s = new THREE.Scene(), ms = new Set(); for (const k in p) for (const m of [].concat(p[k])) if (m?.isShaderMaterial) ms.add(m); for (const m of ms) s.add(new THREE.Mesh(quad, m)); R.setRenderTarget(p === on.at(-1) ? null : target); if (ms.size) jobs.push(R.compileAsync(s, c)); } } // the last pass draws to the screen
@@ -2093,7 +2217,7 @@ window.startGame = async progress => {
     const a = rect('caption'), b = rect('call'); c.hidden = innerHeight < 520 || ($('call').classList.contains('on') && a.bottom > b.top && a.top < b.bottom);
   }
   function caption(who, text) { const c = $('caption'); clearTimeout(caption.t); if (!text || !save.talk) { c.classList.remove('on'); c.textContent = ''; return; } c.innerHTML = `${who ? `<b>${esc(who)}</b> ` : ''}${esc(text)}`; c.classList.add('on'); seatCaption(); caption.t = setTimeout(() => c.classList.remove('on'), clamp(text.length * 75, 2200, 8000)); }
-  async function voices() { if (!save.talk) { window.Commentary?.enable?.(false); window.Commentary?.stop?.(); caption(); return; } try { if (!window.Commentary) await loadScript('js/commentary.js', true); if (!save.talk) return Commentary.enable(false); syncCommentator(); Commentary.onCaption = caption; Commentary.volume?.(save.volume); Commentary.enable?.(true); Commentary.preload?.(onCourse() ? 'course' : 'range', round?.id); } catch { } }
+  async function voices() { if (!save.talk) { window.Commentary?.enable?.(false); window.Commentary?.stop?.(); caption(); return; } try { if (!window.Commentary) await loadScript('js/commentary.js', true); if (!save.talk) return Commentary.enable(false); syncCommentator(); Commentary.onCaption = caption; Commentary.volume?.(save.volume); Commentary.enable?.(true); if (S.state === 'title') Commentary.prime(); else Commentary.preload(onCourse() ? 'course' : 'range', round?.id); } catch { } }
   /** test hook: play the next shot with the suggested club, aim and power; putts are read properly */
   function autoplay(err = 0) {
     if (S.state !== 'address') return false; place(); if (onCourse() && putting()) { let dir = heading(S.at, S.pin), d = S.goalD + .3; for (let i = 0; i < 9; i++) { const { v, w } = Phys.putt(d, dir), b = new Phys.Ball({ x: S.at.x, y: S.at.y + Phys.R, z: S.at.z }, v, w, site), f = head(heading(S.at, S.pin)); b.state = 'roll'; let off = null, run = 0; for (let n = 0; n < 900 && b.state === 'roll'; n++) { b.step(.033); const x = b.p.x - S.at.x, z = b.p.z - S.at.z, s = x * f.x + z * f.z; run = Math.max(run, s); if (off == null && s >= S.goalD) off = x * -f.z + z * f.x; } if (off == null) off = (b.p.x - S.at.x) * -f.z + (b.p.z - S.at.z) * f.x; dir -= Math.atan2(off, S.goalD) / rad * .9; d *= clamp((S.goalD + .35) / Math.max(run, .2), .5, 1.8); } S.aim = dir; place(); S.out = null; down(Math.min(1.12, d / S.range)); S.out = { dist: d * (1 + gauss() * .03 * err), face: gauss() * .4 * err, aim: dir }; }

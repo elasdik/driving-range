@@ -12,6 +12,44 @@ const args = process.argv.slice(2), url = args.find(a => /:/.test(a)) || pathToF
       worn: () => p.evaluate(() => { const m = GAME.matt, on = []; m.group.traverse(o => { if (o.visible && /^(wear|hat)-/.test(o.name)) on.push(o.name); }); return { on, polo: m.mesh.shirt.visible, shorts: m.mesh.shorts.visible }; }), shot: async n => { if (process.env.SHOTS) { await p.waitForTimeout(700); await p.screenshot({ path: path.join(process.env.SHOTS, `wardrobe-${n}.jpg`), quality: 90 }); } }, close: () => c.close() };
   };
   const wardrobe = l => l.filter(u => /wardrobe/.test(u)), heavy = l => l.filter(u => /data\/wardrobe/.test(u)), parts = {
+    async covers() {
+      for (const touch of [false, true]) {
+        const v = await visit({}, touch ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : undefined);
+        await v.start(); await v.open(); await v.tab('covers');
+        const p = v.p, active = () => p.getAttribute('[data-cover][aria-pressed=true]', 'data-cover');
+        assert.equal(await active(), 'match');
+        const count = () => p.evaluate(() => Bag.sample().geometry.drawRange.count);
+        const shell = await count();
+        for (const style of ['penguin', 'wolfpack']) {
+          await v.pick('[data-cover=' + style + ']');
+          assert.equal(await active(), style);
+          assert.equal(await p.evaluate(() => Bag.sample().parent === GAME.stage && !GAME.matt.group.visible), true);
+          assert.equal(await count() > shell, style === 'penguin');
+          assert.equal(await p.evaluate(() => Bag.group.penguin), style === 'penguin');
+          await v.shot(style + (touch ? '-phone' : ''));
+          await p.locator('.glass').press('ArrowRight');
+          await p.waitForFunction(() => Bag.sample().rotation.y > .26);
+          if (style === 'penguin') await v.shot('penguin-turn' + (touch ? '-phone' : ''));
+          await p.locator('.glass').press('ArrowLeft');
+          await p.waitForFunction(() => Math.abs(Bag.sample().rotation.y) < .03);
+        }
+        await v.tab('shirt');
+        assert.equal(await p.evaluate(() => GAME.matt.group.visible && !Bag.sample().parent), true);
+        await v.start(); await v.open(); await v.tab('covers');
+        assert.equal(await active(), 'wolfpack');
+        await p.click('.wear [data-act=profileBack]'); await p.click('[data-act=profileGear]');
+        assert.equal(await p.inputValue('#setCovers'), 'wolfpack');
+        await p.selectOption('#setCovers', 'penguin');
+        assert.match(await p.textContent('.gear figcaption'), /Penguin headcovers/);
+        await v.shot('bag-' + (touch ? 'phone' : 'desktop'));
+        await p.click('#saveGear'); await p.click('[data-act=profileDress]'); await v.tab('covers');
+        assert.equal(await active(), 'penguin');
+        await v.pick('[data-cover=match]');
+        assert.equal(await active(), 'match');
+        assert.deepEqual(v.errors, []); await v.close();
+      }
+      console.log('Headcover preview, selection and restore passed');
+    },
     async pieces() { // nothing extra for the classic outfit, then every style, colour and logo of every piece
       const v = await visit({}); await v.start(); assert.deepEqual(wardrobe(v.asked), [], 'his classic outfit loads no wardrobe files'); assert.deepEqual((await v.worn()).on, []); await v.p.click('#title [data-open=help]'); await v.p.waitForSelector('#panel .fine'); const fine = await v.p.textContent('#panel .fine:last-of-type'); for (const s of ['Not affiliated with Pebble Beach Company', 'Not affiliated with NC State University or Titleist']) assert.equal(fine.split(s).length, 2, s + ' once in the credits'); await v.p.click('#panel [data-act=close]'); await v.open(); await v.shot('open');
       const seen = {}; for (const [tab, styles] of await v.p.evaluate(() => Object.entries(Wardrobe.KINDS).map(([k, d]) => [k, Object.keys(d.styles)]))) {
@@ -49,5 +87,5 @@ const args = process.argv.slice(2), url = args.find(a => /:/.test(a)) || pathToF
         const g = await v.p.locator('.glass').boundingBox(), before = await v.p.evaluate(() => GAME.matt.group.rotation.y); await v.p.mouse.move(g.x + g.width * .3, g.y + 60); await v.p.mouse.down(); await v.p.mouse.move(g.x + g.width * .7, g.y + 60, { steps: 5 }); await v.p.mouse.up(); await v.p.waitForFunction(b => Math.abs(GAME.matt.group.rotation.y - b) > .5, before); assert.deepEqual(v.errors, []); await v.close();
       } console.log('phone ok', JSON.stringify(all));
     } };
-  try { for (const k of only.length ? only : ['pieces', 'saved', 'play', 'phone', 'small']) await parts[k](); } finally { await b.close(); }
+  try { for (const k of only.length ? only : ['pieces', 'saved', 'play', 'phone', 'small', 'covers']) await parts[k](); } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

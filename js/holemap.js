@@ -67,10 +67,21 @@ function paint(site, w, h, u, zoom, v) {
 }
 
 const cache = new WeakMap(); // site -> painted maps by size; only the markers are drawn each time
+function prepare(canvas, site, zoom) {
+  const w = canvas.width, h = canvas.height, css = canvas.clientWidth || 150;
+  const u = w / css * clamp(css / 150, .72, 1.35), key = [zoom, w, h, u.toFixed(2), root.HoleMap.season?.key].join();
+  let all = cache.get(site);
+  if (!all) cache.set(site, all = new Map());
+  if (!all.has(key)) {
+    if (all.size > 5) all.clear();
+    const v = fit(site, w, h, u, zoom);
+    all.set(key, { v, u, img: paint(site, w, h, u, zoom, v) });
+  }
+  return all.get(key);
+}
 /** o: pin, ball, shots, aim, live, zoom ('green' for the putting close-up). The caller sets canvas.width and height (css size x pixel ratio); marker sizes follow the css width. */
 function draw(canvas, site, { pin, ball, shots = [], aim, live, zoom, players, seat, color = '#fff' } = {}) {
-  const w = canvas.width, h = canvas.height, css = canvas.clientWidth || 150, u = w / css * clamp(css / 150, .72, 1.35), key = [zoom, w, h, u.toFixed(2), root.HoleMap.season?.key].join(); let all = cache.get(site); if (!all) cache.set(site, all = new Map()); let m = all.get(key);
-  if (!m) { if (all.size > 5) all.clear(); const v = fit(site, w, h, u, zoom); all.set(key, m = { v, img: paint(site, w, h, u, zoom, v) }); }
+  const m = prepare(canvas, site, zoom), { u } = m, { width: w, height: h } = canvas;
   const g = canvas.getContext('2d'), P = (x, z) => [(x - m.v.x0) / m.v.mpp, (z - m.v.z0) / m.v.mpp], disc = (p, r) => { g.beginPath(); g.arc(p[0], p[1], r, 0, 6.2832); }, INK = 'rgba(12,26,18,.62)';
   const path = (pts, col, wd, dash = []) => { if (pts.length < 2) return; g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...p)); g.strokeStyle = INK; g.lineWidth = wd + 1.5 * u; g.setLineDash([]); if (!dash.length) g.stroke(); g.strokeStyle = col; g.lineWidth = wd; g.setLineDash(dash); g.stroke(); g.setLineDash([]); };
   g.lineJoin = g.lineCap = 'round'; g.drawImage(m.img, 0, 0);
@@ -104,5 +115,5 @@ function draw(canvas, site, { pin, ball, shots = [], aim, live, zoom, players, s
     g.restore();
   }
 }
-root.HoleMap = { draw };
+root.HoleMap = { prepare, draw };
 })(globalThis);

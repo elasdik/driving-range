@@ -86,7 +86,7 @@ const S = {
   clap(n = 1) { const t = now(); for (let i = 0; i < 150 * n; i++) { const u = Math.random(), at = t + u * 2.6, g = .10 * Math.sin(Math.min(1, u * 1.25) * Math.PI) + .01; hiss(at, rnd(.012, .03), rnd(900, 2300), 1.6, g); } } };
 function ambience() {
   amb = ctx.createGain(); amb.gain.value = .5; amb.connect(out); const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain(); s.buffer = noise; s.loop = true; b.type = 'lowpass'; b.frequency.value = 420; g.gain.value = .030; l.frequency.value = .11; lg.gain.value = .014; l.connect(lg).connect(g.gain); s.connect(b).connect(g).connect(amb); s.start(); l.start();
-  const live = () => ctx.state === 'running' && document.visibilityState === 'visible', often = (f, a, b) => { const go = () => { const k = live() ? f() || 1 : 1; setTimeout(go, rnd(a, b) * k); }; setTimeout(go, rnd(a, b) * .5); }, sea = () => on.scene === 'course', park = () => on.scene === 'park';
+  const live = () => vol > 0 && ctx.state === 'running' && document.visibilityState === 'visible', often = (f, a, b) => { const go = () => { const k = live() ? f() || 1 : 1; setTimeout(go, rnd(a, b) * k); }; setTimeout(go, rnd(a, b) * .5); }, sea = () => on.scene === 'course', park = () => on.scene === 'park';
   often(() => { const t = now() + .05, p = pan(rnd(-.9, .9)), f = rnd(2300, 4300), n = 1 + (Math.random() * 5 | 0), k = Math.random(), g = rnd(.012, .045) * (1 - .75 * on.rain) * (sea() ? .7 : 1); for (let i = 0; i < n; i++) tone(t + i * rnd(.11, .16), rnd(.05, .12), f * (k < .5 ? 1 : 1 + i * .05), g, 'sine', f * rnd(.75, 1.35), p); return (api.dusk ? 2.4 : 1) * (1 + 2 * on.rain); }, 700, 4200);
   often(() => { if (api.dusk && !on.rain && !(park() && Math.random() < .5)) { const t = now(); for (let i = 0; i < 7; i++) tone(t + i * .045, .028, 4550, .010, 'sine', 4500, amb); } }, 650, 900);
   often(() => { if (on.scene !== 'range' || on.rain > .7) return; const t = now(), p = pan(Math.random() < .5 ? -.8 : .8); hiss(t, .03, 1700, 1.2, .07, 'bandpass', 1700, p); tone(t, .05, 1500, .02, 'triangle', 1100, p); }, 6000, 17000); // others hitting balls
@@ -97,13 +97,14 @@ function ambience() {
 }
 /** continuous water, wind in the trees and far traffic, made the first time it is needed */
 function beds() {
-  if (!ctx || !bed && !on.surf && !on.rain && on.scene !== 'park') return; wash ??= water(7);
-  bed ??= { creek: loop(wash, amb, ['highpass', 710], ['lowpass', 3550]), surf: loop(wash, amb, ['lowpass', 520]), rain: loop(wash, amb, ['highpass', 700], ['lowpass', 7500]), low: loop(wash, amb, ['bandpass', 260]), trees: loop(wash, amb, ['highpass', 500], ['lowpass', 3200]), road: loop(wash, amb, ['highpass', 70], ['lowpass', 190]), drops: loop(water(6, 260), amb) };
+  if (!ctx || !vol || !bed && !on.surf && !on.rain && on.scene !== 'park') return; wash ??= water(7);
+  bed ??= { creek: loop(wash, amb, ['highpass', 710], ['lowpass', 3550]), surf: loop(wash, amb, ['lowpass', 520]), rain: loop(wash, amb, ['highpass', 700], ['lowpass', 7500]), low: loop(wash, amb, ['bandpass', 260]), trees: loop(wash, amb, ['highpass', 500], ['lowpass', 3200]), road: loop(wash, amb, ['highpass', 70], ['lowpass', 190]) };
+  if (on.rain && !bed.drops) bed.drops = loop(water(6, 260), amb);
   fade(bed.creek, on.scene === 'park' ? on.creek * .17 : 0);
-  fade(bed.surf, on.scene === 'course' ? .12 * on.surf : 0); fade(bed.rain, .13 * on.rain); fade(bed.low, .07 * on.rain); fade(bed.drops, .07 * on.rain); const park = on.scene === 'park'; fade(bed.trees, park ? .04 : 0); fade(bed.road, park ? .035 : 0);
+  fade(bed.surf, on.scene === 'course' ? .12 * on.surf : 0); fade(bed.rain, .13 * on.rain); fade(bed.low, .07 * on.rain); if (bed.drops) fade(bed.drops, .07 * on.rain); const park = on.scene === 'park'; fade(bed.trees, park ? .04 : 0); fade(bed.road, park ? .035 : 0);
 }
 const set = (k, v) => { if (v === on[k] || v && Math.abs(v - on[k]) < .03) return; on[k] = v; beds(); };
-const api = { start, samples, creek: v => set('creek', v), dusk: false, volume(v) { vol = v; if (out) fade(out.gain, v, .03); },
+const api = { start, samples, creek: v => set('creek', v), dusk: false, volume(v) { vol = v; if (out) { fade(out.gain, v, .03); beds(); } },
   surf: v => set('surf', v), rain: v => set('rain', v), scene: v => set('scene', v) }; // surf is only heard on the course; safe to call every frame
 for (const k in S) api[k] = (...a) => { if (ctx && ctx.state === 'running' && vol > 0) S[k](...a); };
 window.Sound = api;

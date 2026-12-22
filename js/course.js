@@ -37,7 +37,7 @@ const COURSES = [
   { id: 'beachwood', name: 'Beachwood Golf Club', short: 'Beachwood', place: 'North Myrtle Beach, South Carolina', note: '18 holes through Carolina pines, with a double dogleg on 14 and a long par 3 to finish', credit: 'Beachwood Golf Club scorecard. Course map © OpenStreetMap contributors (ODbL). USGS 3DEP and USDA NAIP. Some tees and fairway edges are estimated.', tees: ['blue', 'white', 'gold', 'black', 'red'],
     card: [[5, 15, 527, 504, 475, 469, 443], [4, 11, 366, 344, 326, 275, 270], [4, 5, 396, 374, 352, 273, 267], [3, 9, 172, 147, 129, 111, 88], [4, 3, 391, 371, 333, 292, 247], [4, 1, 402, 387, 369, 295, 287], [4, 17, 343, 324, 304, 276, 264], [3, 7, 187, 169, 152, 130, 125], [5, 13, 546, 510, 494, 474, 404], [4, 18, 328, 305, 294, 245, 237], [4, 2, 404, 352, 335, 321, 297], [4, 16, 360, 341, 319, 304, 251], [4, 14, 397, 377, 357, 339, 272], [5, 4, 575, 549, 523, 465, 455], [3, 8, 199, 180, 159, 152, 147], [4, 12, 386, 361, 339, 317, 286], [5, 10, 488, 463, 438, 406, 395], [3, 6, 224, 193, 180, 107, 101]] }];
 const list = COURSES.map(({ card, tees, teeNames, names, ...c }) => ({ ...c, tees: tees.map((key, i) => ({ key, name: teeNames?.[key] || key[0].toUpperCase() + key.slice(1), total: card.reduce((s, r) => s + r[i + 2], 0) })), holes: card.map(([par, hcp, ...y], i) => ({ n: i + 1, par, hcp, ...(names && { name: names[i] }), yards: Object.fromEntries(tees.map((k, j) => [k, y[j]])) })) }));
-const cache = {}, clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** base64 zlib -> bytes */
 async function unpack(s) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); }
@@ -45,7 +45,7 @@ async function unpack(s) { const b = atob(s), a = new Uint8Array(b.length); for 
 function heights(b, w, h, q, base) { const n = w * h, v = new Int32Array(n), H = new Float32Array(n); for (let j = 0, i = 0; j < h; j++) for (let x = 0; x < w; x++, i++) { v[i] = ((b[i] | b[i + n] << 8) << 16 >> 16) + (x ? v[i - 1] : 0) + (j ? v[i - w] : 0) - (x && j ? v[i - w - 1] : 0); H[i] = base + v[i] * q; } return H; }
 const undiff = (b, w, h) => { for (let j = 0; j < h; j++) for (let i = 3; i < w * 3; i++) b[j * w * 3 + i] += b[j * w * 3 + i - 3]; return b; };
 
-async function fetchData(key) { if (!root.COURSE_DATA?.[key]) await root.loadScript('js/data/course-' + key + '.js'); const d = root.COURSE_DATA[key]; delete root.COURSE_DATA[key]; return d; }
+async function fetchData(key) { if (!root.COURSE_DATA?.[key]) await root.loadScript('js/data/course-' + key + '.js', true); const d = root.COURSE_DATA[key]; delete root.COURSE_DATA[key]; return d; }
 // The renderer and the ball use the same deck, including arched spans.
 const deckHeight = ({ ya, yb, rise = 0 }, t) => ya + (yb - ya) * t + 4 * rise * t * (1 - t);
 async function build(key) {
@@ -58,13 +58,30 @@ async function build(key) {
   // Catmull-Rom through the 1 m samples, so slopes are continuous and a putt never feels the grid. G holds d/dx, d/dz of the last call.
   const wx = new Float64Array(8), wz = new Float64Array(8), G = [0, 0];
   const weights = (t, w) => { const a = t * t, b = a * t; w[0] = (-b + 2 * a - t) / 2; w[1] = (3 * b - 5 * a + 2) / 2; w[2] = (-3 * b + 4 * a + t) / 2; w[3] = (b - a) / 2; w[4] = (-3 * a + 4 * t - 1) / 2; w[5] = (9 * a - 10 * t) / 2; w[6] = (-9 * a + 8 * t + 1) / 2; w[7] = (3 * a - 2 * t) / 2; };
+  // Building the terrain asks only for heights, five per vertex. At grid
+  // crossings the cubic reduces to a single sample or one interpolated row.
+  function row(r, i) {
+    return wx[0] * H[r + Math.max(0, i - 1)] + wx[1] * H[r + i] +
+      wx[2] * H[r + i + 1] + wx[3] * H[r + Math.min(hw - 1, i + 2)];
+  }
   function height(x, z) {
+    const u = clamp((x - X0) / hres, 0, hw - 1.0001), v = clamp((z - Z0) / hres, 0, hh - 1.0001);
+    const i = u | 0, j = v | 0, r = j * hw;
+    if (u === i && v === j) return H[r + i];
+    if (u !== i) weights(u - i, wx);
+    if (v === j) return row(r, i);
+    weights(v - j, wz);
+    const prev = Math.max(0, j - 1) * hw, last = Math.min(hh - 1, j + 2) * hw;
+    if (u === i) return wz[0] * H[prev + i] + wz[1] * H[r + i] + wz[2] * H[r + hw + i] + wz[3] * H[last + i];
+    return wz[0] * row(prev, i) + wz[1] * row(r, i) + wz[2] * row(r + hw, i) + wz[3] * row(last, i);
+  }
+  function heightAndSlope(x, z) {
     const u = clamp((x - X0) / hres, 0, hw - 1.0001), v = clamp((z - Z0) / hres, 0, hh - 1.0001), i = u | 0, j = v | 0; weights(u - i, wx); weights(v - j, wz); let h = 0, gx = 0, gz = 0;
     for (let b = 0; b < 4; b++) { const r = clamp(j + b - 1, 0, hh - 1) * hw; let s = 0, e = 0; for (let a = 0; a < 4; a++) { const k = H[r + clamp(i + a - 1, 0, hw - 1)]; s += wx[a] * k; e += wx[a + 4] * k; } h += wz[b] * s; gx += wz[b] * e; gz += wz[b + 4] * s; }
     G[0] = gx / hres; G[1] = gz / hres; return h;
   }
   function type(x, z) { const a = (x - X0) / res, b = (z - Z0) / res, c = codes[clamp(Math.floor(b), 0, th - 1) * tw + clamp(Math.floor(a), 0, tw - 1)]; return (a < 0 || b < 0 || a >= tw || b >= th) && c !== 6 ? 'ob' : TYPES[c]; }
-  const bridges = d.bridges || [];
+  const bridges = d.bridges || [], hole = d.hole;
   function deck(x, z) {
     for (const bridge of bridges) {
       const { a, b, w, ya, yb, rise } = bridge, dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
@@ -76,7 +93,7 @@ async function build(key) {
     return null;
   }
   /** what a ball meets: the turf, or the water surface (height() is the bed there) */
-  function ground(x, z) { if (bridges.length) { const b = deck(x, z); if (b) return b; } const t = type(x, z); if (t === 'water') return { h: waterY(x, z), nx: 0, ny: 1, nz: 0, type: t }; const h = height(x, z), l = Math.hypot(G[0], 1, G[1]); return { h, nx: -G[0] / l, ny: 1 / l, nz: -G[1] / l, type: t }; }
+  function ground(x, z) { if (bridges.length) { const b = deck(x, z); if (b) return b; } const t = type(x, z); if (t === 'water') return { h: waterY(x, z), nx: 0, ny: 1, nz: 0, type: t }; const h = heightAndSlope(x, z), l = Math.hypot(G[0], 1, G[1]); return { h, nx: -G[0] / l, ny: 1 / l, nz: -G[1] / l, type: t }; }
   // Locate clubhouse footprints in the local coordinates of each hole. Use the
   // same improved roof height for the renderer and for obstacle collisions.
   const hall = { 'augusta-1': [75, 8], 'augusta-9': [-110, -441], 'bryan-18': [-102, -425] }[d.id];
@@ -85,7 +102,7 @@ async function build(key) {
     const z = b.p.reduce((a, p) => a + p[1], 0) / b.p.length;
     return Math.hypot(x - hall[0], z - hall[1]) < 4 ? { ...b, clubhouse: true, h: Math.max(8.2, b.h) } : b;
   });
-  return { id: d.id, course: true, sea, ponds: d.ponds || [], bridges, region: d.region || 'coast', waterY, X0, Z0, W, D, height, type, ground, smooth, hole: d.hole, pin: k => { const p = d.hole.pins[(k || 0) % d.hole.pins.length]; return { x: p[0], z: p[1], h: height(p[0], p[1]) }; },
+  return { id: d.id, course: true, sea, ponds: d.ponds || [], bridges, region: d.region || 'coast', waterY, X0, Z0, W, D, height, type, ground, smooth, hole, pin: k => { const p = hole.pins[(k || 0) % hole.pins.length]; return { x: p[0], z: p[1], h: height(p[0], p[1]) }; },
     codes, tw, th, res, H, hw, hh, hres, trees: d.trees, buildings, geo: d.geo, macro: rgb && { w: d.macro.w, h: d.macro.h, rgb: undiff(rgb, d.macro.w, d.macro.h) } };
 }
 /** surrounding country, geographic (row 0 north, samples at cell centres); colour is stored at half size, 6 bits */
@@ -96,7 +113,25 @@ async function buildFar(key) {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const u = clamp((i - .5) / 2, 0, cw - 1.001), v = clamp((j - .5) / 2, 0, cw - 1.001), a = u | 0, b = v | 0, s = u - a, t = v - b, o = b * cw + a; for (let k = 0; k < 3; k++) { const q = k * m + o; rgb[(j * w + i) * 3 + k] = 4 * ((cb[q] * (1 - s) + cb[q + 1] * s) * (1 - t) + (cb[q + cw] * (1 - s) + cb[q + cw + 1] * s) * t); } }
     return { e0: l.e0, n0: l.n0, res: l.res, w, h, H: heights(hb, w, h, l.q, 0), rgb }; })) };
 }
-const once = (key, f) => cache[key] ??= f(key).catch(e => { delete cache[key]; throw e; });
+// Active scenes hold their own site. Keep just a few decoded holes for
+// backtracking and next-hole prefetch. Pending requests must never be evicted.
+// Node's offline tools load the data via require(), which only runs each file once.
+const pending = new Map(), recent = new Map(), limit = typeof document === 'undefined' ? Infinity : 4;
+function once(key, buildSite) {
+  if (recent.has(key)) {
+    const item = recent.get(key);
+    recent.delete(key); recent.set(key, item);
+    return item;
+  }
+  if (pending.has(key)) return pending.get(key);
+  const promise = buildSite(key).then(site => {
+    recent.set(key, promise);
+    if (recent.size > limit) recent.delete(recent.keys().next().value);
+    return site;
+  }).finally(() => pending.delete(key));
+  pending.set(key, promise);
+  return promise;
+}
 const api = { TYPES, list, deckHeight, credit: list[0].credit, load: (id, n) => once(id + '-' + n, build), far: id => list.find(c => c.id === id)?.far ? once(id + '-far', buildFar) : Promise.resolve(null) };
 if (typeof module !== 'undefined') module.exports = api; else root.Course = api;
 })(globalThis);

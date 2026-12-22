@@ -4,6 +4,8 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const up = V(0, 1, 0), clamp = THREE.MathUtils.clamp;
 function batch(world, geometry, count) {
   const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ roughness: .89 }), count);
+  // Compile the colored instancing shader before the first divot.
+  if (count) mesh.setColorAt(0, new THREE.Color());
   mesh.receiveShadow = true;
   mesh.count = 0;
   mesh.frustumCulled = false;
@@ -307,6 +309,12 @@ class Grounds {
     if (dpr < .95) { u.waterHeight.value = -1e4; return; }
     if (t < (this.refresh || 0)) return;
     this.refresh = t + (w.q.ultra && w.q.msaa ? .05 : .13);
+    // Test full pond bounds, including wide water with both banks offscreen.
+    this.waterFrustum.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    if (!this.bounds.some(box => this.waterFrustum.intersectsBox(box))) {
+      u.waterHeight.value = -1e4;
+      return;
+    }
     const a = cam.position, dir = cam.getWorldDirection(V());
     let height = -1e4, best = w.q.ultra ? 240 : 155;
     for (const q of this.shore || []) {
@@ -355,6 +363,15 @@ class Grounds {
     w.uni.mirrorMap = { value: this.rt.texture };
     w.uni.mirrorVP = { value: new THREE.Matrix4() };
     w.uni.waterHeight = { value: -1e4 };
+    this.waterFrustum = new THREE.Frustum();
+    this.vp = new THREE.Matrix4();
+    const p = s.POND;
+    this.bounds = p ? [new THREE.Box3(V(p.x - 1.35*p.rx, p.y - 1, p.z - 1.35*p.rz),
+      V(p.x + 1.35*p.rx, p.y + 1, p.z + 1.35*p.rz))] : s.ponds.map(({ p, y }) => {
+      const box = new THREE.Box3(), point = V();
+      for (const [x, z] of p) box.expandByPoint(point.set(x, y, z));
+      return box.expandByScalar(1);
+    });
     this.shore = s.POND ? [s.POND] : s.ponds.flatMap(o => o.p.filter((_, i) => i % 3 === 0).map(([x,z]) => ({ x,z,y:o.y })));
   }
   gallery(on) {

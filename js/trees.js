@@ -22,9 +22,9 @@ function join(p, which, r) { // draws the pictures of p.far or p.near together; 
 function load(region, near, bare, r) {
   const p = pack(region), raw = () => window.TREE_PACK[region], part = (k, f) => p['_' + k] ??= f().catch(e => { p['_' + k] = null; console.warn('no trees: ' + region + ' ' + k, e); });
   const far = part('far', async () => { await file(`js/data/trees-${region}.js`); const d = raw().far; p.far.img = await pics(d.img); d.names.forEach((n, i) => Object.assign(d.shapes[n], { name: n, col: i * 4 % d.cols, row: i * 4 / d.cols | 0 })); join(p, 'far', r); Object.assign(p, { cols: d.cols, rows: d.rows, barks: d.barks, shapes: d.shapes }); d.img = null; });
-  const close = near && part('near', async () => { await far; await file(`js/data/trees-${region}-${near}.js`); const d = raw()[near]; p.near.img = await pics(d.img); for (const n in d.geo) { const S = p.shapes[n]; S.geo = build({ ...S, ...d.shapes?.[n] }, await inflate(d.geo[n])); await new Promise(ok => setTimeout(ok)); } // one at a time, so nothing stalls
+  const close = near && part('near', async () => { await Promise.all([far, file(`js/data/trees-${region}-${near}.js`)]); const d = raw()[near]; p.near.img = await pics(d.img); for (const n in d.geo) { const S = p.shapes[n]; S.geo = build({ ...S, ...d.shapes?.[n] }, await inflate(d.geo[n])); await new Promise(ok => setTimeout(ok)); } // one at a time, so nothing stalls
     join(p, 'near', r); Object.assign(p.near, { cols: d.cols, rows: d.rows, barks: d.barks, part: near }); d.img = d.geo = null; });
-  const off = bare && region !== 'coast' && part('bare', async () => { await Promise.all([far, close]); await file(`js/data/trees-${region}-bare.js`); const d = raw().bare; for (const k of ['far', 'near']) if (p[k].img && p[k].part !== 'palm') { p[k].extra = await pics(d[k]); join(p, k, r); } });
+  const off = bare && region !== 'coast' && part('bare', async () => { await Promise.all([far, close, file(`js/data/trees-${region}-bare.js`)]); const d = raw().bare; for (const k of ['far', 'near']) if (p[k].img && p[k].part !== 'palm') { p[k].extra = await pics(d[k]); join(p, k, r); } });
   return Promise.all([far, close, off]).then(() => p);
 }
 async function inflate(s) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); return new Uint8Array(await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); }
@@ -139,22 +139,25 @@ class Grove {
   constructor(w, region) {
     this.w = w; this.region = region; this.lists = []; this.p = pack(region); const u = w.uni.tree3 ??= { value: new THREE.Vector4() }; u.value.set(0, 0, -2, -1); this.near = reach(w); this.group = new THREE.Group(); w.scene.add(this.group); this.farM = farMaterial(w, this.p); if (this.near) this.nearM = nearMaterials(w, this.p); this.stub(); this.ready = this.fetch();
   }
-  async fetch() { await this.load(this.w.season.key); if (!this.w.dead) this.grow(); }
+  async fetch() { await this.load(this.w.season.key); if (!this.w.dead) { this.loaded = true; this.grow(); } }
   /** the files a season needs */
   load(season) { return load(this.region, this.near && (this.near.part || 'near'), /fall|winter/.test(season), this.w.r); }
   /** empty stand-ins with the real materials, so the shaders compile while the pictures are on their way */
   stub() { this.stubs = [this.sprite([])]; if (this.nearM) { const at = Object.fromEntries([['position', 3], ['aDir', 4], ['aNrm', 4], ['normal', 4], ['uv', 2], ['aux', 4]].map(([k, n]) => [k, new THREE.BufferAttribute(new Float32Array(n * 3), n)])); this.stubs.push(this.model({ at, index: new THREE.BufferAttribute(new Uint16Array(3), 1) }, 1, true)); } this.group.add(...this.stubs); }
   /** list: {kind, x, z, h height, w crown width if known, t brightness, y foot and yaw if they are set}; shade: they throw a painted shadow and turn into models near by */
-  add(list, shade = true) { this.lists.push({ list, shade }); if (this.p.shapes) this.grow(); }
+  add(list, shade = true) { this.lists.push({ list, shade }); if (this.loaded) this.grow(); }
   grow() {
     const p = this.p, L = this.w.season; if (!p.shapes) return; this.stubs?.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); this.stubs = null; this.farM.userData.uni.grid.value.set(p.cols, p.rows); if (this.nearM && p.near.cols) { const u = this.nearM[0].userData.uni; u.cells.value.set(p.near.cols, p.near.rows); u.barks.value = p.near.barks; }
     this.sprites?.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); this.sprites = []; this.shades = []; this.trees = [];
+    // Share immutable source geometry, never a different hole's instance batches.
+    this.shapes = Object.fromEntries(Object.entries(p.shapes).map(([name, shape]) => [name, { ...shape }]));
+    this.by = []; this.qx = this.qz = 1e9;
     for (const { list, shade } of this.lists) { const T = list.map(t => this.dress(t, L)); if (!T.length) continue; const m = this.sprite(T); Object.assign(m.userData, { x: 1e9, z: 1e9, step: shade ? 20 : 120 }); this.group.add(m); this.sprites.push(m); if (shade) { this.shades.push({ geo: m.geometry, tex: p.far.T0, cols: p.cols, rows: p.rows }); this.trees.push(...T); } }
     if (this.near && p.near.cols) this.raise(); this.px = this.pz = 1e9;
   }
   /** which shape a tree is and what it wears: always the same for the same tree */
   dress(t, L) {
-    const sp = Season.species(L, t), S = this.p.shapes, j = hash(t.x, t.z, 5), want = t.w ? t.w / t.h : 0; let best = null, m = 1e9; sp.shapes.forEach((n, i) => { const q = S[n], d = q && (want ? Math.abs(Math.log(want / q.w)) : 0) + hash(t.x, t.z, 11 + i) * .30; if (d < m) { m = d; best = q; } }); best ??= S[[hash(t.x, t.z, 12) < .5 ? 'hw1' : 'hw2', 'shr1', Object.keys(S)[0]].find(n => S[n] && (n !== 'shr1' || t.kind === 2))];
+    const sp = Season.species(L, t), S = this.shapes, j = hash(t.x, t.z, 5), want = t.w ? t.w / t.h : 0; let best = null, m = 1e9; sp.shapes.forEach((n, i) => { const q = S[n], d = q && (want ? Math.abs(Math.log(want / q.w)) : 0) + hash(t.x, t.z, 11 + i) * .30; if (d < m) { m = d; best = q; } }); best ??= S[[hash(t.x, t.z, 12) < .5 ? 'hw1' : 'hw2', 'shr1', Object.keys(S)[0]].find(n => S[n] && (n !== 'shr1' || t.kind === 2))];
     const h = t.h * (.96 + .08 * j), wide = want ? Math.max(.72, Math.min(1.4, want * t.h / (best.w * h))) : .9 + .2 * j, v = .85 + .3 * hash(t.x, t.z, 7);
     return { S: best, x: t.x, z: t.z, y: (t.y ?? this.w.site.height(t.x, t.z)) - Math.min(.23, .035 + h * .006), h, wide, yaw: t.yaw ?? hash(t.x, t.z, 6) * 6.2832, tone: t.t ?? 1, seed: j, a: sp.a, b: sp.b, late: sp.late || 0, hold: sp.hold || 0, bark: this.p.barks[best.bark].map(c => c * v), litter: sp.litter || 0, hue: sp.hue || 0, r: Math.max(1, best.w * h * wide * .62) };
   }
@@ -172,7 +175,7 @@ class Grove {
   }
   /** one mesh per shape and distance, all empty until update() fills them */
   raise() {
-    this.meshes?.forEach(m => m.removeFromParent()); this.meshes = []; const cap = [96, 112, this.near.n]; for (const S of new Set(this.trees.map(t => t.S))) { S.mesh = null; if (!S.geo) continue; S.mesh = S.geo.map((q, i) => this.model(q, cap[i], false)); S.cast = this.model(S.geo[this.near.shade], 96, true); S.cast.onBeforeShadow = () => { S.cast.geometry.instanceCount = S.cast.userData.n; }; S.cast.onBeforeRender = () => { S.cast.geometry.instanceCount = 0; }; this.meshes.push(...S.mesh, S.cast); } /* cast: only seen by the sun */ if (this.meshes.length) this.group.add(...this.meshes); for (const t of this.trees) { t.r3 = t.h * .55 + t.r; t.d = t.gone = 0; t.on = false; } this.qx = this.qz = 1e9;
+    this.meshes?.forEach(m => { m.removeFromParent(); m.geometry.dispose(); }); this.meshes = []; const cap = [96, 112, this.near.n]; for (const S of new Set(this.trees.map(t => t.S))) { S.mesh = null; if (!S.geo) continue; S.mesh = S.geo.map((q, i) => this.model(q, cap[i], false)); S.cast = this.model(S.geo[this.near.shade], 96, true); S.cast.onBeforeShadow = () => { S.cast.geometry.instanceCount = S.cast.userData.n; }; S.cast.onBeforeRender = () => { S.cast.geometry.instanceCount = 0; }; this.meshes.push(...S.mesh, S.cast); } /* cast: only seen by the sun */ if (this.meshes.length) this.group.add(...this.meshes); for (const t of this.trees) { t.r3 = t.h * .55 + t.r; t.d = t.gone = 0; t.on = false; } this.qx = this.qz = 1e9;
   }
   /** each frame: models for the trees near the camera, fewer cards with distance. A tree that comes in range turns from picture to model in a third of a second, dot by dot. One that stands between the camera and the ball gives way */
   update(cam, dt = .016) {

@@ -34,9 +34,30 @@ const CLOUD = 'float cloudAt(vec2 p){ if (cloud <= 0.) return 0.; vec2 q = p + t
 /** a golf ball's dimples as a normal map over the sphere's own uv: rows of dimples, fewer towards the poles */
 function dimples() {
   const w = 512, h = 256, d = .19, R0 = d * .47, PI = Math.PI, H = new Float32Array(w * h), o = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) { const lat = ((y + .5) / h - .5) * PI, sl = Math.sin(lat), cl = Math.cos(lat), i0 = Math.round((lat + PI / 2) / d); for (let x = 0; x < w; x++) { const lon = (x + .5) / w * 2 * PI; let best = 9;
-    for (let i = i0 - 1; i <= i0 + 1; i++) { const la = i * d - PI / 2; if (la < -PI / 2 || la > PI / 2) continue; const n = Math.max(1, Math.round(2 * PI * Math.cos(la) / d)), off = (i & 1) * .5, k = Math.round(lon / (2 * PI) * n - off); for (let j = k - 1; j <= k + 1; j++) { const c = sl * Math.sin(la) + cl * Math.cos(la) * Math.cos(lon - (j + off) / n * 2 * PI); best = Math.min(best, Math.acos(Math.min(1, c))); } }
-    H[y * w + x] = best < R0 ? (1 - (best / R0) ** 2) ** 1.5 : 0; } }
+  // A row's nearest dimple longitude depends only on the column. Reuse it
+  // across scanlines, and take the angle only for pixels inside a dimple.
+  const rows = [], rim = Math.cos(R0);
+  for (let i = 0; i * d <= PI; i++) {
+    const la = i * d - PI / 2, c = Math.cos(la), n = Math.max(1, Math.round(2 * PI * c / d)), off = (i & 1) * .5;
+    const lonCos = new Float64Array(w);
+    for (let x = 0; x < w; x++) {
+      const lon = (x + .5) / w * 2 * PI, k = Math.round(lon / (2 * PI) * n - off);
+      lonCos[x] = Math.cos(lon - (k + off) / n * 2 * PI);
+    }
+    rows.push({ s: Math.sin(la), c, lonCos });
+  }
+  for (let y = 0; y < h; y++) {
+    const lat = ((y + .5) / h - .5) * PI, sl = Math.sin(lat), cl = Math.cos(lat), i0 = Math.round((lat + PI / 2) / d);
+    const first = Math.max(0, i0 - 1), last = Math.min(rows.length - 1, i0 + 1);
+    for (let x = 0; x < w; x++) {
+      let best = rim;
+      for (let i = first; i <= last; i++) {
+        const row = rows[i];
+        best = Math.max(best, sl * row.s + cl * row.c * row.lonCos[x]);
+      }
+      if (best > rim) H[y * w + x] = (1 - (Math.acos(Math.min(1, best)) / R0) ** 2) ** 1.5;
+    }
+  }
   for (let y = 0; y < h; y++) { const cl = Math.max(.08, Math.cos(((y + .5) / h - .5) * PI)); for (let x = 0; x < w; x++) { const k = y * w + x, dx = (H[y * w + (x + 1) % w] - H[y * w + (x + w - 1) % w]) / (4 * PI / w * cl), dy = (H[Math.min(h - 1, y + 1) * w + x] - H[Math.max(0, y - 1) * w + x]) / (2 * PI / h), s = .03, l = Math.hypot(dx * s, dy * s, 1); o.set([(dx * s / l * .5 + .5) * 255, (dy * s / l * .5 + .5) * 255, (1 / l * .5 + .5) * 255, 255], k * 4); } }
   const t = new THREE.DataTexture(o, w, h); t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
@@ -222,13 +243,43 @@ class World {
     this.scene.fog = new THREE.FogExp2(0xffffff, .0012);
   }
   /** skies are big, so each is fetched when first used: a light one to start, then (hd) a sharp one */
-  skyFor(k, hd = '') { return shared.sky[k + hd] ??= (async () => { await loadScript(`js/data/sky-${k}${hd}.js`); const t = tex(SKIES[k + hd].img, false); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; await t.ready; return t; })(); }
-  async sharpenSky() { const k = this.wanted; if (!this.q.msaa || this.r.capabilities.maxTextureSize < 8192) return; try { const t = await this.skyFor(k, '-hd'); if (this.wanted === k) this.skyMat.uniforms.map.value = t; } catch { } }
+  skyFor(k, hd = '') { return shared.sky[k + hd] ??= (async () => { await Boot.load(`js/data/sky-${k}${hd}.js`); const t = tex(SKIES[k + hd].img, false); t.wrapS = THREE.RepeatWrapping; t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; await t.ready; return t; })(); }
+  // Only the current HD sky needs a decoded bitmap and GPU texture. The
+  // smaller sky stays ready for changing weather and for the inactive range.
+  async sharpenSky() {
+    const k = this.wanted;
+    if (!k || this.dead || !this.q.msaa || this.r.capabilities.maxTextureSize < 8192) return;
+    const key = k + '-hd', old = shared.hd;
+    if (old && old !== key) {
+      const retired = shared.sky[old];
+      delete shared.sky[old];
+      retired?.then(t => { t.dispose(); t.image?.close?.(); }, () => {});
+    }
+    shared.hd = key;
+    const request = this.skyFor(k, '-hd');
+    try {
+      const t = await request;
+      if (shared.sky[key] === request && !this.dead && this.wanted === k) this.pendingSky = t;
+    } catch { if (shared.sky[key] === request) delete shared.sky[key]; }
+  }
+  useSky() {
+    if (this.pendingSky && shared.hd === this.wanted + '-hd') {
+      this.r.initTexture(this.pendingSky);
+      this.skyMat.uniforms.map.value = this.pendingSky;
+    }
+    this.pendingSky = null;
+  }
+  releaseSky() {
+    if (this.baseSky) this.skyMat.uniforms.map.value = this.baseSky;
+    this.pendingSky = null;
+  }
   setTime(k) { return this.setSky({ time: k, weather: 'partly', wet: 0 }); }
   async setSky({ time, weather, wet = 0 }) {
     const T = Weather.look(time, weather, wet, this.course), k = this.wanted = T.sky, air = this.season.air; for (const q of ['sat', 'power', 'env', 'fog']) T[q] *= air[q] || 1; T.con += air.con || 0; T.sun = T.sun.map((v, i) => v * (air.tint?.[i] || 1)); this.leaves?.light(T);
     const [sky] = await Promise.all([this.skyFor(k), this.grove.ready]); if (this.wanted !== k || this.dead) return;
     this.time = T; const S = SKIES[k], a = T.az * rad - (this.course ? this.site.geo.rot : 0), dir = V(Math.sin(a) * Math.cos(T.el * rad), Math.sin(T.el * rad), -Math.cos(a) * Math.cos(T.el * rad)), u = this.skyMat.uniforms, U = this.uni, hz = S.horizon.map((v, i) => v * T.tint[i] * T.skyGain);
+    this.pendingSky = null;
+    this.baseSky = sky;
     u.map.value = sky; u.rows.value = S.rows; u.off.value = S.sunU - (Math.atan2(dir.z, dir.x) / (2 * Math.PI) + .5); u.haze.value.setRGB(...hz.map(v => v * .95)); u.tint.value.setRGB(...T.tint); u.gain.value = T.skyGain; u.thick.value = S01(.0012, .0035, T.fog); if (ART.atmo) { u.sun.value.copy(dir); u.sunC.value.setRGB(...T.sun).multiplyScalar(Math.max(0, T.power - .8) / 3.5 * (T.shade ?? 1) * T.skyGain); } // rain and murk swallow the horizon
     this.scene.fog.color.setRGB(...hz.map(v => Math.min(1, v))); this.scene.fog.density = T.fog * (T.rain ? 1 : .75); if (this.seaMat) this.seaMat.uniforms.fogD.value = T.fog; this.sunDir = dir; U.sunDir.value.copy(dir); U.sunCol.value.setRGB(...T.sun).multiplyScalar(T.power); this.sun.color.setRGB(...T.sun); this.sun.intensity = T.power; this.r.toneMappingExposure = T.exp; U.shadeK.value = T.shade; U.cloud.value = T.cloud; U.wet.value = T.wet; U.dew.value = T.dew || 0;
     const ek = k + T.tint; if (!shared.env[ek]) { const s = new THREE.Scene(), m = this.skyMat.clone(); m.uniforms.map.value = sky; m.uniforms.off.value = S.sunU; m.uniforms.env.value = 1; m.uniforms.gain.value = 1; m.uniforms.thick.value = 0; m.uniforms.haze.value.setRGB(...S.horizon.map((v, i) => v * .95 * T.tint[i])); m.depthWrite = true; s.add(new THREE.Mesh(this.dome.geometry, m)); const p = new THREE.PMREMGenerator(this.r); shared.env[ek] = p.fromScene(s, .01, .1, 50).texture; p.dispose(); }

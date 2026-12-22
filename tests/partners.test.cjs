@@ -12,12 +12,14 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     const state = s => p.waitForFunction(s => GAME.S.state === s, s);
     const load = async () => {
       await p.goto(url);
-      await p.waitForFunction(() => window.GAME && window.Commentary?.ready('core') && !document.body.classList.contains('loading'), null, { timeout: 90000 });
+      await p.waitForFunction(() => window.GAME && window.Commentary?.ready('range') && !document.body.classList.contains('loading'), null, { timeout: 90000 });
+      assert.equal(await ev(() => Commentary.ready('core')), false, 'the menu defers shared recordings');
       await tap('#play button'); await p.waitForSelector('#playerCount');
       await ev(async () => {
         GAME.save.asked = true; GAME.save.wind = 'calm';
         const C = Commentary;
         await C.preload('course', 'bryan');
+        if (!C.ready('core')) throw Error('missing shared commentary');
         window.heard = [];
         const play = C.env.play;
         C.env.rnd = () => .01;

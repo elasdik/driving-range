@@ -47,7 +47,7 @@ function load(name) {
   if (packs()[name]) return Promise.resolve(true);
   if (!loading[name]) {
     const path = `js/data/voice-${name}.js`;
-    loading[name] = Promise.resolve().then(() => W.loadScript ? W.loadScript(path, true) : new Promise((ok, no) => {
+    loading[name] = Promise.resolve().then(() => W.loadScript ? W.loadScript(path, true, 'low') : new Promise((ok, no) => {
       if (!D) return no();
       const s = D.createElement('script'); s.src = path; s.onload = ok; s.onerror = no; D.head.append(s);
     })).then(() => !!packs()[name], () => false).finally(() => { delete loading[name]; });
@@ -56,10 +56,16 @@ function load(name) {
 }
 // mode: 'range', or 'course' with the course id as the second argument (a course id alone works too)
 const introPack = id => id === 'range' || OWN.includes(id) ? id : 'course';
-function preload(mode, course) {
+async function preload(mode, course) {
   const id = mode === 'course' ? course || st.course : mode;
-  const names = mode === 'range' ? ['range'] : mode ? [introPack(id), 'course', 'play', 'banter'] : [];
-  return Promise.all([...new Set([...names, 'core', 'bag'])].map(load));
+  // Send the greeting first. Keep only one large background download
+  // active so play and the next hole can share the connection.
+  const names = mode === 'range' ? ['range', 'core', 'bag'] :
+    mode ? [introPack(id), 'course', 'core', 'play', 'bag', 'banter'] : ['core', 'bag'];
+  for (const name of new Set(names)) {
+    if (!on) return;
+    await load(name);
+  }
 }
 
 /* ------------------------------------------------------------------ choosing */
@@ -221,7 +227,8 @@ const api = {
   enable(v) { on = !!v; if (!on) quiet(60); },
   volume(v) { vol = v; if (out) out.gain.value = v; },
   stop() { quiet(80); },
-  preload, ready: name => !!packs()[name || 'core'],
+  // Only the short welcome pack is needed before a mode is chosen.
+  prime: () => load('range'), preload, ready: name => !!packs()[name || 'core'],
   get busy() { return !!cur; },
   // returns true when something will be said
   say(event, info) {
@@ -232,7 +239,10 @@ const api = {
     if (event === 'welcome' || event === 'hole') {
       const range = event === 'welcome' && isRange({ mode: i.mode || (i.course ? 'course' : 'range') });
       const need = introPack(range ? 'range' : st.course);
-      preload(range ? 'range' : 'course');
+      // The course welcome precedes terrain loading. The hole event
+      // starts the remaining audio once the flyover can actually play.
+      if (range) preload('range');
+      else if (event === 'hole') preload('course');
       // A flyover can begin before a first download finishes. Keep the hole with
       // its greeting, but never announce it after a setup, a swing or a course change.
       if (event === 'welcome' && !api.ready(need)) {

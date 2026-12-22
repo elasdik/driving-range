@@ -68,6 +68,7 @@ const clubSets = {
   callaway: { name: 'Callaway', iron: 'Apex Ai200', putter: 'Odyssey Ai-ONE #1', stamp: 'Ai-ONE', accent: '#167c79', feel: 'Less speed lost on off-center hits', miss: .84, lift: 0 },
   taylormade: { name: 'TaylorMade', iron: 'P·790', putter: 'TP Soto', stamp: 'Soto', accent: '#257bbc', feel: 'Slightly higher iron shots', miss: 1, lift: .65 }
 };
+const headcovers = { match: 'Match bag', penguin: 'Penguin', wolfpack: 'NC State Wolfpack' };
 const bagStyles = {
   tour: ['Tour white', '#e4e3de', '#16171a', '#b5121b'],
   titleistBlack: ['Titleist Black', '#141517', '#08090b', '#f4f4f2'],
@@ -93,6 +94,7 @@ function equipment(data) {
   return {
     clubs: validKey(clubSets, data?.clubs, 'titleist'),
     bag: validKey(bagStyles, data?.bag, 'tour'),
+    covers: validKey(headcovers, data?.covers, 'match'),
     ball: validKey(balls, data?.ball, 'prov1')
   };
 }
@@ -152,6 +154,6 @@ function roster(storage, scores, main) {
   }), picks);
   return { add, find, list, persist, matt, clothing, hit, forRound };
 }
-const api = { controls, equipment, tuning, clubSets, bagStyles, balls, appearance, looks, roster, colors, distinct, required, KEY, outfits, top };
+const api = { controls, equipment, tuning, clubSets, bagStyles, headcovers, balls, appearance, looks, roster, colors, distinct, required, KEY, outfits, top };
 if (typeof module !== 'undefined') module.exports = api; else root.Players = api;
 })(globalThis);
