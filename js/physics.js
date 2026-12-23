@@ -31,12 +31,21 @@ const TURF = {}, COND = { wet: 0, rain: false, drag: 1, spin: 1 };
 /** wet -1 firm, 0 normal, 1 soft, 2 soaked. Rain thickens the drag and lubricates the face. {0, false} is the calibrated baseline. */
 // Gameplay presets in feet. These are course character, not measured daily readings.
 const GREEN_PACE = { augusta: 11.8, pebble: 11, champions: 10.8, bryan: 10, beachwood: 9.4, gillespie: 9.2, pine: 9.6, meadowlands: 10.4, national: 10.2, oaks: 10.5, crooked: 9.7 };
-function setConditions({ wet = 0, rain = false, course, greenSpeed = 0 } = {}) {
+function setConditions({ wet = 0, rain = false, course, greenSpeed = 0, season } = {}) {
   wet = Math.max(-1, Math.min(2, Math.round(wet))); Object.assign(COND, { wet, rain: !!rain, drag: rain ? 1.035 : 1, spin: rain ? .93 : 1 }); const [e, mu, soft, roll] = WET[wet];
+  COND.growth = wet * .44 + (season === 'winter' ? -.42 : season === 'spring' ? .25 : 0);
   COND.stimp = Math.max(7, Math.min(13, (greenSpeed || GREEN_PACE[course] || 10) * STIMP[wet] / 10));
   for (const k in BASE) { const t = { ...BASE[k] }; if (GRASS.has(k)) { t.e *= e; t.mu *= mu; t.soft *= soft; t.roll = k === 'green' ? stimpRoll(COND.stimp) : t.roll * roll; } TURF[k] = t; }
 }
 const GRASS = new Set(['fairway', 'tee', 'green', 'fringe', 'rough', 'ob', 'heavy']), stimp = () => COND.stimp; setConditions();
+
+/** Equivalent level distance in metres. A 45° descent gives one yard per yard
+ * of rise. On a putt, convert the rolling sphere's uphill work to flat roll.
+ * The club and power planner still simulates the actual terrain separately. */
+function playsLike(distance, rise, putt = false) {
+  const factor = putt ? G * 5 / 7 / TURF.green.roll : 1;
+  return Math.max(0, distance + rise * factor);
+}
 
 const HOLE = .054, CATCH = 1.63; // hole radius (m); fastest dead-centre ball that still drops (m/s, Holmes 1991)
 /** Average the stance plane over a club length, avoiding isolated bumps at the ball.
@@ -48,9 +57,27 @@ function stance(site, at, aim, lie, buried = 0) {
     const h = d => site.height(at.x + u * d, at.z + v * d);
     return Math.max(-.25, Math.min(.25, (h(.56) - h(-.56)) / 1.12));
   };
-  const grain = .5 + .27 * Math.sin(.58 * at.x + .24 * at.z) + .23 * Math.cos(.91 * at.z - .36 * at.x);
-  const depth = lie === 'rough' ? grain : lie === 'heavy' ? .45 + grain * .55 : 0;
-  return { up: rise(x, z), cross: rise(-z, x), depth, buried: lie === 'sand' ? buried : 0 };
+  const plane = { up: rise(x, z), cross: rise(-z, x), depth: 0, buried: 0 };
+  // Smooth patches in course coordinates. A saved ball or a scramble partner
+  // gets the same lie. Only the direction of play relative to the grain turns.
+  const limit = n => Math.max(-1, Math.min(1, n));
+  if (lie === 'rough' || lie === 'heavy') {
+    const depth = .5 + .27 * Math.sin(.58 * at.x + .24 * at.z) + .23 * Math.cos(.91 * at.z - .36 * at.x);
+    const direction = 2.8 * Math.sin(.08 * at.x + .043 * at.z) + 1.7 * Math.cos(.09 * at.z);
+    plane.depth = lie === 'heavy' ? .45 + depth * .55 : depth;
+    // Positive values resist the club. Grain is strongest directly against the swing.
+    plane.grass = {
+      grain: -Math.cos(a - direction),
+      growth: COND.rain || COND.wet === 2 ? 1 : limit(.55 * Math.sin(.18 * at.x - .13 * at.z) + .45 * Math.cos(.33 * at.z) + COND.growth),
+      thickness: limit(.6 * Math.sin(.63 * at.x + .47 * at.z) + .4 * Math.cos(.78 * at.x) + (lie === 'heavy' ? .65 : 0))
+    };
+  } else if (lie === 'sand') {
+    plane.buried = buried;
+    const wet = COND.rain || COND.wet === 2;
+    const patch = .55 * Math.cos(.58 * at.x) + .45 * Math.sin(.42 * at.z);
+    plane.sand = { wet, softness: wet ? .8 + .2 * patch : limit(patch + COND.wet * .65) };
+  }
+  return plane;
 }
 
 /** Rasterize the lee of each crown once per wind direction. Gusts are sampled along
@@ -213,14 +240,18 @@ const LIE = {
 function launch(id, o) {
   const [cs0, sm, la0, sp0, sl, attack, wood] = DELIVERY[id], power = Math.pow(Math.max(.03, o.power ?? 1), .72), pace = o.pace ?? 1, cs = cs0 * pace * power;
   const toe = o.toe || 0, hi = o.high || 0, ht = o.height || 0, fat = !wood && hi < 0 ? -hi : 0, thin = !wood && hi > 0 ? hi : 0;
-  const L = LIE[o.lie] || LIE.fairway, long = Math.max(0, Math.min(1, (48 - sl) / 33)), rnd = o.rng && L[4] ? k => (o.rng() + o.rng() - 1) * L[4] * k : () => 0; let lieV = 1 - (L[0] + (L[1] - L[0]) * long) * (1 + rnd(.8)), lieS = L[2] * (1 + rnd(.35));
+  const { up = 0, cross: bank = 0, depth = 0, buried = 0, grass, sand } = o.stance || {};
+  const resistance = grass ? .34 * grass.grain + .28 * grass.growth + .38 * grass.thickness : sand?.softness ?? 0;
+  const L = LIE[o.lie] || LIE.fairway, long = Math.max(0, Math.min(1, (48 - sl) / 33));
+  const scatter = L[4] * (1 + .2 * resistance + .24 * buried);
+  const rnd = o.rng && scatter ? k => (o.rng() + o.rng() - 1) * scatter * k : () => 0;
+  let lieV = 1 - (L[0] + (L[1] - L[0]) * long) * (1 + rnd(.8)), lieS = L[2] * (1 + rnd(.35));
   if ((o.lie === 'rough' || o.lie === 'ob') && o.rng && sl > 24 && o.rng() < .15) { lieV = 1.01; lieS = .5; } // flier: grass between face and ball, hardly any spin
   const splash = o.lie === 'sand' ? (1 - long) * Math.max(0, Math.min(1, (.85 - (o.power ?? 1)) / .45)) : 0; lieV *= 1 - .38 * splash; // a soft swing with a wedge from a bunker takes sand: high, short, and it needs a bigger swing
-  const { up = 0, cross: bank = 0, depth = 0, buried = 0 } = o.stance || {};
   const slope = Math.atan(up) / rad;
   const side = -Math.atan(bank) / rad * Math.min(.78, sl / 72);
-  lieV *= (1 - depth * (.035 + long * .10)) * (1 - buried * (.23 + .32 * long)) * (1 - Math.abs(up) * .22);
-  lieS *= (1 - depth * .23) * (1 - buried * .53);
+  lieV *= (1 - resistance * (sand ? .035 : .055)) * (1 - depth * (.035 + long * .10)) * (1 - buried * (.23 + .32 * long)) * (1 - Math.abs(up) * .22);
+  lieS *= (1 - resistance * .10) * (1 - depth * .23) * (1 - buried * .53);
   const gear = o.gear;
   const loss = (1 - .085 * toe * toe * (gear?.miss ?? 1)) * (wood ? 1 - .05 * hi * hi : (1 - .30 * fat ** 1.4) * (1 - .07 * thin * thin)), ball = cs * sm * loss * lieV, slow = 1 - Math.min(power, 1);
   let la = la0 + (1 - pace) * (wood ? 12 : 8) + slow * (wood ? 5 : 3) + ht * (wood ? 2.6 : 3.4) + (wood ? hi * 1.9 : -thin * 8 + fat * 1.5) + L[3] + 13 * splash + rnd(2), spin = sp0 * Math.pow(pace * power, .85) * (1 + ht * (wood ? .10 : .07)) * (wood ? 1 - hi * .17 : (1 - .35 * fat) * (1 - .18 * thin)) * lieS * COND.spin;
@@ -261,6 +292,6 @@ function need(id, site, from, aim, dist, opts = {}) {
 }
 /** A ball rolling so that it would travel dist metres on a flat green now; dir in degrees, 0 = -z, + = right. The caller makes the Ball and sets state = 'roll'. */
 function putt(dist, dir = 0) { const s = Math.sqrt(2 * TURF.green.roll * dist), v = v3(Math.sin(dir * rad) * s, 0, -Math.cos(dir * rad) * s); return { v, w: v3(v.z / R, 0, -v.x / R) }; }
-const api = { stance, windField, GREEN_PACE, MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
+const api = { stance, playsLike, windField, GREEN_PACE, MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
 if (typeof module !== 'undefined') module.exports = api; else root.Phys = api;
 })(globalThis);

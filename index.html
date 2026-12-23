@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -110,6 +110,39 @@
       </div>
     </div>
     <div id="aimBox">
+      <button id="lieBox" type="button" aria-haspopup="dialog" title="See how this lie affects the shot" hidden>
+        <span class="lieHead">
+          <svg viewBox="0 0 58 52" aria-hidden="true">
+            <defs>
+              <radialGradient id="lieShade" cx=".32" cy=".25" r=".75">
+                <stop stop-color="#fff"/><stop offset=".65" stop-color="#e6ece9"/><stop offset="1" stop-color="#92a7a6"/>
+              </radialGradient>
+              <pattern id="lieDimples" width="7" height="6" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1" fill="#687c78" opacity=".3"/>
+                <circle cx="5" cy="5" r="1" fill="#687c78" opacity=".3"/>
+              </pattern>
+              <clipPath id="lieCut"><rect width="58" height="42"/></clipPath>
+            </defs>
+            <ellipse cx="29" cy="43" rx="27" ry="6" fill="var(--turf)"/>
+            <ellipse cx="29" cy="42" rx="17" ry="3" fill="#081812" opacity=".52"/>
+            <path class="lieTee" d="M22 30h14l-5 6-1 8h-2l-1-8z" fill="#ffd84a"/>
+            <g clip-path="url(#lieCut)">
+              <g id="lieBall">
+                <circle cx="29" cy="26" r="15" fill="url(#lieShade)"/>
+                <circle cx="29" cy="26" r="14" fill="url(#lieDimples)"/>
+              </g>
+            </g>
+            <g class="lieGrass" fill="var(--tips)">
+              <path d="M5 43 1 31l7 8-1-18 6 16 5-11-2 14 10-9-5 14zm32 2-4-12 7 7 2-15 3 13 9-16-4 17 7-5-4 9z"/>
+              <path class="lieThick" d="M12 44 5 23l10 13 2-16 4 17 7-10-3 13 6-7 1 8 5-16 3 12 11-10-6 17z" fill="var(--turf)"/>
+            </g>
+            <path class="lieSand" fill="#ebce92" d="M2 43Q10 34 19 39T37 39Q49 34 56 43Q33 53 2 43"/>
+          </svg>
+          <span class="lieWords"><span class="lieTitle">Lie of Golf Ball</span><b id="lieSurface"></b><span id="lieEffect"></span></span>
+          <span class="lieArrow" aria-hidden="true">›</span>
+        </span>
+        <span id="lieFactors"></span>
+      </button>
       <div id="aimRow"><button id="aimL" aria-label="Aim left">&#9664;</button><button id="resetAim" title="Reset aim" aria-label="Reset aim"><b id="aimText">0&deg;</b><span id="aimNote">Aim</span></button><button id="aimR" aria-label="Aim right">&#9654;</button></div>
       <div class="wide pair"><button id="btnCam">Camera</button><button id="btnFlyover" title="Fly from the ball to the flag (F)" aria-keyshortcuts="F">Flyover</button></div>
       <button id="btnSwing" class="wide go">Swing</button>
@@ -151,6 +184,6 @@
 </section>
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=37"></script>
+<script src="js/boot.js?v=38"></script>
 </body>
 </html>

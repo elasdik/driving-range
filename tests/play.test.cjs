@@ -10,7 +10,11 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   const meter = async (at, power = .97) => { await address(); await p.waitForTimeout(300); await ev(([at, power]) => new Promise(ok => { const key = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); key(); const t = setInterval(() => { const m = GAME.meter; if (m?.phase === 1 && m.p > power) key(); if (m?.phase === 2 && GAME.S.dt >= at) { clearInterval(t); key(); ok(); } }, 1); }), [at, power]); await result(); return last(); };
 
   // data from the old version: a swing speed that no longer exists, and clubs that left the bag
-  await open(); await ev(() => localStorage.setItem('lojko-range-v1', JSON.stringify({ pace: .9, wind: 'off', assist: 'normal', bag: { '7i': { n: 2, carry: 280, off: 4, best: 141 }, LW: { n: 5, carry: 300, off: 9, best: 62 } }, bests: { ctp: 2.5 } }))); await open();
+  await open();
+  // Commentary loads after the title appears. Let it finish before navigating
+  // away so this deliberate reload cannot abort an in-flight script request.
+  await S(() => !!window.Commentary);
+  await ev(() => localStorage.setItem('lojko-range-v1', JSON.stringify({ pace: .9, wind: 'off', assist: 'normal', bag: { '7i': { n: 2, carry: 280, off: 4, best: 141 }, LW: { n: 5, carry: 300, off: 9, best: 62 } }, bests: { ctp: 2.5 } }))); await open();
   assert.deepEqual(await ev(() => [GAME.save.pace, GAME.save.reach, GAME.save.wind, Object.keys(GAME.save.bag).join(), GAME.save.bests.ctp]), [undefined, 1, 'calm', '7i', 2.5], 'old saves are migrated');
 
   /* ---- the range */

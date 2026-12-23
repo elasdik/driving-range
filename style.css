@@ -164,6 +164,65 @@ body:not(.small) #shape button.on{background:#f6f4e9;box-shadow:inset 0 -3px var
 body:not(.small) #monitor{background:var(--panel);outline:var(--edge);outline-offset:-1px;color:#fff;--soft:#c0d5ca;--line:#edf7ee35}
 body:not(.small) #meter{background:#0a231fd9}
 body:not(.small) #hint:not(:empty){font-weight:600;font-size:15px;background:#071f1acc;border-radius:5px;text-shadow:none;padding:5px 12px}
+/* Actual yardage stays yellow. The adjacent reading only compensates for slope. */
+#score #slopeDistance{background:#def0dd;color:#123c29;border-left:0}
+#slopeDistance span{color:#345b48}
+#slopeDistance b::before{display:inline-block;vertical-align:2px;font:600 .74em/1 Barlow,sans-serif;margin-right:3px}
+#slopeDistance[data-slope=up] b::before{content:"↑"}
+#slopeDistance[data-slope=down] b::before{content:"↓"}
+@media(max-width:950px){
+  body:not(.small) #score :is(div,button){padding-inline:9px}
+}
+@media(max-width:800px){
+  body:not(.small) #score :is(div,button){padding-inline:6px}
+  body:not(.small) #score b{font-size:23px}
+  body:not(.small) #shape button{padding-inline:5px;font-size:14px}
+}
+/* The ball illustration sinks into grass or sand along with the lie. */
+#aimBox{position:relative}
+#aimBox #lieBox{position:absolute;right:0;bottom:calc(100% + 8px);width:100%;padding:9px 12px;background:var(--panel);outline:var(--edge);outline-offset:-1px;color:var(--paper);text-align:left;--turf:#638e45;--tips:#abce67}
+#aimBox #lieBox:hover{background:#183f33}
+.lieHead{display:flex;align-items:center;gap:8px}
+.lieHead svg{flex:none;width:48px}
+.lieHead svg path[class]{display:none}
+#lieBox[data-lie=tee] .lieTee,#lieBox[data-lie=sand] .lieSand,#lieBox.thick .lieThick{display:block}
+#lieBox:not([data-lie=rough],[data-lie=heavy]) .lieGrass{display:none}
+#aimBox #lieBox.dry{--turf:#ae873f;--tips:#e3c171}
+#aimBox #lieBox[data-lie=sand]{--turf:#ba9559}
+#aimBox #lieBox[data-lie=path]{--turf:#a9acac}
+.lieWords{display:grid;gap:3px}
+.lieTitle{font-size:13px;color:var(--ball)}
+#lieSurface{font:700 24px/1 var(--num)}
+#lieEffect{font-size:14px;color:#d0e1d5;font-variant-numeric:tabular-nums}
+.lieArrow{position:absolute;top:6px;right:10px;color:var(--ball);font:600 19px/1 Barlow,sans-serif}
+#lieFactors:not(:empty){display:grid;margin-top:8px;border-top:var(--edge);padding-top:7px;gap:5px;font-size:14px}
+:is(#lieFactors,.lieRows)>span{display:flex;justify-content:space-between;gap:4px}
+:is(#lieFactors,.lieRows) b{font-weight:600}
+#lieFactors .slower{color:#ffcc91}#lieFactors .faster{color:#a8eab5}
+.lieRows{margin:5px 0 8px}.lieRows>span{border-top:1px solid var(--line);padding:5px 0}
+.lieRows .slower{color:#924612}.lieRows .faster{color:#17573c}
+.lieReport{display:grid;gap:4px;background:#103229;border-radius:7px;color:white;padding:14px 16px}
+.lieReport strong{color:var(--ball);font:700 23px/1.1 var(--num)}
+#panel:has(.lieReport){max-width:460px}
+#panelBody:has(.lieReport){gap:12px}
+#panelBody:has(.lieReport)>footer{padding-top:4px}
+@media(max-width:470px),(max-height:650px){
+  #panelBody:has(.lieReport){padding:14px;gap:9px;font-size:14px;line-height:1.25}
+  #panelBody:has(.lieReport) h2{font-size:29px}
+  #panelBody:has(.lieReport) .fine{font-size:13px}
+  .lieReport{padding:10px;gap:3px}.lieReport strong{font-size:19px}
+  .lieRows>span{padding:4px 0}
+}
+:is(.dragging,.tray,.flying) #lieBox{visibility:hidden}
+@media(max-width:900px){
+  #aimBox #lieBox{padding:9px}.lieHead{gap:6px}.lieHead svg{width:40px}#lieSurface{font-size:20px}
+}
+@media(max-height:665px){
+  #aimBox #lieFactors{display:none}
+  body:not(.small) #mapBox{max-width:calc((100dvh - 292px) * .53)}
+  body.touch:not(.small) #mapBox{max-width:calc((100dvh - 352px) * .53)}
+}
+@media(max-height:725px){.touch #aimBox #lieFactors{display:none}}
 /* The view takes the measuring gestures. Labels and the reticle never intercept a shot. */
 #rangefinder{position:fixed;inset:0;z-index:5;color:var(--paper);pointer-events:none;overflow:hidden;--inset:clamp(8px,2.3vmin,22px);--glass:#09241eee;--rim:1px solid #ffffff38}
 #scopeView{position:absolute;inset:0;touch-action:none;cursor:none;pointer-events:auto;outline:none;background:radial-gradient(ellipse at center,transparent 53%,#05181226 78%,#03120ee0 113%)}
@@ -370,6 +429,32 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
 .small.course:not(.flying) #monitor,.small #monitor.blank{display:none}
 .small #bottom{left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));grid-template-columns:minmax(0,1fr) 46px 46px minmax(74px,.55fr);gap:6px;align-items:stretch}
 .small :is(#aimBox,#aimBox .pair){display:contents}.small #aimBox .wide{grid-column:auto}
+.small #aimBox #lieBox{width:min(41vw,156px);bottom:calc(100% + 6px);padding:6px;line-height:1}
+.small #aimBox #lieFactors{display:none}
+.small .lieHead{gap:5px}.small .lieHead svg{width:31px}.small .lieWords{gap:2px}
+.small .lieTitle,.small #lieEffect{font-size:12px}.small #lieSurface{font-size:17px}.small .lieArrow{font-size:14px;right:6px;top:4px}
+@media(max-width:365px){
+  .small .lieHead svg{width:24px}.small #lieSurface{font-size:15px}.small #lieEffect{font-size:11px}
+}
+@media(orientation:landscape){
+  .small #aimBox #lieBox{bottom:54px;width:146px;padding:5px}
+  .small #mapBox{max-width:calc((100dvh - 200px) * .52)}
+  .small #score :is(div,button){padding-inline:6px}
+}
+@media(max-width:480px){
+  .small.course #score{display:grid;grid-template-rows:21px 21px;grid-auto-flow:column}
+  .small.course #btnHole{min-width:34px}
+  .small.course #score :is(div,button){padding:2px 6px;grid-row:1/3}
+  .small.course #score div:nth-child(2),.small.course #score div:nth-child(3){display:flex;align-items:center;justify-content:space-between;grid-row:auto;gap:3px;min-height:0;padding-block:0}
+  .small.course #score div:nth-child(-n+3) b{font-size:16px}
+  .small.course #slopeDistance span{font:600 12px/1 var(--num)}
+}
+@media(max-width:420px){
+  .small.course #score :is(div,button){padding-inline:4px}
+  .small.course #score #slopeDistance span{white-space:normal;text-wrap:balance;max-width:58px;font-size:11px;line-height:.95;justify-self:center}
+  .small.course #slopeDistance b{font-size:17px}
+  .small.course #wind{padding-inline:5px;gap:3px}.small.course #wind svg{width:14px;height:14px}
+}
 .small #meterBox{grid-column:1/-1;grid-row:1;width:100%;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px}
 .small #meter{order:3;flex:0 0 100%;height:26px}.small #meter span{line-height:26px}.small #feet span{font-size:15px;line-height:26px}
 .small #hint{font-size:13.5px;line-height:1.25;min-height:0;padding:4px 10px;background:rgba(16,35,27,.82);border-radius:6px;text-shadow:none}.small #hint:empty{display:none}
@@ -387,6 +472,14 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
 #tray #aimRow{display:grid;grid-template-columns:52px minmax(0,1fr) 52px;gap:6px;text-align:center}#tray #btnCam{background:rgba(246,245,239,.14);color:var(--paper)}
 .flying :is(#btnMore,#tray),.dragging #aimBack{visibility:hidden}
 @media(max-width:350px){.small #score :is(div,button){padding:4px 6px 3px}.small #score span,.small #wind small{font-size:10.5px}.small #wind{padding:0 7px}.small #clubNow b{font-size:17.5px}}
+@media(max-width:350px){
+  .small.course #top{gap:4px}
+  .small.course #score :is(div,button){padding-inline:3px}
+  .small.course #score span{font:600 11px/1.1 var(--num)}
+  .small.course #score #slopeDistance span{max-width:46px}
+  .small.course #score b,.small.course #score #slopeDistance b{font-size:16px}
+  .small.course #score div:nth-child(-n+3) b{font-size:14px}
+}
 @media(max-height:580px) and (orientation:portrait){#title h1{font-size:clamp(22px,8.6vw,32px);white-space:nowrap}#title h1 br,#title #play span{display:none}#title{padding-bottom:12px}}
 @media(orientation:landscape){
   .small #bottom{grid-template-columns:156px minmax(0,1fr) 46px 46px 96px;align-items:end}.small #meterBox{grid-column:2;grid-row:2}.small #btnMore{grid-column:3}.small #btnFlyover{grid-column:4}.small #aimBox #btnSwing{grid-column:5}
