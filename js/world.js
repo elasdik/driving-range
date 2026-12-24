@@ -3,7 +3,7 @@
 const ART = window.ART = Object.assign({ grass: 1, trees: 1, atmo: 1, ao: 1 }, window.ART || {}); const { tex } = Golf, V = (x, y, z) => new THREE.Vector3(x, y, z), rad = Math.PI / 180, hyp = Math.hypot, S01 = Range.smooth, v2 = (x, y) => new THREE.Vector2(x, y), v4 = (...a) => new THREE.Vector4(...a);
 // Kept for the life of the page so the next hole starts quickly. Materials are never disposed for the same reason: three.js drops a shader with its last user.
 const shared = { t: null, sky: {}, env: {}, pass: {}, far: {} };
-const TEE = { gray: 0x969a9c, orange: 0xee6919, black: 0x18191b, yellow: 0xffdf25, blue: 0x1f4fae, gold: 0xd9a520, white: 0xf4f4f0, green: 0x1f7a3d, red: 0xc3271f };
+const TEE = { ross: 0xc89a4b, burgundy: 0x80203c, astor: 0x138572, gray: 0x969a9c, orange: 0xee6919, black: 0x18191b, yellow: 0xffdf25, blue: 0x1f4fae, gold: 0xd9a520, white: 0xf4f4f0, green: 0x1f7a3d, red: 0xc3271f };
 // what js/data/textures.js (range and title) and textures-course.js (fetched when the course menu opens) hold; tools/bake_textures.py writes both
 const TEXKEYS = { range: ['turf', 'turfN', 'sand', 'sandN', 'concrete', 'concreteN', 'planks', 'planksN'], course: ['rock', 'rockN'] };
 /** runs a data script (once) and decodes its pictures into the waiting textures; a failed download leaves them blank rather than stalling the game */

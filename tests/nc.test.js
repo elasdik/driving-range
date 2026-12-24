@@ -16,12 +16,15 @@ const cards = {
   countryhills: [71, 5873, 5511, 5097, 4525],
   oldehomeplace: [72, 6470, 6041, 5239, 4430],
   tanglewood: [70, 7101, 6637, 6014, 5333, 5023],
+  raleigh: [71, 7394, 6848, 6411, 5685, 5037],
+  reynolds: [72, 6567, 6086, 5694, 4611],
+  astorcreek: [72, 6903, 6238, 5529, 4699, 3653],
   keithorange: [72, 6717, 6096, 5530, 5066],
   keithblack: [71, 6506, 5872, 5269, 4890],
   keithwhite: [71, 6471, 5816, 5265, 4912]
 };
 
-test('NC scorecards, assets and routing agree for every hole on all seven layouts', async () => {
+test('NC and Florida scorecards, assets and routing agree for every hole', async () => {
   const files = new Set(), greens = new Set();
   for (const [id, expected] of Object.entries(cards)) {
     const course = Course.list.find(c => c.id === id);
@@ -44,8 +47,39 @@ test('NC scorecards, assets and routing agree for every hole on all seven layout
       }
     }
   }
-  assert.equal(files.size, 99);
-  assert.equal(greens.size, 99);
+  assert.equal(files.size, 153);
+  assert.equal(greens.size, 153);
+});
+
+test('the two Tanglewood courses load separate terrain and scorecards', async () => {
+  const [championship, reynolds] = await Promise.all(['tanglewood', 'reynolds'].map(id => Course.load(id, 1)));
+  assert.notEqual(championship.H, reynolds.H);
+  assert.notDeepEqual(championship.hole.yards, reynolds.hole.yards);
+  assert.notDeepEqual(championship.geo, reynolds.geo);
+});
+
+test('Astor Creek uses named holes and palms with high crowns', async () => {
+  const course = Course.list.find(c => c.id === 'astorcreek');
+  assert.equal(new Set(course.holes.map(h => h.name).filter(Boolean)).size, 18);
+  assert.equal(course.holes[17].name, 'The Waldorf');
+  const s = await Course.load(course.id, 11);
+  assert.equal(s.region, 'range');
+  assert.ok(s.trees.filter(t => t[3] === 4).length >= 2);
+  const { crown } = require('../js/obstacles.js');
+  assert.equal(crown(4, 12, 6), 0);
+  assert.ok(crown(4, 12, 10) > 0);
+});
+
+test('Raleigh uses the selected tees for the handicap row on each nine', () => {
+  const course = Course.list.find(c => c.id === 'raleigh');
+  const { html } = require('../js/scorecard.js');
+  for (const [tee, second, sixteenth] of [['ross', 1, 6], ['burgundy', 1, 4], ['blue', 7, 2], ['white', 1, 2], ['black', 3, 12]]) {
+    const card = html({ course, tee });
+    const ranks = [...card.matchAll(/<tr class="sc-hcp">(.*?)<\/tr>/g)]
+      .flatMap(m => [...m[1].matchAll(/<td[^>]*>(\d+)<\/td>/g)].map(v => +v[1]));
+    assert.deepEqual([ranks[1], ranks[15]], [second, sixteenth], tee);
+    assert.deepEqual(ranks.sort((a, b) => a - b), Array.from({ length: 18 }, (_, i) => i + 1));
+  }
 });
 
 test('the turn at Keith Hills reuses terrain without overwriting the other round', async () => {
@@ -78,7 +112,8 @@ test('Blowing Rock keeps the Blue Ridge skyline, uphill 14th and downhill par th
 test('signature water carries appear along the playing line', async () => {
   for (const [id, n, metres] of [['blowingrock', 9, 40], ['countryhills', 18, 45],
     ['oldehomeplace', 16, 80], ['oldehomeplace', 17, 50], ['tanglewood', 5, 60],
-    ['keithorange', 9, 20], ['keithblack', 9, 65], ['keithwhite', 7, 50]]) {
+    ['raleigh', 6, 25], ['raleigh', 9, 35], ['reynolds', 8, 30], ['reynolds', 18, 60],
+    ['astorcreek', 18, 90], ['keithorange', 9, 20], ['keithblack', 9, 65], ['keithwhite', 7, 50]]) {
     const s = await Course.load(id, n), line = s.hole.line;
     let carry = 0;
     for (let j = 1; j < line.length; j++) {

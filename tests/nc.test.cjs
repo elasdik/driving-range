@@ -9,6 +9,9 @@ const rounds = [
   ['old home place walburg', 'oldehomeplace', 'gray', 17, 4],
   ['country hills brown summit', 'countryhills', 'white', 18, 5],
   ['tanglewood champions', 'tanglewood', 'gold', 14, 5],
+  ['tanglewood reynolds', 'reynolds', 'blue', 17, 3],
+  ['raleigh country club', 'raleigh', 'burgundy', 6, 3],
+  ['astor creek', 'astorcreek', 'black', 18, 4, 'The Waldorf'],
   ['keith hills', 'keithorange', 'orange', 10, 4, 'Black 1'],
   ['keith hills', 'keithblack', 'white', 10, 4, 'White 1'],
   ['keith hills', 'keithwhite', 'black', 10, 4, 'Orange 1'],
@@ -31,6 +34,10 @@ const rounds = [
     await p.waitForSelector('body:not(.loading) #play button', { timeout: 120000 });
     for (const [query, id, tee, hole, par, name] of rounds) {
       await p.tap('#play button');
+      if (id === 'tanglewood') {
+        await p.fill('#courseSearch', 'Tanglewood');
+        assert.deepEqual(await p.locator('#courses option').allTextContents(), ['Tanglewood Championship', 'Tanglewood Reynolds']);
+      }
       await p.fill('#courseSearch', query);
       const isKeith = id.startsWith('keith');
       assert.equal(await p.locator('#courses option').count(), isKeith ? 3 : 1, query);

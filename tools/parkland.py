@@ -28,7 +28,7 @@ def channels(streams, CREEKS, D5, wet, level, dem, PONDS, POOL=0):
             q &= ~wet; w = q & ((dem < ya + .02) | ((m > 0) & (dem < ya + .6))); wet |= w; level[q] = np.fmin(level[q], ya)
 
 def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, greens, shapes,
-               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None, origin='blue', arches=None, markers=None, protect_fringe=False):
+               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None, origin='blue', arches=None, markers=None, protect_fringe=False, region_name='piedmont', tree_points=None):
     E0, N1, GW, GH, DATUM = survey
     U0, V0, CW, CH = bounds
     D5 = lambda u, v, o=1: nd.map_coordinates(dem, [np.atleast_1d(v)*2-.5, np.atleast_1d(u)*2-.5], order=o, mode='nearest')
@@ -64,7 +64,10 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
     del sl
 
     # ---------- trees, roofs ----------
-    osm_b = raster(shapes['building'], GW, GH, same, 1, 2) > .4; near = unary_union([LineString(L).buffer(230) for L in holes.values()]); zone = raster([[('outer', np.array(near.exterior.coords))]], GW, GH, same, 1, 1) > .5
+    osm_b = raster(shapes['building'], GW, GH, same, 1, 2) > .4
+    # On split sites like Reynolds the two nines occupy separate parcels.
+    near = unary_union([LineString(L).buffer(230) for L in holes.values()])
+    zone = raster([[('outer', np.array(p.exterior.coords))] for p in getattr(near, 'geoms', [near])], GW, GH, same, 1, 1) > .5
     lb, nb = nd.label(morph(roof > 1, cv2.MORPH_CLOSE, 2) & zone & ~cv2.dilate(osm_b.astype(np.uint8), disk(3)).astype(bool))
     for i, sl in enumerate(nd.find_objects(lb), 1): # roofs the map lacks, from lidar roof returns
         m = morph(lb[sl] == i, cv2.MORPH_OPEN, 1); ar = m.sum()
@@ -92,7 +95,8 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
             if np.percentile(lum[sl], 25) > (118 if course == 'bryan' else 139): gone += 1; continue    # felled since the lidar flight
             g = ev[sl].mean(); keep.append((u, v, min(h, 38), min(7, .3 * h, max(r, .13 * h)), 2 if h < 3 else 1 if g > .5 else 3))
         print('trees', len(keep), 'of them pine', sum(k[4] == 1 for k in keep), 'felled', gone); return np.array(keep)
-    TREES = crowns(); lum1 = rgb1.mean(2); shade = cv2.dilate(((chm > 1.2) & (dw1 < 1.5)).astype(np.uint8), disk(3)) > 0   # crowns and the shadows round them
+    TREES = crowns() if tree_points is None else tree_points
+    lum1 = rgb1.mean(2); shade = cv2.dilate(((chm > 1.2) & (dw1 < 1.5)).astype(np.uint8), disk(3)) > 0   # crowns and the shadows round them
     own = raster([[('outer', np.array(LAND.exterior.coords))]], GW, GH, same, 1, 2) if boundary is None else boundary
     dense = morph(nd.gaussian_filter((cm > 3).astype('f4'), 4) > .55, cv2.MORPH_OPEN, 8); lw, _ = nd.label(dense); dense &= np.bincount(lw.ravel())[lw] > 1800   # real woods only: under the single trees the grass is mown
     thick = nd.gaussian_filter((dense | (raster([[('outer', np.array(p, float))] for p in NATIVE], GW, GH, same, 1, 2) > .5) | (dw1 > -1.8)).astype('f4'), 1)   # woods, unmown grass and the fringe of the water
@@ -165,7 +169,7 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
         mx, mz = np.meshgrid(np.arange(W) + .5 + X0, np.arange(D) + .5 + Z0); MU, MV = back_uv(mx, mz); ct = nd.map_coordinates(C, [(mz - Z0) / RES - .5, (mx - X0) / RES - .5], order=0, mode='nearest')
         mac = macro(np.stack([at(rgb1[..., k], MU, MV) for k in range(3)], -1), (at(shade.astype("f4"), MU, MV) < .5) & (at(bld.astype('f4'), MU, MV) < .1) & ~np.isin(ct, (WATER, PATH, SAND)) & (at(lum1, MU, MV) > 90))
         f = f'{OUT}/js/data/course-{course}-{n}.js'; gl = loc(gc); pins = [loc(p[:2]) for p in PINS[n]]
-        data = pack(f, f'{course}-{n}', X0, Z0, Hs, C, S, mac, sea=False, region='piedmont', ponds=ponds, bridges=bridges, trees=trees, buildings=bl, geo=dict(e=round(float(E0 + o[0]), 2), n=round(float(N1 - o[1]), 2), rot=round(rot, 6)),
+        data = pack(f, f'{course}-{n}', X0, Z0, Hs, C, S, mac, sea=False, region=region_name, ponds=ponds, bridges=bridges, trees=trees, buildings=bl, geo=dict(e=round(float(E0 + o[0]), 2), n=round(float(N1 - o[1]), 2), rot=round(rot, 6)),
             hole=dict(n=n, par=par, hcp=hcp, yards=yards, tees={c: rd(loc(spots[c])) for c in COL}, line=[rd(p) for p in line], green=dict(cx=round(float(gl[0]), 2), cz=round(float(gl[1]), 2), r=round(math.sqrt(gp.area / math.pi), 1)), pins=[rd(p) for p in pins]))
         out = [int(((C == k) & ~in_).sum()) for k in (FAIR, GREEN, TEE, SAND)]; on = (S['green'] > 0) & (np.hypot(xs - gl[0], zs - gl[1]) < 30); gs = np.hypot(*np.gradient(Hs))
         print(n, f'{W}x{D} {os.path.getsize(f) // 1024} KB (H {len(data["H"]) // 1024} codes {len(data["codes"]) // 1024} macro {len(data["macro"]["rgb"]) // 1024}) trees {len(trees)} bld {len(bl)} ponds {len(ponds)} bridges {len(bridges)}', 'card-measured', {c: round(yards[c] - path_len(spots[c], L) / YD, 1) for c in COL}, 'green slope %.3f max %.3f drop %.2f' % (gs[on].mean(), gs[on].max(), np.ptp(Hs[on])), 'pins', [round(float(p[2]), 3) for p in PINS[n]], 'tee %.1f green %.1f' % (Hs[-Z0, -X0], Hs[int(gl[1] - Z0), int(gl[0] - X0)]), 'cells over the border', out, flush=True)

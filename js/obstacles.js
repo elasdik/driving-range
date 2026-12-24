@@ -8,7 +8,9 @@ const KIND = [
   { name: 'cypress', base: .45, r: .46, max: 9, wide: .62, low: .4, trunk: .026, leaves: .3, branch: .2 },
   { name: 'pine', base: .55, r: .24, max: 6, wide: .4, low: .5, trunk: .018, leaves: .3, branch: .2 },
   { name: 'shrub', base: 0, r: .6, max: 2.5, wide: .3, low: .85, trunk: 0, leaves: 3.5, branch: .12 },
-  { name: 'broadleaf', base: .25, r: .3, max: 8, wide: .5, low: .7, trunk: .022, leaves: .45, branch: .18 }];
+  { name: 'broadleaf', base: .25, r: .3, max: 8, wide: .5, low: .7, trunk: .022, leaves: .45, branch: .18 },
+  { name: 'palm', base: .78, r: .21, max: 3.6, wide: .53, low: .45, trunk: .014, leaves: .45, branch: .07 },
+  { name: 'palmetto', base: .10, r: .48, max: 2.6, wide: .56, low: .58, trunk: .015, leaves: 2.8, branch: .08 }];
 const widest = (K, h) => Math.min(K.r * h, K.max);
 /** Crown radius of a tree of height h at height y above its foot; 0 outside the crown. r = its widest radius when surveyed. */
 function crown(kind, h, y, r) {
