@@ -1,7 +1,7 @@
 /* Load the engine in dependency order, then overlap downloads with building the scene.
    Track streamed bytes and build progress, with classic script tags for disk play. */
 (() => {
-const V = /v=(\d+)/.exec(document.currentScript?.src || '')?.[1] || '38';
+const V = /v=(\d+)/.exec(document.currentScript?.src || '')?.[1] || '39';
 const code = ['vendor/three.bundle.js', 'js/physics.js', 'js/range.js', 'js/clubs.js', 'js/data/swing.js', 'js/character.js', 'js/bag.js', 'js/flora.js', 'js/weather.js', 'js/season.js', 'js/trees.js', 'js/obstacles.js', 'js/grounds.js', 'js/world.js', 'js/audio.js', 'js/fireworks.js', 'js/scores.js', 'js/players.js', 'js/avatars.js', 'js/rangefinder.js', 'js/game.js'];
 const data = [['js/data/matt.js', 2], ['js/data/textures.js', .6], ['js/data/trees-range.js', .35]], W = { 'vendor/three.bundle.js': .9 }, BUILD = 2.5; // weights roughly in compressed megabytes; BUILD is the building and warming up
 const total = code.reduce((s, f) => s + (W[f] || .03), 0) + data.reduce((s, d) => s + d[1], 0) + BUILD, bar = document.getElementById('loadBar'), say = document.getElementById('loadText');

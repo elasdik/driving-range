@@ -55,6 +55,7 @@ On a phone the swing meter, club, Flyover and Swing button stay in one row at th
 | | |
 |---|---|
 | Swing | Drag down, then flick up through the start point. Or press Space three times: start, power, strike |
+| Swing meter speed | In Settings or Players → Player settings, choose 25% to 100% in 5% steps. The power bar and red return marker move at the same speed. At 50% you get twice as much time as at 100% (the default). This works with Space and the Swing button, including putts. Drag swings are unchanged. |
 | Forgiving mode | Choose Forgiving at the first prompt or in Settings for a slower meter, a wider timing window and help lining up putts |
 | Mouse swing sensitivity | Angle the last part of the flick left for a draw or hook and right for a fade or slice. A sharper angle adds more curve. Adjust it in Settings from 0% (off) to 200% (double). The default is 100%. Putts, touch and the meter keep their own controls. |
 | Club / aim | Up and down / left and right arrows. Dragging sideways on the view aims too. The game suggests both on the course |
@@ -110,6 +111,8 @@ Run `node --test tests/*.test.js` for the course, ball physics, scoring and comm
 Run `node tests/wardrobe.test.cjs covers` for the interactive headcover preview, player settings and phone layout. Run `node tests/adaptive.test.cjs` for controlled frame pacing, grass recovery and HD sky changes. The latter uses Chrome with graphics acceleration and simulates frame intervals. It checks how the game adapts to changes in frame rate.
 
 Run `node tests/lie.test.cjs` to check rough, bunkers, green speed and both distance readings on desktop and phone. Run `node tests/sky.test.cjs` for the 16 time and weather combinations, solar alignment, cloud movement and water reflections. Run `node tests/reload.test.cjs` to check the three reload buttons and saved preferences. All accept an optional published game URL.
+
+Run `node tests/meter.test.cjs` to check the power and return speeds, strike timing, putting and saved preferences with Space and touch controls.
 
 After changing game files, run `node tools/sw_manifest.cjs` to refresh the offline cache manifest before publishing.
 

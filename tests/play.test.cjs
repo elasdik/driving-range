@@ -7,7 +7,20 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   const S = (f, a) => p.waitForFunction(f, a, { timeout: 60000 }), ev = (f, a) => p.evaluate(f, a), address = () => S(() => GAME.S.state === 'address'), result = () => S(() => GAME.S.state === 'result'), calm = () => ev(() => { GAME.save.wind = 'calm'; GAME.S.wind = { x: 0, y: 0, z: 0 }; });
   const last = () => ev(() => { const s = GAME.S.shots.at(-1); return { n: GAME.S.shots.length, club: s.club.id, carry: s.carryYd, total: s.total, side: s.side, face: s.face, name: s.name, lie: s.lie }; });
   const drag = async (full, dx = 0) => { await address(); await p.waitForTimeout(300); const y = 250, d = 245 * full; await p.mouse.move(640, y); await p.mouse.down(); for (let i = 1; i <= 16; i++) { await p.mouse.move(640, y + d * i / 16); await p.waitForTimeout(22); } await p.waitForTimeout(120); for (let i = 1; i <= 9; i++) { await p.mouse.move(640 + dx * i / 8, y + d - d * i / 8); await p.waitForTimeout(13); } await p.mouse.up(); await result(); return last(); };
-  const meter = async (at, power = .97) => { await address(); await p.waitForTimeout(300); await ev(([at, power]) => new Promise(ok => { const key = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })); key(); const t = setInterval(() => { const m = GAME.meter; if (m?.phase === 1 && m.p > power) key(); if (m?.phase === 2 && GAME.S.dt >= at) { clearInterval(t); key(); ok(); } }, 1); }), [at, power]); await result(); return last(); };
+  const meter = async (offset, power = .97) => {
+    await address(); await p.waitForTimeout(300);
+    await ev(([offset, power]) => new Promise((ok, fail) => {
+      const key = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      key();
+      const t = setInterval(() => {
+        const m = GAME.meter;
+        if (!m) { clearInterval(t); return fail(Error('Missed the strike window')); }
+        if (m.phase === 1 && m.p > power) key();
+        if (m.phase === 2 && GAME.S.dt >= m.from * m.fill + offset) { clearInterval(t); key(); ok(); }
+      }, 1);
+    }), [offset, power]);
+    await result(); return last();
+  };
 
   // data from the old version: a swing speed that no longer exists, and clubs that left the bag
   await open();
@@ -23,7 +36,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   await p.click('[data-open=practice]'); await p.click('[data-mode=practice]'); await p.waitForSelector('#panel [data-assist=easy].go'); assert.match(await p.textContent('#panel h2'), /How do you want to play/); await p.click('#panel [data-assist=normal]'); await address(); assert.deepEqual(await ev(() => [GAME.save.assist, GAME.save.asked, JSON.parse(localStorage.getItem('lojko-range-v1')).asked]), ['normal', true, true]); await calm(); assert.equal(await p.textContent('#clubCarry'), '140 yd carry');
   const full = await drag(1), half = await drag(.5), right = await drag(1, 90), left = await drag(1, -90); console.log({ full, half, right, left }); assert.ok(!(await p.textContent('#mGrid')).includes('NaN'), 'no NaN on the monitor'); assert.match(await p.textContent('#swing'), /Finish \d+° left/, 'the swing strip says what the hand did');
   assert.ok(full.carry > 125 && full.carry < 150, 'full 7 iron carries about 140'); assert.ok(half.carry < full.carry * .75, 'half swing is much shorter'); assert.ok(right.side > 2.5 && left.side < -2.5, 'swipe direction steers the ball');
-  const good = await meter(.555), early = await meter(.46), late = await meter(.635); console.log({ good, early, late }); assert.ok(Math.abs(good.face) < 2); assert.ok(early.face < -1.5 && late.face > 1.2, 'meter timing sets the face');
+  const good = await meter(-.005), early = await meter(-.10), late = await meter(.075); console.log({ good, early, late }); assert.ok(Math.abs(good.face) < 2); assert.ok(early.face < -1.5 && late.face > 1.2, 'meter timing sets the face');
   // fireworks: the owner's two examples, and a short one that must not count
   const fire = async (id, power) => { await address(); await ev(([id, power]) => { GAME.S.club = Golf.CLUBS.find(c => c.id === id); GAME.S.aim = 0; GAME.place(); GAME.S.bar = GAME.S.power = 1; GAME.S.out = { power, pace: 1, face: 0, path: 0, toe: 0, high: 0, height: 0, aim: 0 }; GAME.strike(); GAME.S.skip = true; }, [id, power]); await result(); return ev(() => [GAME.S.shots.at(-1).carryYd, GAME.S.fw]); };
   for (const [id, yd] of [['6i', 150], ['5i', 170]]) { const a = await fire(id, 1), b = await fire(id, .7); console.log(id, a, b); assert.ok(a[0] >= yd - 2 && a[1], id + ' fireworks'); assert.ok(b[0] < yd && !b[1], id + ' none when short'); }
@@ -38,7 +51,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   /* ---- a hole, played with the real controls */
   const start = async () => { await p.click('#play button'); await p.click('#panel [data-act=start]'); await S(() => GAME.S.state === 'fly'); await p.mouse.click(640, 300); await address(); }, where = () => ev(() => ({ x: GAME.S.at.x, z: GAME.S.at.z, lie: GAME.S.lie, stroke: GAME.S.stroke, need: GAME.S.need, club: GAME.S.club.id, D: Math.hypot(GAME.S.at.x - GAME.S.pin.x, GAME.S.at.z - GAME.S.pin.z) }));
   await start(); assert.equal(await ev(() => GAME.round.tee), 'white'); let w = await where(), strokes = 0, putts = 0; assert.equal(w.lie, 'tee'); const t0 = w.D;
-  while (true) { w = await where(); const how = strokes % 2 ? 'meter' : 'drag', r = how === 'drag' ? await drag(Math.min(1.05, w.need || 1)) : await meter(.555, Math.min(1.05, w.need || 1) - .02); strokes++; if (w.club === 'PT') putts++; console.log(`${how} ${w.club} from ${w.lie}, ${(w.D / .9144).toFixed(0)} yd to ${r.lie}`); if (await ev(() => GAME.S.over)) break; await p.mouse.click(640, 300); await address(); }
+  while (true) { w = await where(); const how = strokes % 2 ? 'meter' : 'drag', r = how === 'drag' ? await drag(Math.min(1.05, w.need || 1)) : await meter(-.005, Math.min(1.05, w.need || 1) - .02); strokes++; if (w.club === 'PT') putts++; console.log(`${how} ${w.club} from ${w.lie}, ${(w.D / .9144).toFixed(0)} yd to ${r.lie}`); if (await ev(() => GAME.S.over)) break; await p.mouse.click(640, 300); await address(); }
   assert.ok(w.D < t0); const s1 = await ev(() => [GAME.round.scores[0], GAME.round.putts[0], GAME.S.shots.at(-1).state, GAME.S.shots.filter(s => s.lie === 'water' || s.lie === 'ob').length]); console.log('hole 1', s1); assert.equal(s1[1], putts); assert.equal(s1[0], Math.min(10, strokes + s1[3])); assert.ok(putts >= 1);
   await p.mouse.click(640, 300); await p.waitForSelector('#panel [data-act=nexthole]'); assert.match(await p.textContent('#panel h2'), /hole 1/);
 

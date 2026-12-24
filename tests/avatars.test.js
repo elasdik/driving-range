@@ -15,6 +15,12 @@ test('old profiles retain stats, standard clubs and appearance without accepting
   assert.equal(Players.controls({ mouseSensitivity: 'invalid' }).mouseSensitivity, 100);
 });
 
+test('swing meter speed defaults to normal and stays on a usable slider step', () => {
+  assert.equal(Players.controls().meterSpeed, 100);
+  for (const [meterSpeed, expected] of [[0, 25], [50, 50], [71, 70], [125, 100], [null, 100], ['bad', 100]])
+    assert.equal(Players.controls({ meterSpeed }).meterSpeed, expected);
+});
+
 test('every appearance option has a skinned model and a WebP texture', () => {
   const names = [];
   for (const body of Object.keys(Players.looks.body)) {
@@ -53,12 +59,14 @@ test('each player keeps their own equipment, look and control settings', () => {
   const r = restore(), p = r.add('Alex');
   p.appearance = Players.appearance({ body: 'female', face: 'strong', hair: 'short02' });
   p.equipment = { clubs: 'callaway', bag: 'orange', covers: 'wolfpack', ball: 'chrome' };
-  p.controls = Players.controls({ mouseSensitivity: 65, assist: 'easy', units: 'm', follow: false });
+  p.controls = Players.controls({ mouseSensitivity: 65, meterSpeed: 50, assist: 'easy', units: 'm', follow: false });
   assert.ok(r.persist());
   const saved = restore();
   assert.deepEqual(saved.find('Alex'), p);
   assert.deepEqual(saved.matt.equipment, Players.equipment());
   assert.equal(saved.matt.controls.mouseSensitivity, 100);
+  assert.equal(saved.matt.controls.meterSpeed, 100);
+  assert.equal(saved.find('Alex').controls.meterSpeed, 50);
 });
 
 test('standard gear preserves launch physics and all gear combinations produce finite shots', () => {

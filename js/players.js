@@ -105,9 +105,10 @@ function tuning(gear) {
 // Only these choices follow a golfer. Course conditions and device settings
 // stay shared when the next player takes over.
 function controls(input) {
-  const sensitivity = input?.mouseSensitivity;
+  const sensitivity = input?.mouseSensitivity, speed = input?.meterSpeed;
   return {
     mouseSensitivity: Number.isFinite(sensitivity) ? Math.min(200, Math.max(0, sensitivity)) : 100,
+    meterSpeed: Number.isFinite(speed) ? Math.min(100, Math.max(25, Math.round(speed / 5) * 5)) : 100,
     reach: [.9, 1, 1.1].includes(input?.reach) ? input.reach : 1,
     assist: ['easy', 'normal', 'pro'].includes(input?.assist) ? input.assist : 'normal',
     units: input?.units === 'm' ? 'm' : 'yd',

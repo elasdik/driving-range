@@ -89,6 +89,8 @@ async function check(browser, phone) {
   await tap('[data-profile="1"] .portrait');
   await tap('[data-act=profileLook]'); await tap('[data-reset-look]'); await tap('[data-act=profileBack]');
   await tap('[data-act=profileControls]');
+  await p.fill('#s_meterSpeed', '65');
+  assert.equal(await p.textContent('#s_meterSpeed_value'), '65%');
   await p.fill('#s_mouseSensitivity', '165');
   await p.selectOption('#s_reach', '0.9');
   await p.selectOption('#s_units', 'm');
@@ -127,6 +129,7 @@ async function check(browser, phone) {
   await tap('[data-act=profileBack]');
   assert.match(await p.textContent('[data-act=profileGear]'), /TP5x/);
   const verify = async guest => {
+    assert.equal(await ev(() => GAME.save.meterSpeed), guest ? 65 : 100);
     const values = await ev(() => [GAME.save.mouseSensitivity, GAME.save.reach, GAME.save.units, GAME.save.follow,
       Golf.clubAtlas().set.name, GAME.stage.children.find(o => o.isMesh && !o.isInstancedMesh && o.geometry === GAME.W.ballGeo).material.name]);
     assert.deepEqual(values, guest ? [165, .9, 'm', false, 'Callaway', 'TP5x'] : [100, 1, 'yd', true, 'Titleist', 'Pro V1']);

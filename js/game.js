@@ -6,19 +6,16 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283
 /* ------------------------------------------------------------------ saved state */
 /** the season outside today, by the calendar */
 const nowSeason = (d = new Date()) => { const n = (d.getMonth() + 1) * 100 + d.getDate(); return n < 320 || n > 1220 ? 'winter' : n < 621 ? 'spring' : n < 922 ? 'summer' : 'fall'; };
-const KEY = 'lojko-range-v1', ROUNDS = 'lojko-rounds-v1', DEF = { v: 3, time: 'afternoon', weather: 'sunny', season: nowSeason(), seasonPick: false, leaves: .7, litter: .4, wet: 0, wetPick: false, wind: 'light', windDir: 'change', reach: 1, mouseSensitivity: 100, assist: 'normal', asked: false, swings: 0, good: 0, units: 'yd', quality: 'auto', greenSpeed: 0, broadcast: false, gallery: false, volume: .8, talk: true, follow: true, course: 'pebble', nine: false, tees: {}, bests: {}, bag: {}, outfit: null };
+const KEY = 'lojko-range-v1', ROUNDS = 'lojko-rounds-v1', DEF = { v: 3, time: 'afternoon', weather: 'sunny', season: nowSeason(), seasonPick: false, leaves: .7, litter: .4, wet: 0, wetPick: false, wind: 'light', windDir: 'change', ...Players.controls(), asked: false, swings: 0, good: 0, quality: 'auto', greenSpeed: 0, broadcast: false, gallery: false, volume: .8, talk: true, course: 'pebble', nine: false, tees: {}, bests: {}, bag: {}, outfit: null };
 let homeControls = null;
 const save = (() => {
   try {
-    const was = JSON.parse(localStorage.getItem(KEY) || '{}'), s = { ...DEF, ...was };
+    const was = JSON.parse(localStorage.getItem(KEY) || '{}'), s = { ...DEF, ...was, ...Players.controls(was) };
     delete s.pace;
-    if (!Number.isFinite(s.mouseSensitivity)) s.mouseSensitivity = DEF.mouseSensitivity;
-    s.mouseSensitivity = clamp(s.mouseSensitivity, 0, 200);
     if (!(was.v >= 2)) Object.assign(s, { time: DEF.time, weather: DEF.weather, seasonPick: false });
     // Earlier saves wrote TV cuts on for everyone. Retire that default once,
     // leaving each golfer's explicit "Stay with golfer" preference intact.
     if (!(was.v >= 3)) { s.broadcast = DEF.broadcast; s.v = DEF.v; }
-    s.follow = was.follow !== false;
     if (!s.seasonPick) s.season = DEF.season;
     if (s.wind === 'off') s.wind = 'calm';
     s.bag = Object.fromEntries(Object.entries(s.bag).filter(([id]) => CLUBS.some(c => c.id === id)));
@@ -379,7 +376,7 @@ window.startGame = async progress => {
     S.needAim = S.aim; S.needClub = S.club; S.need = null; const asPlanned = S.layup && S.aim === S.base && S.club === S.planned && S.lie !== 'sand'; const el = $('mNeed'); el.style.display = 'none';
     if (putting()) { const r = S.read; S.need = (save.assist === 'pro' || !r || !window.Greens?.pace ? Math.min(S.goalD + .25, S.goalD * 1.5 + .05) : Math.abs(turn(S.aim - r.line)) < .01 ? r.linePace : Greens.pace(site, S.at, S.pin, S.aim)) / S.range; }
     else if (asPlanned) S.need = 1; else if (S.goal) { const p = Phys.need(S.club.id, site, S.at, S.aim, S.goalD, { pace: save.reach, gear: ballFlight, height: S.height, lie: S.lie, buried: S.buried, wind: windOn() }); S.need = p && p <= S.scale * 1.12 ? p / S.scale : null; }
-    if (S.need && save.assist !== 'pro') el.style.cssText = `display:block;left:${14 + Math.min(S.need, 1.12) * 72}%`; zone(S.need ?? 1); drawGuide();
+    if (S.need && save.assist !== 'pro') el.style.cssText = `display:block;left:${14 + Math.min(S.need, 1.12) * 72}%`; zone(); drawGuide();
   }
   function ready() {
     S.free = null;
@@ -1132,15 +1129,21 @@ window.startGame = async progress => {
     const path = -shape * 3.4 + line * 4.5 * k + gauss() * .45 * n, face = -shape * 1.5 + err * 5.5 * k + line * 2.2 * k + gauss() * .42 * n;
     return { power: Math.min(S.power, 1.08) * lerp(.72, 1, speed), pace: save.reach, gear: ballFlight, face, path, toe: clamp(err * .55 * k + gauss() * .16 * n, -1, 1), high: clamp(gauss() * .20 * n - a * a * .65 * k * Math.sign(gauss()), -1, 1), height: S.height, aim: S.aim, lie: S.lie, stance: groundLie(), rng: Math.random, pure: a < .10 && over < .03 && speed > .9 };
   }
-  const win = () => WIN[save.assist] || WIN.normal, contact = () => .66 + win().W - .13; // contact moves with the window, so a late press has the whole window too
+  const win = () => WIN[save.assist] || WIN.normal;
+  const baseFill = () => putting() ? Math.max(1.35, win().fill) : win().fill;
   /** meter: seconds off the strip (+ = late) -> -1..1, with a dead zone that counts as perfect */
   const timing = s => { const w = win(), r = clamp(s / w.W, -1, 1); return Math.sign(r) * Math.pow(Math.max(0, Math.abs(r) - w.dead) / (1 - w.dead), w.pow); };
   /** drag: ms from the top to the start line -> 0..1 how crisply the club came down */
   const tempo = T => { const [t0, k] = win().slow; return clamp(1 - (T - t0) / k, 0, 1); };
   /** power close enough to the tick (or to 100% when there is none) counts as on it */
   const snap = p => { const t = S.need ?? 1; return Math.abs(p - t) < (putting() && save.assist !== 'easy' ? 0 : win().snap) ? t : p; }; // putts snap only on Forgiving
-  /** the HIT strip at its true width for a swing set at this power: white = perfect, pale = still a good shot */
-  const zone = from => { const w = win(), k = 72 * clamp(from, .04, 1.12) / MARK, ok = (w.dead + (1 - w.dead) * Math.pow(.35, 1 / w.pow)) * w.W, d = Math.max(.5, w.dead * w.W * k), o = Math.min(14, Math.max(d + .6, ok * k)); $('mZone').style.cssText = `left:${14 - d}%;width:${2 * d}%`; $('mOk').style.cssText = `left:${14 - o}%;width:${2 * o}%`; };
+  // A slower meter spends proportionally longer inside the same white and pale bands.
+  const zone = () => {
+    const w = win(), k = 72 * w.W / baseFill();
+    const d = Math.max(.5, w.dead * k), o = Math.max(d + .6, (w.dead + (1 - w.dead) * Math.pow(.35, 1 / w.pow)) * k);
+    $('mZone').style.cssText = `left:${14 - d}%;width:${2 * d}%`;
+    $('mOk').style.cssText = `left:${14 - o}%;width:${2 * o}%`;
+  };
   const tip = t => { $('hint').textContent = t; };
   /** the swing strip after a shot: what the hands did, in plain words. [text, 0 good | 1 so-so | 2 bad] */
   function swingWords(o) {
@@ -1424,12 +1427,35 @@ window.startGame = async progress => {
   const up = e => { if (!drag) return; if (drag.mouse && !drag.aim && e.type === 'pointerup' && (S.state === 'back' || S.state === 'down')) moveHand(e);
     document.body.classList.remove('dragging', 'aiming'); if (S.state === 'back' && !drag.orbit) { S.state = 'address'; S.want = 0; S.ease = true; bar(0); hud(); } else if (S.state === 'down' && !S.out && drag.d0) { swung(performance.now() + 140); } drag = null; };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-  const MARK = .56; // seconds from the top until the marker is on the strip; contact follows at contact()
+  // Both directions use the same seconds per full bar. Power determines how
+  // far to travel back to HIT, including when the power snaps to the tick.
+  function startReturn(auto = false) {
+    meter.phase = 2;
+    meter.from = meter.p = auto ? 1.12 : snap(meter.p);
+    meter.mark = meter.from * meter.fill;
+    if (auto) meter.lock = performance.now() + 150; // don't count a late power press as the strike
+    down(Math.max(putting() ? .04 : .12, meter.from), meter.mark + win().W / meter.rate);
+    bar(meter.from);
+    $('mSet').style.cssText = $('mDot').style.cssText = `display:block;left:${14 + meter.from * 72}%`;
+    tip(`${coarse ? 'Tap' : 'Press'} as the red marker reaches HIT`);
+  }
   function click3() {
-    tray(false); Sound.start(); if (tapped()) return; const w = win();
-    if (canSwing() && !meter) { meter = { phase: 1, t: 0, fill: (putting() ? Math.max(1.35, w.fill) : w.fill) / (save.swings < 3 && save.assist !== 'pro' ? .7 : 1) }; S.state = 'back'; S.want = 0; talk('swing', {}); tip(`${coarse ? 'Tap Swing' : 'Press'} again ${S.need && save.assist !== 'pro' ? 'on the yellow tick' : 'to set the power'}`); } // the first swings of a new player fill slower
-    else if (meter?.phase === 1 && meter.t > .18) { meter.phase = 2; meter.from = meter.p = snap(meter.p); bar(meter.p); down(Math.max(putting() ? .04 : .12, meter.p), contact()); $('mSet').style.cssText = `display:block;left:${14 + meter.p * 72}%`; zone(meter.from); tip(`${coarse ? 'Tap' : 'Press'} as the red marker reaches HIT`); }
-    else if (meter?.phase === 2 && !S.out && performance.now() > (meter.lock || 0)) { const s = S.dt - MARK, e = timing(s); S.out = outcome(e, 1); S.out.sw = { kind: 'meter', e, ms: Math.round(s * 1000) }; meter.hit = true; }
+    tray(false); Sound.start(); if (tapped()) return;
+    if (canSwing() && !meter) {
+      const introductory = save.swings < 3 && save.assist !== 'pro';
+      const rate = save.meterSpeed / 100 * (introductory ? .7 : 1);
+      meter = { phase: 1, t: 0, rate, fill: baseFill() / rate };
+      S.state = 'back'; S.want = 0; talk('swing', {});
+      tip(`${coarse ? 'Tap Swing' : 'Press'} again ${S.need && save.assist !== 'pro' ? 'on the yellow tick' : 'to set the power'}`);
+    } else if (meter?.phase === 1 && meter.t > .18) {
+      startReturn();
+    } else if (meter?.phase === 2 && !S.out && performance.now() > (meter.lock || 0)) {
+      const seconds = S.dt - meter.mark, e = timing(seconds * meter.rate);
+      S.out = outcome(e, 1);
+      S.out.sw = { kind: 'meter', e, ms: Math.round(seconds * 1000) };
+      meter.hit = true;
+      S.hang = Math.min(S.hang, S.dt); // once committed, don't wait out the extra time for a late press
+    }
   }
   const HOLD = {};
   function releaseAim() {
@@ -1641,7 +1667,16 @@ window.startGame = async progress => {
       });
     };
   }
-  const controlRows = prefs => `${sel('s_reach', 'Swing distance', 'Sets how far every club goes', [[.9, 'Shorter'], [1, 'Standard'], [1.1, 'Longer']], prefs.reach)}<label for="s_mouseSensitivity">Mouse swing sensitivity <output id="s_mouseSensitivity_value" for="s_mouseSensitivity">${prefs.mouseSensitivity}%</output><small>Finish left to draw or hook, right to fade or slice. 0% turns off mouse curve. 100% is standard.</small></label><input id="s_mouseSensitivity" type="range" min="0" max="200" step="5" value="${prefs.mouseSensitivity}">${sel('s_assist', 'Forgiveness', 'Forgiving lines up putts and slows the meter. Unforgiving hides the target tick.', ASSIST.map(a => [a[0], a[1]]), prefs.assist)}${sel('s_units', 'Distances', '', [['yd', 'Yards'], ['m', 'Metres']], prefs.units)}${sel('s_follow', 'Ball camera', 'Applies after impact', [[true, 'Ball Follow'], [false, 'Stay with golfer']], prefs.follow)}`;
+  const percentRow = (id, label, note, value, min, max) => `
+    <label class="percentLabel" for="${id}">${label} <output id="${id}_value" for="${id}">${value}%</output><small>${note}</small></label>
+    <input id="${id}" type="range" min="${min}" max="${max}" step="5" value="${value}" aria-valuetext="${value}%">`;
+  const controlRows = prefs => `
+    ${percentRow('s_meterSpeed', 'Swing meter speed', 'The bar moves at the same speed both ways. At 50%, you have twice as long to set power and time the strike.', prefs.meterSpeed, 25, 100)}
+    ${sel('s_reach', 'Swing distance', 'Sets how far every club goes', [[.9, 'Shorter'], [1, 'Standard'], [1.1, 'Longer']], prefs.reach)}
+    ${percentRow('s_mouseSensitivity', 'Mouse swing sensitivity', 'Finish left to draw or hook, right to fade or slice. 0% turns off mouse curve. 100% is standard.', prefs.mouseSensitivity, 0, 200)}
+    ${sel('s_assist', 'Forgiveness', 'Forgiving lines up putts and slows the meter. Unforgiving hides the target tick.', ASSIST.map(a => [a[0], a[1]]), prefs.assist)}
+    ${sel('s_units', 'Distances', '', [['yd', 'Yards'], ['m', 'Metres']], prefs.units)}
+    ${sel('s_follow', 'Ball camera', 'Applies after impact', [[true, 'Ball Follow'], [false, 'Stay with golfer']], prefs.follow)}`;
   function playerControls(p) {
     const prefs = p === roster.matt ? save : p.controls;
     open(`<h2 class="groupNote">Player settings · ${esc(p.name)}</h2><div class="set" data-personal>${controlRows(prefs)}</div>
@@ -1651,7 +1686,7 @@ window.startGame = async progress => {
   const panels = {
     practice, feedback,
     settings() { open(`<h2>Settings</h2><div class="set">${conditionRows()}<hr><b class="settingsOwner">Playing as ${esc(golfer.name)}</b>${controlRows(save)}${sel('s_quality', 'Graphics', 'Ultra adds detail and adapts to frame rate. Changing this reloads the game.', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], save.quality)}${sel('s_greenSpeed', 'Green speed', 'Base speed in feet. Rain and soft ground slow putts.', [[0, 'Course default'], [8, 'Slow · 8'], [10, 'Medium · 10'], [11, 'Fast · 11'], [12, 'Tournament · 12']], save.greenSpeed)}${sel('s_broadcast', 'TV cameras', 'Allow Ball Follow to cut to a close-up near the cup', [[false, 'Off'], [true, 'On']], save.broadcast)}${sel('s_gallery', 'Tournament crowds', 'Spectators and reactions near the green', [[true, 'On'], [false, 'Off']], save.gallery)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div><footer><button class="go" data-act="close">Done</button>${reloadAction()}</footer>`); },
-    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p>
+    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Lower <b>Swing meter speed</b> in Settings for more time on both presses. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p>
       <p><b>Plays like with slope.</b> The yellow distance is from your ball to the pin. The number beside it estimates how far the shot plays on level ground. The yellow power mark already accounts for slope.</p>
       <p><b>Lie of Golf Ball.</b> Select the bottom-right panel to see how the lie affects speed and spin. In the rough, turning your aim changes whether you play into the grain or with it. In a bunker, check the sand and whether the ball is plugged.</p>
       <p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and the tick allows for the slope along the line you are aiming. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} aims along the line that rolls in; on Forgiving the caddie lines every putt up for you.</p><p><b>Rangefinder.</b> ${touch ? (small ? 'Open Shot and tap Rangefinder.' : 'Tap Rangefinder.') + ' Tap a target' : 'Press R, then click a target'} to measure from the ball. Drag to pan and ${touch ? 'use + or −' : 'scroll'} to zoom. Measure again or ${touch ? 'tap Back to shot' : 'press R or Esc to return'}.</p><p><b>Flyover.</b> ${touch ? 'Tap Flyover' : 'Press F or click Flyover'} before a swing to fly from your ball to the flag. On the green, the camera follows the putt to the cup. Tap the view${touch ? '' : ' or press F again'} to return early. Your shot stays set.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, make a birdie or hole one from off the green.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Rangefinder</dd><dt>F</dt><dd>Fly over the hole or return to your shot</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>B</dt><dd>Ball Follow or stay with the golfer</dd><dt>P</dt><dd>Replay last shot</dd><dt>Esc</dt><dd>Menu or exit replay</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University or Titleist. Callaway and TaylorMade are also unaffiliated.<br>Swing motion from CMU. Adapted golf recordings by CGEffex and klankbeeld (CC BY 4.0), Bluesy1905 (CC BY 3.0), Scottrex05, inbeeld and lmbubec (CC0). <a href="https://github.com/elasdik/driving-range#motion-and-sound-credits" target="_blank" rel="noopener noreferrer">Sources and licenses</a></p>${done}`); },
@@ -1843,7 +1878,7 @@ window.startGame = async progress => {
       <fieldset id="ballColors"><legend>Ball color</legend>${Players.colors.map(([name, color], i) => `<label title="${name}" style="--paint:${color}"><input type="radio" name="paint" value="${i}" aria-label="${name}" ${i === p.color ? 'checked' : ''}></label>`).join('')}</fieldset>
       <button data-act="profileLook" class="playerLook"><b>Appearance</b><span>Body, face &amp; hair</span><strong>›</strong></button>
       <button data-act="profileDress" class="playerLook"><b>Wardrobe</b><span>Clothing, shoes &amp; headcovers</span><strong>›</strong></button>
-      <button data-act="profileControls" class="playerLook"><b>Player settings</b><span>Mouse swing sensitivity, distance &amp; assists</span><strong>›</strong></button>
+      <button data-act="profileControls" class="playerLook"><b>Player settings</b><span>Meter speed, mouse sensitivity &amp; assists</span><strong>›</strong></button>
       <button data-act="profileGear" class="playerLook"><b>My bag</b><span>${Players.clubSets[p.equipment.clubs].name} · ${Players.bagStyles[p.equipment.bag][0]} · ${Players.balls[p.equipment.ball].name}</span><strong>›</strong></button>
       <details class="personalBag"><summary>Clubs and average carry</summary><p class="fine">Choose the clubs available on the course. Everyone carries a 54° wedge and putter.</p><div>${checks}</div></details>
       <div><b>Personal bests</b>${records ? `<table><tr><th>Course</th><th>Holes</th><th>Score</th></tr>${records}</table>` : '<p class="fine">Record an individual scorecard to see your best rounds here.</p>'}</div>
@@ -1945,7 +1980,11 @@ window.startGame = async progress => {
     const k = e.target.id.slice(2), v = e.target.value;
     if (!k || !Object.hasOwn(DEF, k)) return;
     const value = typeof DEF[k] === 'number' ? +v : typeof DEF[k] === 'boolean' ? v === 'true' : v;
-    if (k === 'mouseSensitivity') $('s_mouseSensitivity_value').value = value + '%';
+    const swingSlider = k === 'mouseSensitivity' || k === 'meterSpeed';
+    if (swingSlider) {
+      $(e.target.id + '_value').value = value + '%';
+      e.target.setAttribute('aria-valuetext', value + '%');
+    }
     const personal = e.target.closest('[data-personal]');
     if (personal && editing !== roster.matt) {
       editing.controls[k] = value;
@@ -1958,7 +1997,7 @@ window.startGame = async progress => {
     if (k === 'season') save.seasonPick = v !== nowSeason();
     if (k === 'weather') { save.wetPick = false; const w = $('s_wet'); if (w) w.value = wetness(); }
     store();
-    if (k === 'mouseSensitivity') return;
+    if (swingSlider) return;
     if (k === 'season') { changeSeason(); body.querySelectorAll('.fall').forEach(x => { x.hidden = save.season !== 'fall'; }); }
     if (k === 'leaves' || k === 'litter') {
       $(e.target.id + '_value').value = Math.round(save[k] * 100) + '%';
@@ -2283,10 +2322,24 @@ window.startGame = async progress => {
         settle.fix.x -= .004 * sway;
       }
       matt.pose(settle, { lookAt: V(far, putting() ? 0 : 1.0, matt.ball.z - (putting() ? 0 : .3)), lookW: w * .85 }); return; }
-    if (S.state === 'back') { if (meter) { meter.t += dt; const u = meter.t / meter.fill; meter.p = u < 1.12 ? u : 1.12; S.want = meter.p; bar(meter.p); if (u > 1.25) { meter.phase = 2; meter.from = 1.12; meter.lock = performance.now() + 150; /* a power press just too late is not the strike */ down(1.12, contact()); $('mSet').style.cssText = 'display:block;left:94.6%'; zone(1.12); tip(`${coarse ? 'Tap' : 'Press'} as the red marker reaches HIT`); } } S.pose = damp(S.pose, Math.min(back(S.want), 1.04), meter ? 40 : 16, dt); if (S.state === 'back') { matt.pose(matt.sample(S.pose * TOP)); return; } }
+    if (S.state === 'back') {
+      if (meter) {
+        meter.t += dt;
+        S.want = meter.p = Math.min(1.12, meter.t / meter.fill);
+        bar(meter.p);
+        if (meter.t > 1.25 * meter.fill) return startReturn(true);
+      }
+      S.pose = damp(S.pose, Math.min(back(S.want), 1.04), meter ? 40 : 16, dt);
+      matt.pose(matt.sample(S.pose * TOP));
+      return;
+    }
     if (S.state === 'down') {
       S.dt += dt; const u = clamp((S.dt - S.hang) / (HIT - TOP), 0, 1.0001); if (u > .12 && !S.whoosh) { S.whoosh = true; if (!putting()) Sound.whoosh(clamp(S.power, .25, 1)); } if (S.hang > 0 && S.dt < S.hang) { S.pose = damp(S.pose, Math.min(back(S.bar), 1.02), 7, dt); S.from = matt.sample(S.pose * TOP); }
-      if (meter?.phase === 2) { const m = meter.from * (1 - S.dt / MARK); bar(Math.max(0, m)); if (!meter.hit) $('mDot').style.cssText = `display:block;left:${14 + m * 72}%`; }
+      if (meter?.phase === 2) {
+        const m = (meter.mark - S.dt) / meter.fill;
+        bar(Math.max(0, m));
+        if (!meter.hit) $('mDot').style.left = `${14 + m * 72}%`;
+      }
       matt.pose(Golfer.mix(S.from, matt.sample(TOP + u * (HIT - TOP), S.pose), smoothstep(u, 0, .25))); if (u >= 1) { if (!S.out && !meter && drag?.d0) { const q = drag.pts.at(-1), len = Math.max(1, drag.max * drag.full); swung(performance.now(), clamp((drag.y + len - q[2]) / len, .25, 1)); } /* a slow hand is judged by how far up it has come */
         if (!S.out) { S.out = meter && save.assist === 'pro' ? outcome(.95, 1) : outcome(.6, .9); S.out.sw = meter ? { kind: 'meter', e: .6, missed: true } : null; } strike(); endMeter(); } S.after = HIT; return;
     }
@@ -2451,7 +2504,7 @@ window.startGame = async progress => {
     if (S.state !== 'address') return false; place(); if (onCourse() && putting()) { let dir = heading(S.at, S.pin), d = S.goalD + .3; for (let i = 0; i < 9; i++) { const { v, w } = Phys.putt(d, dir), b = new Phys.Ball({ x: S.at.x, y: S.at.y + Phys.R, z: S.at.z }, v, w, site), f = head(heading(S.at, S.pin)); b.state = 'roll'; let off = null, run = 0; for (let n = 0; n < 900 && b.state === 'roll'; n++) { b.step(.033); const x = b.p.x - S.at.x, z = b.p.z - S.at.z, s = x * f.x + z * f.z; run = Math.max(run, s); if (off == null && s >= S.goalD) off = x * -f.z + z * f.x; } if (off == null) off = (b.p.x - S.at.x) * -f.z + (b.p.z - S.at.z) * f.x; dir -= Math.atan2(off, S.goalD) / rad * .9; d *= clamp((S.goalD + .35) / Math.max(run, .2), .5, 1.8); } S.aim = dir; place(); S.out = null; down(Math.min(1.12, d / S.range)); S.out = { dist: d * (1 + gauss() * .03 * err), face: gauss() * .4 * err, aim: dir }; }
     else { const p = S.need || 1; down(p); S.out = outcome(gauss() * .25 * err, 1); } S.auto = true; return true;
   }
-  window.GAME = { nowSeason, setSeason: k => { save.season = k; save.seasonPick = k !== nowSeason(); store(); return changeSeason(); }, setLeaves: (a, b) => { Season.leaves = { trees: save.leaves = a, ground: save.litter = b }; W.setLeaves(); plant(); }, S, matt, cam, save, begin, title, frame, ready, place, strike, outcome, click3, proceed, auto: autoplay, swing: { win, timing, tempo, snap, contact, MARK, words: swingWords }, setup, loadHole, carry, total, rounds, stage, R, hud, get W() { return W; }, get site() { return site; }, get round() { return round; }, get seat() { return seat; }, get ball() { return ball; }, get meter() { return meter; } };
+  window.GAME = { nowSeason, setSeason: k => { save.season = k; save.seasonPick = k !== nowSeason(); store(); return changeSeason(); }, setLeaves: (a, b) => { Season.leaves = { trees: save.leaves = a, ground: save.litter = b }; W.setLeaves(); plant(); }, S, matt, cam, save, begin, title, frame, ready, place, strike, outcome, click3, proceed, auto: autoplay, swing: { win, timing, tempo, snap, words: swingWords }, setup, loadHole, carry, total, rounds, stage, R, hud, get W() { return W; }, get site() { return site; }, get round() { return round; }, get seat() { return seat; }, get ball() { return ball; }, get meter() { return meter; } };
   conditions(); newWind(); enter(W); await Promise.all([setSky(), W.ready(), Boot.load('js/data/textures.js')]); Sound.volume(save.volume); title(); size(); progress(.7); gp.fill(0); await warm(x => progress(.7 + .3 * x)); started = true; title(); // enter() (obstacle maps) runs while the textures may still be downloading
   progress(1); prev = performance.now(); requestAnimationFrame(loop); voices(); if (soft) $('title').append(Object.assign(document.createElement('p'), { id: 'soft', textContent: 'Your browser’s graphics acceleration is off, so the game is in a simplified mode. Turn on “Use graphics acceleration” in browser settings for the full picture.' })); setTimeout(() => { S.live = true; W.sharpenSky(); }, 1500);
 };

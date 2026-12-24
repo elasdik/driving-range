@@ -551,6 +551,7 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
  .bagStyles span{height:20px}
  .bagStyles legend{font-size:15px;margin-bottom:3px}
  #panelBody:has(.equipment)>footer{padding:6px 0}
+ .set .percentLabel,.set .percentLabel+input{grid-column:1/-1;width:100%}
  .set[data-personal]{grid-template-columns:1fr;gap:6px}
  .set[data-personal] :is(select,input){width:100%;margin-bottom:8px}
 }
