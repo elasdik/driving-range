@@ -30,7 +30,8 @@ const WET = { '-1': [1.08, .95, .8, .8], 0: [1, 1, 1, 1], 1: [.78, 1.02, 1.3, 1.
 const TURF = {}, COND = { wet: 0, rain: false, drag: 1, spin: 1 };
 /** wet -1 firm, 0 normal, 1 soft, 2 soaked. Rain thickens the drag and lubricates the face. {0, false} is the calibrated baseline. */
 // Gameplay presets in feet. These are course character, not measured daily readings.
-const GREEN_PACE = { augusta: 11.8, pebble: 11, champions: 10.8, bryan: 10, beachwood: 9.4, gillespie: 9.2, pine: 9.6, meadowlands: 10.4, national: 10.2, oaks: 10.5, crooked: 9.7 };
+const GREEN_PACE = { augusta: 11.8, pebble: 11, champions: 10.8, bryan: 10, beachwood: 9.4, gillespie: 9.2, pine: 9.6, meadowlands: 10.4, national: 10.2, oaks: 10.5, crooked: 9.7,
+  blowingrock: 11, countryhills: 9.5, oldehomeplace: 9.8, tanglewood: 10.6, keithorange: 10, keithblack: 10, keithwhite: 10 };
 function setConditions({ wet = 0, rain = false, course, greenSpeed = 0, season } = {}) {
   wet = Math.max(-1, Math.min(2, Math.round(wet))); Object.assign(COND, { wet, rain: !!rain, drag: rain ? 1.035 : 1, spin: rain ? .93 : 1 }); const [e, mu, soft, roll] = WET[wet];
   COND.growth = wet * .44 + (season === 'winter' ? -.42 : season === 'spring' ? .25 : 0);

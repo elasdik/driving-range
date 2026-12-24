@@ -67,7 +67,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = r
   for (const [dx, dz] of [[0, .4], [0, -.4], [.4, 0], [-.3, .3]]) { await ev(([dx, dz]) => { const q = GAME.S.pin; GAME.S.next = { x: q.x + dx, z: q.z + dz, lie: 'green' }; GAME.S.stroke = 1; GAME.ready(); }, [dx, dz]); const n = await where(); await drag(n.need); assert.equal(await ev(() => GAME.S.shots.at(-1).state), 'holed', `tap-in from ${dx}, ${dz}`); await p.mouse.click(640, 300); await p.waitForTimeout(400); await ev(() => document.getElementById('panel').open && document.getElementById('panel').close()); await ev(() => { GAME.S.over = false; GAME.round.n = 7; GAME.round.scores[6] = null; }); }
 
   /* ---- all the holes, played by the machine */
-  for (const [id, n] of process.env.FULL ? [['pebble', 9], ['gillespie', 18], ['bryan', 18], ['champions', 18], ['national', 18], ['oaks', 18], ['crooked', 18], ['pine', 18], ['meadowlands', 18], ['beachwood', 18], ['augusta', 18]] : [['pebble', 9]]) {
+  for (const [id, n] of process.env.FULL ? await ev(() => Course.list.map(c => [c.id, c.holes.length])) : [['pebble', 9]]) {
     await ev(id => { document.getElementById('panel').open && document.getElementById('panel').close(); GAME.title(); GAME.save.course = id; GAME.save.nine = false; delete GAME.rounds[id]; }, id); await p.click('#play button'); await p.click('#panel [data-act=start]');
     for (let h = 1; h <= n; h++) {
       await S(h => GAME.S.state === 'fly' && GAME.S.hole.n === h, h);

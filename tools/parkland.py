@@ -28,7 +28,7 @@ def channels(streams, CREEKS, D5, wet, level, dem, PONDS, POOL=0):
             q &= ~wet; w = q & ((dem < ya + .02) | ((m > 0) & (dem < ya + .6))); wet |= w; level[q] = np.fmin(level[q], ya)
 
 def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, greens, shapes,
-               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None, origin='blue', arches=None):
+               dem, chm, roof, nc, naip, rgb1, wet, level, PONDS, LAND, PAVED, BRIDGE, NATIVE, WINDOW, *, boundary=None, origin='blue', arches=None, markers=None, protect_fringe=False):
     E0, N1, GW, GH, DATUM = survey
     U0, V0, CW, CH = bounds
     D5 = lambda u, v, o=1: nd.map_coordinates(dem, [np.atleast_1d(v)*2-.5, np.atleast_1d(u)*2-.5], order=o, mode='nearest')
@@ -37,7 +37,7 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
     # ---------- one ground for all holes, on 1 m nodes ----------
     cov = {k: raster(shapes[k], CW * 2, CH * 2, lambda p: p - [U0, V0], RES) for k in ('fairway', 'green', 'tee', 'bunker')}
     nv, nu = np.mgrid[0:GH + 1, 0:GW + 1].astype(float); H = D5(nu, nv, 3) - DATUM; w = (slice(V0, V0 + CH + 1), slice(U0, U0 + CW + 1)); dn = nd.map_coordinates(dwet, [nv * 2 - .5, nu * 2 - .5], order=1, mode='nearest'); H = H + (nd.gaussian_filter(H, .6) - H) * (dn < -4)
-    H[w], S0 = shape_ground(H[w], cov, 0, 0, protect_fringe=course == 'augusta')
+    H[w], S0 = shape_ground(H[w], cov, 0, 0, protect_fringe=protect_fringe or course == 'augusta')
     # A new putting surface covers the former bunker on the third. Soften its old lip.
     if course == 'meadowlands':
         g = greens['P',3].centroid
@@ -47,9 +47,10 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
     far0 = {k: np.full(H.shape, -99.) for k in S0}
     for k in S0: far0[k][w] = S0[k]
     ln = nd.map_coordinates(level, [nv * 2 - .5, nu * 2 - .5], order=0, mode='nearest') - DATUM; H = np.where(dn > -.5, np.maximum(np.minimum(H, ln - .08 - .3 * sm(-.5, 1.5, dn) - .8 * sm(1, 8, dn)), ln - 1.4), H)
+    sl = np.hypot(*np.gradient(nd.gaussian_filter(H, .7)))
     def spread_pins(poly):
         """four pins like find_pins, but spread over the green first (varied locations for each round): clear of the edge, on the gentlest ground that still keeps them apart"""
-        gy, gx = np.gradient(nd.gaussian_filter(H, .7)); sl = np.hypot(gx, gy); best = (0,)
+        best = (0,)
         for edge, ms in ((4, .025), (4, .028), (3.7, .031), (3.4, .034), (3.2, .037), (3, .04)):
             u0, v0, u1, v1 = poly.bounds; ins = poly.buffer(-edge); c = np.array([(u, v, nd.map_coordinates(sl, [[v, v, v, v + 1, v - 1], [u, u + 1, u - 1, u, u]], order=1).max()) for u in np.arange(u0, u1, .5) for v in np.arange(v0, v1, .5) if ins.contains(Point(u, v))]).reshape(-1, 3); c = c[c[:, 2] < ms]
             if len(c) < 4: continue
@@ -59,7 +60,8 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
             if gap > best[0] + .7: best = gap, p
             if gap > 7: break
         return best[1]
-    PINS = {n: spread_pins(greens['P', n]) for n in range(1, 19)}
+    PINS = {n: spread_pins(greens['P', n]) for n in holes}
+    del sl
 
     # ---------- trees, roofs ----------
     osm_b = raster(shapes['building'], GW, GH, same, 1, 2) > .4; near = unary_union([LineString(L).buffer(230) for L in holes.values()]); zone = raster([[('outer', np.array(near.exterior.coords))]], GW, GH, same, 1, 1) > .5
@@ -116,6 +118,9 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
     def build(n):
         par, hcp, *yd = CARD[n - 1]; gp = greens['P', n]; gc = np.array(gp.centroid.coords[0]); L = holes[n].copy(); L[-1] = gc; yards = dict(zip(COL, yd)); spots = {}
         for c in COL: # the spot on a real pad that matches the card, then the most central one
+            if markers is not None:
+                spots[c] = markers[n][c]
+                continue
             best = (9e9,)
             for b in pads[n]:
                 u0, v0, u1, v1 = b.bounds; inner = next(b.buffer(-e) for e in (1.3, .9, .5, 0) if b.buffer(-e).area > 3)

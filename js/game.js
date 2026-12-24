@@ -418,7 +418,7 @@ window.startGame = async progress => {
     equip(roster.matt);
     $('turnBadge').hidden = true; histories = []; S.state = 'title'; S.mode = 'practice'; S.fw = S.celebrate = false; sky.stop(); window.Commentary?.stop?.(); syncCommentator(); if (W !== rangeW) { const old = W; enter(rangeW); old.dispose(); if (W.season.key !== save.season) W.setSeason(save.season); else W.setLeaves(); setSky(); } Sound.scene?.('range'); Sound.surf?.(0); S.at.set(0, site.height(0, 0), 0); ball = null; S.hole = S.pin = null; grid?.hide();
     $('title').hidden = false; $('hud').hidden = true; W.ring(0, false); W.grid.visible = false; tn = 0; tg.setDrawRange(0, 0); guide.visible = false; ballM.visible = false; W.peg.visible = false; document.body.classList.remove('flying', 'course', 'putting', 'cheer'); snapCam = true; matt.group.visible = true; matt.setFooting?.(0, 0);
-    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play a course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '189 holes from Augusta to Pebble Beach.'}</span></button>`;
+    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play a course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '288 holes from Blowing Rock to Pebble Beach.'}</span></button>`;
     S.club = clubOf('7i'); matt.setClub(S.club); bag(true);
   }
 
@@ -1586,7 +1586,7 @@ window.startGame = async progress => {
       $('feedbackLength').textContent = note.value.length + '/1500';
       note.placeholder = hint;
       $('feedbackPrivacy').textContent = 'Only the game owner and authorized AI tools can read sent messages.' +
-        (kind.value === 'bug' && context.course ? ` Includes ${info.short}, hole ${context.hole}.` : '') +
+        (kind.value === 'bug' && context.course ? ` Includes ${info.short || info.name}, hole ${context.hole}.` : '') +
         ' Unsent drafts stay on this device. Leave out personal details.';
       $('feedbackStatus').textContent = pending ? 'Sending…' : feedbackNotice;
       note.disabled = kind.disabled = pending;

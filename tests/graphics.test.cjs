@@ -11,7 +11,7 @@ const { pathToFileURL } = require('node:url');
     const p = await b.newPage({ viewport: { width: 1440, height: 830 } });
     const errors = [];
     p.on('pageerror', e => errors.push(e.message));
-    p.on('console', m => { if (/shader error|WebGL: INVALID|CONTEXT_LOST/i.test(m.text())) errors.push(m.text().slice(-500)); });
+    p.on('console', m => { if (/shader error|WebGL: INVALID|CONTEXT_LOST|no surroundings/i.test(m.text())) errors.push(m.text().slice(-500)); });
     await p.addInitScript(() => localStorage.setItem('lojko-range-v1', JSON.stringify({
       v: 2, quality: 'ultra', asked: true, talk: false, time: 'afternoon', weather: 'partly',
       wind: 'calm', season: 'summer', seasonPick: true

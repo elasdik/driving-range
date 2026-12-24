@@ -1,8 +1,32 @@
 /* Real golf holes: unpacks js/data/course-*.js (built by tools/build_course.py) into the same kind of site object as the range.
-   Each hole has its own frame: blue tee at the origin, green straight down -z, y = metres above the sea. */
+   Each hole has its own frame: back or blue tee at the origin, green straight down -z, y = metres above the sea. */
 (root => {
 const TYPES = ['rough', 'fairway', 'green', 'tee', 'sand', 'path', 'water', 'heavy', 'beach', 'rock', 'fringe', 'ob'];
 // card rows: par, stroke index, then yards from each tee in the order of `tees`
+// Each Keith Hills nine can start a round. Keep one card and one set of terrain files per nine.
+const keithNines = [
+  { name: 'Orange', card: [[4, 5, 408, 334, 323, 306], [5, 1, 558, 530, 444, 444], [3, 17, 167, 148, 132, 113], [4, 15, 300, 272, 259, 218], [4, 9, 382, 344, 336, 299], [5, 7, 512, 486, 445, 377], [3, 13, 201, 160, 155, 125], [4, 11, 393, 353, 318, 318], [4, 3, 420, 393, 351, 344]] },
+  { name: 'Black', card: [[4, 8, 436, 386, 373, 337], [4, 10, 400, 358, 307, 234], [4, 14, 367, 334, 311, 311], [5, 4, 542, 506, 460, 456], [3, 12, 212, 189, 150, 145], [4, 2, 394, 373, 280, 280], [4, 16, 337, 317, 310, 227], [3, 18, 171, 135, 130, 98], [5, 6, 517, 478, 446, 434]] },
+  { name: 'White', card: [[4, 3, 349, 313, 265, 265], [4, 1, 409, 356, 336, 306], [4, 6, 360, 325, 285, 259], [3, 9, 189, 141, 126, 83], [4, 4, 349, 313, 262, 257], [4, 5, 379, 359, 349, 339], [3, 8, 188, 161, 138, 122], [4, 7, 412, 362, 316, 316], [5, 2, 495, 466, 425, 421]] }
+];
+const ncCredit = 'Map © OpenStreetMap contributors (ODbL). Terrain and imagery from NC OneMap and USDA NAIP. Tees, contours, trees and some hazards are approximate.';
+function keithRoute(first) {
+  const second = (first + 1) % 3, a = keithNines[first], b = keithNines[second];
+  const name = `Keith Hills, ${a.name} / ${b.name}`;
+  // White has nine stroke indexes. Interleave those with the original
+  // Orange (odd) or Black (even) indexes when using a mixed scorecard.
+  function side(nine) {
+    if (nine.name !== 'White') return nine.card;
+    return nine.card.map(([par, rank, ...yards]) => [par, rank * 2 - (first === 1 ? 1 : 0), ...yards]);
+  }
+  return { id: 'keith' + a.name.toLowerCase(), name, place: 'Buies Creek, North Carolina',
+    namesForSearch: 'Keith Hills Golf Club Lillington Campbell University',
+    note: `Start on ${a.name} and turn to ${b.name} at the Cape Fear River. Pick the front nine to play ${a.name} alone.`,
+    credit: 'Keith Hills Golf Club scorecard. ' + ncCredit,
+    tees: ['black', 'white', 'gray', 'orange'], card: [...side(a), ...side(b)],
+    names: [a, b].flatMap(nine => nine.card.map((_, i) => nine.name + ' ' + (i + 1))),
+    offsets: [first * 9, second * 9] };
+}
 const COURSES = [
   { id: 'pebble', name: 'Pebble Beach, front nine', short: 'Pebble Beach', place: 'Pebble Beach, California', note: 'The front nine, along Carmel Bay', far: true, credit: 'Course map © OpenStreetMap contributors. Elevation and imagery: USGS.', tees: ['blue', 'gold', 'white', 'green', 'red'],
     card: [[4, 6, 378, 349, 337, 328, 310], [5, 10, 509, 491, 458, 428, 358], [4, 12, 397, 381, 340, 291, 285], [4, 16, 333, 308, 295, 251, 197], [3, 14, 189, 145, 134, 125, 111], [5, 2, 498, 490, 465, 457, 420], [3, 18, 107, 98, 94, 90, 87], [4, 4, 416, 388, 364, 354, 349], [4, 8, 483, 463, 436, 362, 350]] },
@@ -35,7 +59,29 @@ const COURSES = [
     card: [[4, 9, 445, 365], [5, 1, 585, 515], [4, 13, 350, 340], [3, 15, 240, 170], [4, 5, 495, 400], [3, 17, 180, 165], [4, 11, 450, 330], [5, 3, 570, 480], [4, 7, 460, 395],
       [4, 6, 495, 450], [4, 8, 520, 400], [3, 16, 155, 145], [5, 4, 545, 455], [4, 12, 440, 380], [5, 2, 550, 475], [3, 18, 170, 145], [4, 14, 450, 370], [4, 10, 465, 385]] },
   { id: 'beachwood', name: 'Beachwood Golf Club', short: 'Beachwood', place: 'North Myrtle Beach, South Carolina', note: '18 holes through Carolina pines, with a double dogleg on 14 and a long par 3 to finish', credit: 'Beachwood Golf Club scorecard. Course map © OpenStreetMap contributors (ODbL). USGS 3DEP and USDA NAIP. Some tees and fairway edges are estimated.', tees: ['blue', 'white', 'gold', 'black', 'red'],
-    card: [[5, 15, 527, 504, 475, 469, 443], [4, 11, 366, 344, 326, 275, 270], [4, 5, 396, 374, 352, 273, 267], [3, 9, 172, 147, 129, 111, 88], [4, 3, 391, 371, 333, 292, 247], [4, 1, 402, 387, 369, 295, 287], [4, 17, 343, 324, 304, 276, 264], [3, 7, 187, 169, 152, 130, 125], [5, 13, 546, 510, 494, 474, 404], [4, 18, 328, 305, 294, 245, 237], [4, 2, 404, 352, 335, 321, 297], [4, 16, 360, 341, 319, 304, 251], [4, 14, 397, 377, 357, 339, 272], [5, 4, 575, 549, 523, 465, 455], [3, 8, 199, 180, 159, 152, 147], [4, 12, 386, 361, 339, 317, 286], [5, 10, 488, 463, 438, 406, 395], [3, 6, 224, 193, 180, 107, 101]] }];
+    card: [[5, 15, 527, 504, 475, 469, 443], [4, 11, 366, 344, 326, 275, 270], [4, 5, 396, 374, 352, 273, 267], [3, 9, 172, 147, 129, 111, 88], [4, 3, 391, 371, 333, 292, 247], [4, 1, 402, 387, 369, 295, 287], [4, 17, 343, 324, 304, 276, 264], [3, 7, 187, 169, 152, 130, 125], [5, 13, 546, 510, 494, 474, 404], [4, 18, 328, 305, 294, 245, 237], [4, 2, 404, 352, 335, 321, 297], [4, 16, 360, 341, 319, 304, 251], [4, 14, 397, 377, 357, 339, 272], [5, 4, 575, 549, 523, 465, 455], [3, 8, 199, 180, 159, 152, 147], [4, 12, 386, 361, 339, 317, 286], [5, 10, 488, 463, 438, 406, 395], [3, 6, 224, 193, 180, 107, 101]] },
+  { id: 'blowingrock', far: true, name: 'Blowing Rock Country Club', place: 'Blowing Rock, North Carolina', namesForSearch: 'Blowing Rock CC Blue Ridge',
+    note: 'Narrow mountain fairways, a pond carry on 9 and back-to-back downhill par 3s on 15 and 16', credit: 'Golfify scorecard. ' + ncCredit,
+    tees: ['gold', 'blue', 'white', 'red'],
+    card: [[5, 11, 485, 476, 462, 440], [3, 7, 181, 170, 140, 113], [5, 9, 492, 471, 450, 414], [4, 1, 393, 381, 340, 273], [4, 3, 364, 323, 280, 259], [3, 15, 197, 158, 134, 108], [4, 17, 402, 359, 302, 262], [4, 13, 363, 323, 300, 284], [4, 5, 352, 347, 318, 271],
+      [3, 16, 161, 109, 127, 117], [5, 4, 488, 454, 445, 338], [4, 10, 380, 311, 297, 277], [4, 8, 349, 260, 310, 253], [5, 6, 447, 402, 350, 326], [3, 12, 220, 201, 183, 166], [3, 14, 196, 179, 175, 157], [4, 18, 311, 292, 272, 257], [5, 2, 540, 505, 438, 405]] },
+  { id: 'countryhills', name: 'Country Hills Golf Course', place: 'Gibsonville, North Carolina', namesForSearch: 'Country Hills Golf Club Browns Summit Brown Summit Hicone',
+    note: 'Rolling Bermuda fairways with water on both nines and a carry over the lake on 18', credit: 'Country Hills scorecard. ' + ncCredit,
+    tees: ['blue', 'white', 'gold', 'red'],
+    card: [[4, 4, 385, 365, 350, 334], [4, 8, 326, 310, 282, 258], [5, 10, 506, 472, 445, 379], [3, 6, 188, 175, 131, 101], [5, 2, 556, 537, 503, 387], [4, 18, 305, 297, 286, 272], [3, 12, 152, 145, 130, 108], [4, 14, 384, 351, 327, 300], [3, 16, 178, 170, 152, 133],
+      [5, 5, 492, 478, 453, 430], [4, 1, 393, 359, 349, 334], [3, 3, 190, 136, 118, 105], [4, 9, 244, 237, 223, 217], [4, 17, 333, 315, 269, 252], [4, 13, 336, 318, 299, 282], [3, 7, 156, 137, 125, 112], [4, 15, 324, 297, 279, 262], [5, 11, 425, 412, 376, 259]] },
+  { id: 'oldehomeplace', name: 'Olde Homeplace Golf Club', place: 'Wallburg, North Carolina', namesForSearch: 'Old Home Place Old Homeplace Olde Home Place Walburg Winston Salem',
+    note: 'Three par 5s on the front, consecutive par 3s on the back and water guarding 17', credit: 'Olde Homeplace scorecard. ' + ncCredit,
+    tees: ['black', 'white', 'gray', 'red'], teeNames: { black: 'Championship', white: 'Men’s', gray: 'Senior', red: 'Ladies’' },
+    card: [[4, 10, 351, 324, 314, 241], [5, 8, 472, 462, 442, 388], [3, 18, 146, 137, 122, 107], [4, 12, 331, 307, 271, 189], [5, 6, 524, 486, 461, 400], [4, 2, 426, 402, 317, 317], [3, 16, 182, 169, 158, 103], [4, 14, 350, 317, 307, 260], [5, 4, 535, 475, 383, 383],
+      [4, 13, 382, 348, 338, 264], [4, 7, 377, 367, 298, 298], [3, 17, 176, 166, 149, 116], [3, 15, 163, 155, 145, 84], [4, 11, 366, 356, 320, 221], [4, 3, 386, 359, 269, 267], [4, 9, 346, 334, 298, 209], [4, 1, 395, 342, 258, 207], [5, 5, 562, 535, 389, 376]] },
+  { id: 'tanglewood', name: 'Tanglewood Park, Championship Course', short: 'Tanglewood Championship', place: 'Clemmons, North Carolina', namesForSearch: 'Tanglewood Champions Golf Course Forsyth',
+    note: 'The Championship layout, with water on 3 and 5 and a 614-yard par 5 on 14 from gold', credit: 'Golfify scorecard. ' + ncCredit,
+    tees: ['gold', 'blue', 'white', 'black', 'red'], teeNames: { red: 'Red (long)' },
+    card: [[4, 13, 364, 344, 327, 325, 281], [4, 3, 490, 467, 393, 340, 337], [3, 15, 235, 210, 182, 181, 130], [4, 9, 418, 395, 330, 330, 291], [4, 7, 424, 383, 336, 278, 266], [4, 11, 374, 359, 330, 310, 291], [3, 17, 198, 183, 135, 130, 112], [5, 1, 580, 540, 500, 460, 400], [4, 5, 435, 418, 387, 290, 289],
+      [4, 12, 377, 364, 347, 340, 330], [3, 18, 190, 178, 161, 145, 130], [4, 4, 481, 421, 389, 327, 327], [4, 10, 400, 382, 362, 352, 342], [5, 2, 614, 575, 556, 500, 500], [4, 14, 387, 372, 290, 275, 260], [3, 16, 243, 208, 190, 155, 142], [4, 6, 456, 420, 400, 292, 292], [4, 8, 435, 418, 399, 303, 303]] },
+  ...keithNines.map((_, i) => keithRoute(i))
+];
 const list = COURSES.map(({ card, tees, teeNames, names, ...c }) => ({ ...c, tees: tees.map((key, i) => ({ key, name: teeNames?.[key] || key[0].toUpperCase() + key.slice(1), total: card.reduce((s, r) => s + r[i + 2], 0) })), holes: card.map(([par, hcp, ...y], i) => ({ n: i + 1, par, hcp, ...(names && { name: names[i] }), yards: Object.fromEntries(tees.map((k, j) => [k, y[j]])) })) }));
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
@@ -132,6 +178,19 @@ function once(key, buildSite) {
   pending.set(key, promise);
   return promise;
 }
-const api = { TYPES, list, deckHeight, credit: list[0].credit, load: (id, n) => once(id + '-' + n, build), far: id => list.find(c => c.id === id)?.far ? once(id + '-far', buildFar) : Promise.resolve(null) };
+// Two routes can share a physical hole. Cache its terrain once while the
+// scorecard, tee markers and round saves use the number on the selected route.
+const routes = new Map(list.filter(c => c.offsets).map(c => [c.id, c]));
+function dataKey(id, n) {
+  const c = routes.get(id);
+  return c ? 'keithhills-' + (c.offsets[n > 9 ? 1 : 0] + (n - 1) % 9 + 1) : id + '-' + n;
+}
+async function load(id, n) {
+  const site = await once(dataKey(id, n), build), route = routes.get(id);
+  if (!route) return site;
+  const { hcp, name } = route.holes[n - 1];
+  return { ...site, id: id + '-' + n, hole: { ...site.hole, n, hcp, name } };
+}
+const api = { TYPES, list, deckHeight, credit: list[0].credit, dataKey, load, far: id => list.find(c => c.id === id)?.far ? once(id + '-far', buildFar) : Promise.resolve(null) };
 if (typeof module !== 'undefined') module.exports = api; else root.Course = api;
 })(globalThis);
