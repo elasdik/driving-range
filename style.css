@@ -48,6 +48,16 @@ h1{min-width:0;font:700 clamp(44px,6.4vw,84px)/.92 var(--num);margin:0;letter-sp
 #replayTV select{background:#305246;color:#fff;padding:6px}
 #replayProgress{grid-column:1/-1;height:3px;accent-color:var(--ball);width:100%;border:0}
 .replaying :is(#hud,#caption){visibility:hidden}
+/* Keep the actual replay and menu buttons, and let taps pass through to the course. */
+.eagle #hud{visibility:hidden}
+body.eagle:not(.replaying) :is(#btnMenu,#replayShot){visibility:visible}
+.eagle #caption{top:max(15px,env(safe-area-inset-top))!important;bottom:auto!important}
+#eagleTitle{display:none;position:fixed;inset:76% 0 auto;transform:translateY(-50%);text-align:center;pointer-events:none;text-transform:uppercase;color:white;font-family:var(--num)}
+.eagle:not(.replaying) #eagleTitle{display:block}
+#eagleTitle b{display:inline-block;font-size:min(20vh,25vw);letter-spacing:.045em;line-height:1;padding:0 .1em;transform:skewX(-9deg);background:linear-gradient(115deg,transparent 43%,#fff9 50%,transparent 57%) var(--glint,100%) 0/270% 100% no-repeat,linear-gradient(#fffbe0 24%,#ffe598 54%,#ecac40 55%,#ffdf88 82%);background-clip:text;-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 .024em #915321) drop-shadow(0 .055em .06em #030b21b3)}
+#eagleScore{display:flex;align-items:center;justify-content:center;gap:1em;margin-top:.4em;font:600 clamp(14px,min(3.6vh,4.5vw),32px)/1.1 var(--num);letter-spacing:.16em;text-shadow:0 .08em .24em #071124}
+#eagleScore::before,#eagleScore::after{content:"";height:2px;width:min(6em,11vw);background:linear-gradient(90deg,transparent,#ffcd66)}
+#eagleScore::after{transform:scaleX(-1)}
 body.flying.tv #mapBox{opacity:.72}
 body.flying.tv #monitor dl{display:none}
 body.flying.tv #monitor{background:#faf9f1e6}

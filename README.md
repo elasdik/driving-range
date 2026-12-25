@@ -42,6 +42,8 @@ Each course saves one solo round and one group round separately in your browser.
 
 **Wardrobe.** Open **Players → a player’s name → Wardrobe** for hats, shirts, jackets, pants or shorts, shoes, gloves, colors and ready-made outfits. Drag to turn the golfer. Select **Headcovers** to rotate a close-up of the driver cover and choose **Match bag**, **Penguin**, **NC State Wolfpack** or **FSU**. The choice follows that player’s driver, fairway woods, hybrids and putter. You can also change it in **My bag**. Changes are saved on this device.
 
+**On-course celebrations.** A birdie earns fireworks. Finish two under par and the camera follows a bald eagle over the green as fireworks form the American flag. Tap or press Space to continue. With reduced motion enabled, the eagle holds a steady pose.
+
 **Practice.** Choose a player, then select Driving range, Target challenge, Closest to the pin or Long drive. Fly a club its full distance on a straight line and you get fireworks.
 
 My bag lists each club’s standard carry. Older saved profiles for Matt regain the 21° hybrid once. Later edits to the bag are saved as usual.
