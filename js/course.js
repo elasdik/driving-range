@@ -27,6 +27,10 @@ function keithRoute(first) {
     names: [a, b].flatMap(nine => nine.card.map((_, i) => nine.name + ' ' + (i + 1))),
     offsets: [first * 9, second * 9] };
 }
+// A single scorecard row can apply to several tee choices.
+const teeRow = (keys, values) => Object.fromEntries(keys.map(k => [k, values]));
+const pinehurstCredit = 'Pinehurst Resort scorecards. ' + ncCredit;
+const banffCredit = 'Fairmont Banff Springs scorecard. Map © OpenStreetMap contributors (ODbL). Natural Resources Canada, CanElevation MRDEM, Open Government Licence – Canada. Contains modified Copernicus Sentinel data (2025). Contours, tees and trees are approximate.';
 const COURSES = [
   { id: 'pebble', name: 'Pebble Beach, front nine', short: 'Pebble Beach', place: 'Pebble Beach, California', note: 'The front nine, along Carmel Bay', far: true, credit: 'Course map © OpenStreetMap contributors. Elevation and imagery: USGS.', tees: ['blue', 'gold', 'white', 'green', 'red'],
     card: [[4, 6, 378, 349, 337, 328, 310], [5, 10, 509, 491, 458, 428, 358], [4, 12, 397, 381, 340, 291, 285], [4, 16, 333, 308, 295, 251, 197], [3, 14, 189, 145, 134, 125, 111], [5, 2, 498, 490, 465, 457, 420], [3, 18, 107, 98, 94, 90, 87], [4, 4, 416, 388, 364, 354, 349], [4, 8, 483, 463, 436, 362, 350]] },
@@ -119,6 +123,132 @@ const COURSES = [
       [4, 6, 414, 365, 324, 259, 185], [4, 16, 339, 303, 267, 219, 179], [3, 10, 205, 174, 157, 121, 84],
       [5, 12, 522, 503, 446, 384, 310], [4, 4, 434, 391, 340, 284, 237], [3, 18, 157, 137, 113, 91, 70],
       [5, 8, 573, 518, 467, 419, 340], [4, 14, 393, 347, 288, 245, 179], [4, 2, 385, 360, 318, 264, 209]] },
+  { id: 'pinehurst1', name: 'Pinehurst No. 1', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['blue', 'white', 'green', 'red', 'yellow'],
+    parByTee: teeRow(['red', 'yellow'], [4, 5, 4, 5, 3, 4, 3, 4, 3, 4, 4, 3, 5, 4, 4, 4, 4, 5]),
+    hcpByTee: teeRow(['red', 'yellow'], [4, 18, 2, 8, 12, 6, 14, 16, 10, 3, 1, 17, 11, 5, 7, 9, 15, 13]),
+    card: [[4, 3, 391, 365, 365, 319, 237], [4, 1, 401, 391, 358, 358, 358], [4, 7, 353, 345, 345, 331, 250],
+      [5, 17, 466, 458, 422, 422, 340], [3, 11, 173, 143, 118, 118, 90], [4, 5, 375, 355, 355, 281, 215],
+      [3, 15, 167, 161, 143, 143, 104], [4, 13, 366, 338, 338, 249, 249], [3, 9, 148, 126, 126, 109, 106],
+      [4, 14, 367, 357, 327, 327, 242], [4, 2, 410, 394, 394, 385, 262], [3, 10, 222, 218, 157, 136, 136],
+      [4, 6, 414, 369, 331, 369, 331], [4, 12, 337, 324, 324, 316, 227], [4, 8, 352, 345, 324, 324, 235],
+      [4, 4, 390, 381, 303, 303, 227], [4, 16, 331, 318, 318, 288, 288], [5, 18, 426, 418, 418, 389, 300]] },
+  { id: 'pinehurst2', name: 'Pinehurst No. 2', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    namesForSearch: 'U.S. Open US Open', note: 'The U.S. Open tees play holes 8 and 16 as par fours. The resort sets play both as par fives.',
+    tees: ['usopen', 'blue', 'ross', 'white', 'tufts', 'green', 'red'], teeNames: { usopen: 'U.S. Open' },
+    parByTee: teeRow(['blue', 'ross', 'white', 'tufts', 'green', 'red'], [4, 4, 4, 4, 5, 3, 4, 5, 3, 5, 4, 4, 4, 4, 3, 5, 3, 4]),
+    hcpByTee: teeRow(['green', 'red'], [9, 5, 3, 1, 11, 17, 13, 15, 7, 10, 14, 12, 6, 8, 18, 4, 16, 2]),
+    card: [[4, 11, 402, 393, 393, 376, 376, 366, 340], [4, 3, 507, 439, 411, 411, 411, 390, 342], [4, 9, 387, 350, 350, 330, 330, 309, 283],
+      [4, 1, 529, 474, 434, 434, 326, 326, 316], [5, 15, 576, 508, 508, 462, 432, 432, 417], [3, 5, 242, 203, 178, 178, 170, 170, 116],
+      [4, 7, 424, 393, 393, 385, 313, 313, 306], [4, 17, 502, 469, 469, 440, 440, 419, 400], [3, 13, 191, 174, 148, 148, 148, 140, 124],
+      [5, 18, 617, 580, 580, 455, 455, 438, 421], [4, 8, 483, 455, 375, 375, 375, 358, 320], [4, 10, 484, 419, 360, 360, 360, 336, 293],
+      [4, 6, 385, 375, 375, 358, 358, 327, 278], [4, 2, 473, 433, 419, 419, 347, 347, 337], [3, 12, 202, 183, 170, 170, 153, 153, 124],
+      [4, 16, 528, 513, 513, 478, 437, 437, 411], [3, 14, 205, 185, 185, 162, 152, 152, 145], [4, 4, 451, 415, 366, 366, 366, 358, 329]] },
+  { id: 'pinehurst3', name: 'Pinehurst No. 3', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['white', 'green', 'red', 'yellow'],
+    hcpByTee: teeRow(['red', 'yellow'], [13, 15, 3, 11, 7, 9, 1, 17, 5, 2, 12, 14, 8, 18, 6, 10, 4, 16]),
+    card: [[4, 11, 283, 263, 251, 193], [3, 15, 119, 109, 98, 60], [4, 1, 346, 316, 307, 267],
+      [3, 7, 151, 124, 113, 82], [4, 13, 296, 285, 276, 187], [3, 9, 166, 149, 134, 97],
+      [4, 5, 327, 304, 278, 252], [3, 17, 111, 99, 83, 76], [4, 3, 327, 311, 283, 244],
+      [4, 2, 338, 321, 309, 238], [5, 16, 502, 458, 429, 389], [3, 6, 196, 177, 124, 119],
+      [5, 18, 423, 411, 403, 329], [3, 12, 191, 177, 128, 109], [4, 14, 328, 316, 296, 256],
+      [4, 10, 319, 297, 267, 241], [4, 8, 346, 336, 306, 251], [4, 4, 386, 370, 262, 252]] },
+  { id: 'pinehurst4', name: 'Pinehurst No. 4', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['orange', 'blue', 'putterboy', 'white', 'lad', 'green', 'red'], teeNames: { putterboy: 'Putter Boy' },
+    hcpByTee: teeRow(['green', 'red'], [13, 9, 15, 17, 1, 11, 3, 7, 5, 2, 18, 4, 8, 16, 14, 12, 10, 6]),
+    card: [[4, 7, 450, 420, 404, 404, 382, 382, 319], [5, 13, 512, 498, 498, 473, 473, 443, 402], [4, 11, 431, 411, 378, 378, 378, 359, 276],
+      [3, 17, 153, 140, 140, 119, 119, 100, 83], [4, 1, 489, 481, 460, 460, 355, 355, 341], [3, 9, 217, 200, 184, 184, 159, 159, 132],
+      [4, 3, 439, 421, 421, 404, 380, 380, 356], [4, 15, 409, 402, 402, 374, 374, 350, 331], [5, 5, 527, 517, 517, 484, 464, 464, 436],
+      [4, 4, 432, 420, 392, 392, 362, 362, 345], [3, 18, 174, 165, 165, 137, 137, 124, 102], [4, 10, 453, 440, 387, 387, 360, 360, 340],
+      [5, 8, 529, 521, 521, 504, 504, 474, 455], [3, 12, 216, 207, 179, 179, 161, 161, 115], [4, 16, 398, 386, 331, 331, 331, 245, 228],
+      [4, 14, 321, 298, 298, 274, 274, 260, 244], [5, 6, 590, 573, 573, 536, 510, 510, 426], [4, 2, 487, 461, 408, 408, 376, 376, 329]] },
+  { id: 'pinehurst5', name: 'Pinehurst No. 5', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['gold', 'blue', 'white', 'green', 'red', 'yellow'],
+    hcpByTee: teeRow(['red', 'yellow'], [3, 9, 15, 1, 17, 7, 13, 11, 5, 10, 4, 18, 8, 16, 2, 12, 6, 14]),
+    card: [[4, 7, 410, 403, 375, 337, 310, 235], [5, 3, 485, 480, 450, 443, 414, 357], [4, 15, 393, 352, 327, 315, 289, 289],
+      [4, 1, 425, 420, 392, 351, 323, 261], [3, 17, 166, 168, 160, 141, 128, 120], [4, 11, 409, 403, 391, 368, 319, 234],
+      [4, 13, 377, 353, 327, 317, 288, 288], [4, 5, 430, 425, 389, 338, 290, 220], [4, 9, 380, 372, 363, 353, 315, 285],
+      [4, 6, 371, 363, 334, 300, 292, 210], [4, 16, 385, 381, 324, 311, 287, 237], [3, 18, 185, 180, 158, 138, 110, 92],
+      [5, 2, 523, 511, 479, 439, 415, 340], [3, 10, 188, 180, 161, 121, 106, 87], [4, 8, 436, 397, 370, 350, 322, 274],
+      [5, 4, 505, 497, 471, 420, 407, 347], [4, 12, 388, 370, 360, 329, 303, 241], [4, 14, 367, 362, 343, 314, 305, 240]] },
+  { id: 'pinehurst6', name: 'Pinehurst No. 6', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['gold', 'blue', 'white', 'fazio', 'green', 'cardinal', 'red', 'yellow'],
+    hcpByTee: teeRow(['cardinal', 'red', 'yellow'], [3, 7, 15, 17, 1, 13, 11, 9, 5, 16, 12, 2, 14, 6, 10, 18, 4, 8]),
+    card: [[4, 3, 441, 411, 381, 355, 355, 322, 322, 234], [5, 13, 537, 529, 515, 461, 461, 461, 422, 330], [3, 15, 198, 176, 163, 136, 136, 136, 112, 112],
+      [4, 7, 402, 379, 342, 310, 310, 310, 239, 239], [4, 1, 415, 391, 366, 366, 339, 324, 324, 240], [5, 17, 515, 492, 467, 467, 452, 452, 397, 338],
+      [3, 11, 213, 171, 159, 159, 151, 131, 131, 131], [4, 9, 385, 371, 344, 344, 324, 294, 294, 275], [4, 5, 441, 420, 401, 381, 381, 335, 335, 250],
+      [5, 18, 500, 475, 442, 442, 403, 403, 377, 314], [4, 8, 417, 398, 376, 355, 355, 355, 278, 278], [4, 2, 413, 359, 344, 344, 322, 269, 269, 200],
+      [3, 12, 212, 186, 172, 146, 146, 146, 132, 100], [4, 6, 391, 368, 340, 340, 313, 272, 272, 272], [5, 16, 499, 490, 465, 465, 413, 413, 399, 340],
+      [3, 14, 223, 181, 149, 149, 135, 135, 92, 92], [4, 10, 415, 387, 357, 332, 332, 306, 306, 235], [4, 4, 436, 425, 397, 355, 355, 291, 291, 220]] },
+  { id: 'pinehurst7', name: 'Pinehurst No. 7', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['gold', 'blue', 'jones', 'white', 'fairwoods', 'green', 'greenred', 'red', 'fairlady', 'yellow'], teeNames: { greenred: 'Green/Red' },
+    hcpByTee: teeRow(['red', 'fairlady', 'yellow'], [9, 7, 15, 5, 17, 11, 1, 3, 13, 14, 12, 8, 18, 4, 2, 16, 10, 6]),
+    card: [[5, 5, 520, 493, 493, 476, 476, 460, 420, 420, 420, 318], [4, 1, 462, 440, 411, 411, 391, 391, 323, 323, 213, 213], [4, 13, 406, 387, 387, 367, 367, 295, 295, 285, 285, 184],
+      [4, 11, 418, 405, 405, 386, 340, 340, 340, 322, 217, 217], [3, 17, 205, 179, 145, 145, 145, 111, 111, 103, 103, 103], [4, 3, 479, 463, 438, 438, 411, 411, 353, 353, 228, 228],
+      [4, 9, 394, 365, 365, 329, 329, 291, 261, 261, 261, 215], [5, 7, 543, 517, 517, 495, 495, 445, 445, 402, 402, 305], [3, 15, 191, 174, 153, 153, 153, 124, 113, 113, 113, 113],
+      [4, 6, 399, 370, 370, 337, 316, 316, 294, 294, 294, 188], [4, 10, 421, 395, 380, 380, 380, 323, 323, 286, 286, 229], [5, 4, 525, 503, 503, 464, 464, 431, 431, 405, 305, 305],
+      [3, 16, 207, 189, 165, 165, 98, 98, 98, 91, 91, 91], [4, 8, 408, 388, 388, 364, 364, 337, 314, 314, 314, 203], [4, 14, 435, 413, 387, 387, 366, 366, 326, 326, 233, 233],
+      [3, 18, 197, 177, 177, 149, 128, 128, 128, 117, 117, 117], [4, 2, 406, 392, 373, 373, 352, 352, 308, 308, 217, 217], [5, 12, 600, 574, 528, 528, 528, 490, 490, 460, 354, 354]] },
+  { id: 'pinehurst8', name: 'Pinehurst No. 8', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['gold', 'blue', 'white', 'centennial', 'green', 'red'],
+    hcpByTee: teeRow(['red'], [11, 7, 9, 1, 15, 3, 13, 17, 5, 2, 6, 16, 14, 4, 18, 10, 12, 8]),
+    card: [[4, 15, 361, 334, 316, 316, 302, 281], [5, 9, 559, 532, 502, 502, 492, 418], [4, 11, 382, 374, 358, 339, 339, 301],
+      [4, 5, 464, 437, 408, 406, 379, 338], [3, 17, 149, 138, 115, 116, 98, 94], [5, 1, 605, 585, 565, 453, 453, 450],
+      [4, 13, 370, 346, 323, 323, 313, 271], [3, 7, 236, 204, 181, 155, 155, 81], [4, 3, 442, 416, 392, 328, 328, 323],
+      [4, 6, 441, 416, 387, 387, 358, 339], [5, 4, 579, 573, 550, 513, 513, 429], [4, 18, 373, 353, 335, 320, 297, 289],
+      [3, 12, 204, 181, 165, 165, 132, 126], [4, 8, 404, 363, 363, 352, 352, 307], [3, 16, 187, 165, 145, 145, 131, 125],
+      [4, 10, 398, 368, 325, 332, 311, 286], [5, 14, 500, 489, 464, 464, 456, 399], [4, 2, 445, 420, 417, 396, 396, 296]] },
+  { id: 'pinehurst9', name: 'Pinehurst No. 9', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    tees: ['gold', 'blue', 'white', 'national', 'green', 'red', 'goldenbear', 'yellow'], teeNames: { goldenbear: 'Golden Bear' },
+    hcpByTee: teeRow(['red', 'goldenbear', 'yellow'], [3, 9, 15, 1, 17, 7, 13, 11, 5, 10, 4, 18, 8, 16, 2, 12, 6, 14]),
+    card: [[4, 5, 411, 394, 375, 296, 296, 270, 270, 231], [3, 13, 190, 180, 168, 168, 161, 102, 102, 102], [4, 7, 404, 364, 327, 327, 304, 269, 269, 221],
+      [5, 1, 572, 548, 527, 498, 498, 414, 274, 274], [4, 3, 431, 389, 375, 342, 342, 307, 307, 202], [4, 11, 421, 389, 361, 361, 316, 310, 310, 219],
+      [4, 9, 419, 373, 355, 355, 320, 275, 218, 218], [5, 15, 536, 503, 488, 488, 453, 386, 306, 306], [3, 17, 176, 160, 142, 122, 122, 91, 91, 91],
+      [5, 10, 515, 490, 457, 423, 423, 370, 276, 276], [4, 14, 423, 390, 337, 337, 314, 291, 291, 237], [3, 18, 175, 160, 151, 151, 132, 101, 101, 101],
+      [4, 6, 437, 396, 349, 349, 326, 277, 215, 215], [4, 2, 417, 402, 375, 329, 329, 318, 318, 214], [5, 12, 530, 503, 479, 479, 404, 359, 300, 300],
+      [4, 8, 384, 357, 317, 317, 309, 268, 268, 174], [3, 16, 219, 195, 179, 148, 148, 139, 139, 139], [4, 4, 446, 414, 385, 341, 341, 332, 247, 247]] },
+  { id: 'pinehurst10', name: 'Pinehurst No. 10', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    namesForSearch: 'Sandmines Aberdeen',
+    tees: ['blue', 'bluewhite', 'white', 'whitegreen', 'green', 'greenred', 'greenredw', 'red'], teeNames: { bluewhite: 'Blue/White', whitegreen: 'White/Green', greenred: 'Green/Red', greenredw: 'Green/Red (W)' },
+    hcpByTee: teeRow(['greenredw', 'red'], [3, 15, 9, 13, 7, 1, 17, 11, 5, 14, 16, 6, 2, 10, 8, 12, 18, 4]),
+    card: [[4, 5, 447, 400, 400, 351, 351, 336, 336, 336], [3, 13, 182, 182, 163, 163, 129, 129, 129, 100], [5, 11, 555, 532, 532, 492, 492, 443, 443, 443],
+      [4, 15, 342, 342, 308, 308, 300, 300, 300, 260], [4, 9, 400, 400, 374, 374, 348, 348, 348, 306], [4, 1, 489, 437, 437, 415, 415, 364, 364, 364],
+      [3, 17, 150, 150, 122, 122, 100, 100, 100, 82], [4, 7, 385, 385, 357, 357, 268, 268, 268, 242], [4, 3, 468, 439, 439, 431, 431, 309, 309, 309],
+      [5, 6, 634, 585, 585, 536, 536, 428, 428, 428], [3, 14, 182, 170, 170, 147, 147, 123, 123, 123], [5, 16, 544, 544, 494, 494, 450, 450, 450, 415],
+      [4, 2, 508, 483, 483, 448, 448, 344, 344, 344], [3, 10, 264, 224, 224, 213, 213, 174, 174, 174], [4, 12, 385, 385, 361, 361, 353, 353, 353, 319],
+      [4, 4, 477, 443, 443, 352, 352, 312, 312, 312], [3, 18, 175, 175, 142, 142, 107, 107, 107, 101], [4, 8, 433, 433, 405, 405, 345, 345, 345, 327]] },
+  { id: 'cradle', name: 'Pinehurst, The Cradle', place: 'Pinehurst, North Carolina', credit: pinehurstCredit,
+    note: 'Nine par threes, from 56 to 127 yards.',
+    tees: ['white'], teeNames: { white: 'Cradle' },
+    card: [[3, 1, 113], [3, 5, 85], [3, 7, 66],
+      [3, 2, 127], [3, 9, 56], [3, 8, 58],
+      [3, 4, 92], [3, 6, 80], [3, 3, 112]] },
+  { id: 'thistle', name: 'Pinehurst, Thistle Dhu', place: 'Pinehurst, North Carolina', putting: true,
+    credit: 'Map © OpenStreetMap contributors (ODbL). NC OneMap elevation and imagery, USDA NAIP. Putting routes, distances and par are estimated for the game.',
+    namesForSearch: 'Putting course putter',
+    note: 'An 18-hole putting loop on one rolling green. Cup positions and routes are estimates.',
+    tees: ['white'], teeNames: { white: 'Putting' },
+    card: [[2, 1, 11], [2, 2, 25], [2, 3, 21], [2, 4, 11], [2, 5, 20], [2, 6, 18],
+      [2, 7, 11], [2, 8, 22], [2, 9, 22], [2, 10, 19], [2, 11, 22], [2, 12, 15],
+      [2, 13, 28], [2, 14, 19], [2, 15, 17], [2, 16, 21], [2, 17, 10], [2, 18, 21]] },
+  { id: 'banff', name: 'Fairmont Banff Springs, Stanley Thompson', place: 'Banff, Alberta, Canada', credit: banffCredit,
+    namesForSearch: 'Banff Springs Golf Course Rundle Sulphur Rockies', far: 'banff',
+    note: 'Play the Rundle and Sulphur nines, including the carry across Devil’s Cauldron on the fourth.',
+    names: ['Peechee', 'Rundle', 'Gibraltar', 'Devil’s Cauldron', 'Trough', 'Fairholm', 'Hoodoo', 'Papoose', 'Jinx', 'Little Bow', 'Magpie', 'Big Bow', 'Sulphur', 'Wampum', 'Spray', 'Goat', 'Sarcee', 'Windy'],
+    tees: ['black', 'blackwhite', 'white', 'whitegold', 'gold', 'goldred', 'red'], teeNames: { blackwhite: 'Black/White', whitegold: 'White/Gold', goldred: 'Gold/Red' },
+    card: [[4, 9, 414, 414, 383, 383, 353, 291, 291], [3, 15, 171, 147, 147, 147, 127, 127, 80], [5, 3, 528, 501, 501, 465, 465, 399, 399],
+      [3, 13, 192, 165, 165, 165, 79, 79, 79], [4, 5, 424, 424, 391, 359, 359, 293, 293], [4, 11, 373, 373, 344, 344, 307, 240, 240],
+      [5, 1, 602, 540, 540, 517, 517, 438, 438], [3, 17, 150, 150, 125, 125, 91, 91, 91], [5, 7, 501, 458, 458, 458, 407, 407, 350],
+      [3, 10, 218, 197, 197, 128, 128, 128, 83], [4, 12, 417, 417, 389, 389, 357, 302, 302], [4, 8, 442, 414, 414, 390, 390, 323, 323],
+      [3, 16, 225, 191, 191, 191, 149, 149, 101], [4, 2, 440, 440, 411, 411, 354, 300, 300], [4, 4, 475, 405, 405, 405, 405, 329, 329],
+      [4, 14, 414, 385, 385, 348, 348, 280, 280], [4, 18, 374, 374, 337, 337, 314, 314, 252], [5, 6, 578, 578, 552, 457, 457, 396, 396]] },
+  { id: 'tunnel', name: 'Fairmont Banff Springs, Tunnel Mountain', place: 'Banff, Alberta, Canada', credit: banffCredit,
+    namesForSearch: 'Banff Springs Golf Course Tunnel Mountain Nine Rockies', far: 'banff',
+    names: ['Prettie', 'Aylmer', 'Wapiti', 'Bourgeau', 'Cascade', 'Grotto', 'Norquay', 'Tunnel', 'Castle'],
+    tees: ['black', 'blackwhite', 'white', 'whitegold', 'gold', 'goldred', 'red'], teeNames: { blackwhite: 'Black/White', whitegold: 'White/Gold', goldred: 'Gold/Red' },
+    card: [[4, 11, 381, 381, 365, 365, 349, 349, 274], [4, 15, 362, 339, 339, 316, 316, 316, 248], [5, 1, 541, 507, 507, 507, 474, 364, 364],
+      [3, 13, 190, 166, 166, 140, 140, 134, 134], [4, 5, 386, 386, 367, 355, 355, 355, 276], [5, 9, 469, 469, 433, 433, 401, 401, 316],
+      [4, 7, 400, 364, 364, 364, 304, 264, 264], [3, 17, 136, 136, 118, 118, 102, 102, 98], [4, 3, 422, 404, 404, 365, 365, 278, 278]] },
   ...keithNines.map((_, i) => keithRoute(i))
 ];
 const list = COURSES.map(({ card, tees, teeNames, names, ...c }) => ({ ...c, tees: tees.map((key, i) => ({ key, name: teeNames?.[key] || key[0].toUpperCase() + key.slice(1), total: card.reduce((s, r) => s + r[i + 2], 0) })), holes: card.map(([par, hcp, ...y], i) => ({ n: i + 1, par, hcp, ...(names && { name: names[i] }), yards: Object.fromEntries(tees.map((k, j) => [k, y[j]])) })) }));
@@ -219,17 +349,31 @@ function once(key, buildSite) {
 }
 // Two routes can share a physical hole. Cache its terrain once while the
 // scorecard, tee markers and round saves use the number on the selected route.
-const routes = new Map(list.filter(c => c.offsets).map(c => [c.id, c]));
+const byId = new Map(list.map(c => [c.id, c]));
 function dataKey(id, n) {
-  const c = routes.get(id);
-  return c ? 'keithhills-' + (c.offsets[n > 9 ? 1 : 0] + (n - 1) % 9 + 1) : id + '-' + n;
+  const c = byId.get(id);
+  return c?.offsets ? 'keithhills-' + (c.offsets[n > 9 ? 1 : 0] + (n - 1) % 9 + 1) : id + '-' + n;
 }
 async function load(id, n) {
-  const site = await once(dataKey(id, n), build), route = routes.get(id);
-  if (!route) return site;
+  const site = await once(dataKey(id, n), build), route = byId.get(id);
+  if (route?.putting) return { ...site, putting: true };
+  if (!route?.offsets) return site;
   const { hcp, name } = route.holes[n - 1];
   return { ...site, id: id + '-' + n, hole: { ...site.hole, n, hcp, name } };
 }
-const api = { TYPES, list, deckHeight, credit: list[0].credit, dataKey, load, far: id => list.find(c => c.id === id)?.far ? once(id + '-far', buildFar) : Promise.resolve(null) };
+// Tournament and forward tees can change par and handicap as well as length.
+// Keep the shared course and the cached terrain immutable between rounds.
+function forTee(course, tee, count = course.holes.length) {
+  const pars = course.parByTee?.[tee], ranks = course.hcpByTee?.[tee];
+  const holes = course.holes.slice(0, count);
+  return { ...course, holes: pars || ranks ? holes.map((h, i) => ({
+    ...h, par: pars?.[i] ?? h.par, hcp: ranks?.[i] ?? h.hcp
+  })) : holes };
+}
+function farKey(id) {
+  const key = byId.get(id)?.far;
+  return key === true ? id : key || null;
+}
+const api = { TYPES, list, forTee, farKey, deckHeight, credit: list[0].credit, dataKey, load, far: id => farKey(id) ? once(farKey(id) + '-far', buildFar) : Promise.resolve(null) };
 if (typeof module !== 'undefined') module.exports = api; else root.Course = api;
 })(globalThis);

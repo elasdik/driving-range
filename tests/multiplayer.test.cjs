@@ -40,7 +40,7 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     await open();
     assert.equal(await p.isVisible('#groupOptions'), false);
     const choices = () => p.locator('#courses option').allTextContents();
-    const names = await ev(() => Course.list.map(c => c.short || c.name).sort((a, b) => a.localeCompare(b)));
+    const names = await ev(() => Course.list.map(c => c.short || c.name).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
     assert.deepEqual(await choices(), names);
     assert.equal(await p.inputValue('#courses'), 'pebble', 'sorting leaves the default course alone');
     await p.fill('#courseSearch', '  mYrTlE beach ');

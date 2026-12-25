@@ -271,11 +271,12 @@ body:not(.small) #hint:not(:empty){font-weight:600;font-size:15px;background:#07
 .putting #shape{display:none}.putting #mFull{display:none}.putting #monitor{display:none}
 .course #monitor.blank{display:none}.course #mGrid div:nth-child(n+4){display:none}
 #caption{position:fixed;z-index:3;pointer-events:none;left:50%;transform:translateX(-50%);margin:0;max-width:min(640px,calc(100vw - 32px));width:max-content;padding:6px 12px;border-radius:6px;background:rgba(16,35,27,.78);color:#fff;font-size:17px;line-height:1.35;text-align:center;opacity:0;transition:opacity .2s}#caption.on{opacity:1}#caption b{color:var(--ball);font-weight:600}.cheer #call{top:68%}
-.coursePicker{display:grid;grid-template-columns:2fr 3fr;gap:7px 10px}
+.coursePicker{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:7px 10px}
 .coursePicker label{font-weight:600}
 #courseCount{justify-self:end;font-size:14px;color:var(--soft)}
 #courseSearch{font:400 16px Barlow,system-ui,sans-serif;width:100%;min-height:44px;color:var(--ink);border:1px solid #bdbcae;border-radius:6px;padding:0 10px 0 36px;user-select:text;-webkit-user-select:text;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235d6a62' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E") no-repeat 10px center/18px}
 #courses{width:100%;font:700 22px/1.2 var(--num);min-height:48px;padding-inline:12px;cursor:pointer}
+#courses:has(option:is([value="banff"],[value="tunnel"]):checked){font-size:16px;padding-inline:6px}
 #courseInfo{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;font-size:15px;color:var(--soft)}
 #courseLength{color:var(--ink);font-weight:600}
 #courseInfo .best{flex-basis:100%;font-weight:600;color:var(--green);overflow-wrap:anywhere}

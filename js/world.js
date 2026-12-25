@@ -3,7 +3,13 @@
 const ART = window.ART = Object.assign({ grass: 1, trees: 1, atmo: 1, ao: 1 }, window.ART || {}); const { tex } = Golf, V = (x, y, z) => new THREE.Vector3(x, y, z), rad = Math.PI / 180, hyp = Math.hypot, S01 = Range.smooth, v2 = (x, y) => new THREE.Vector2(x, y), v4 = (...a) => new THREE.Vector4(...a);
 // Kept for the life of the page so the next hole starts quickly. Materials are never disposed for the same reason: three.js drops a shader with its last user.
 const shared = { t: null, sky: {}, env: {}, pass: {}, far: {} };
-const TEE = { ross: 0xc89a4b, burgundy: 0x80203c, astor: 0x138572, gray: 0x969a9c, orange: 0xee6919, black: 0x18191b, yellow: 0xffdf25, blue: 0x1f4fae, gold: 0xd9a520, white: 0xf4f4f0, green: 0x1f7a3d, red: 0xc3271f };
+const TEE = {
+  usopen: 0x182640, tufts: 0xa99158, putterboy: 0x9f7e46, lad: 0x3a878a,
+  fazio: 0x587889, cardinal: 0xb22132, jones: 0x375779, fairwoods: 0x296046,
+  fairlady: 0x973854, centennial: 0xc3ab72, national: 0x466c51, goldenbear: 0xd9a520,
+  bluewhite: 0x5c88cc, whitegreen: 0x65ac80, greenred: 0x328559, greenredw: 0x328559,
+  blackwhite: 0x55575a, whitegold: 0xd5b560, goldred: 0xbb6132,
+  ross: 0xc89a4b, burgundy: 0x80203c, astor: 0x138572, gray: 0x969a9c, orange: 0xee6919, black: 0x18191b, yellow: 0xffdf25, blue: 0x1f4fae, gold: 0xd9a520, white: 0xf4f4f0, green: 0x1f7a3d, red: 0xc3271f };
 // what js/data/textures.js (range and title) and textures-course.js (fetched when the course menu opens) hold; tools/bake_textures.py writes both
 const TEXKEYS = { range: ['turf', 'turfN', 'sand', 'sandN', 'concrete', 'concreteN', 'planks', 'planksN'], course: ['rock', 'rockN'] };
 /** runs a data script (once) and decodes its pictures into the waiting textures; a failed download leaves them blank rather than stalling the game */
@@ -804,10 +810,13 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
   /* ---- land beyond the hole: surveyed coast or mountain skyline. One mesh in east/north metres, turned to suit each hole */
   farLand() {
     const id = this.site.id.replace(/-\d+$/, ''), s = this.site, g = s.geo; this.waits.push((async () => {
-      const F = await (shared.far[id] ??= Course.far(id).then(d => d && this.buildFar(d))); if (this.dead) return; if (!F) return this.woods();
+      const key = Course.farKey(id);
+      if (!key) return this.woods();
+      const F = await (shared.far[key] ??= Course.far(id).then(d => this.buildFar(d, key === 'banff')));
+      if (this.dead) return;
       const grp = new THREE.Group(), c = Math.cos(g.rot), sn = Math.sin(g.rot), e = g.e - F.origin[0], n = g.n - F.origin[1], M = new THREE.Matrix4().set(c, 0, sn, -(e * c - n * sn), 0, 1, 0, 0, -sn, 0, c, e * sn + n * c, 0, 0, 0, 1); // x east, z south
       for (const o of F.parts) { const me = new THREE.Mesh(o.geo, this.farMat(F, o)); grp.add(me); } grp.matrixAutoUpdate = false; grp.matrix.copy(M); this.scene.add(grp);
-      const p = V(), r = Flora.rng(6), list = [], far = (this.q.trees > .6 ? 900 : 500), X1 = s.X0 + s.W, Z1 = s.Z0 + s.D, pied = s.region === 'piedmont'; for (const [x, y, z, h] of F.woods) { p.set(x, y, z).applyMatrix4(M); const d = hyp(Math.max(s.X0 - p.x, p.x - X1, 0), Math.max(s.Z0 - p.z, p.z - Z1, 0)), q = r(), w = r(); if (d < 4 || d > far || q > this.q.trees) continue; list.push({ kind: pied ? w < .5 ? 3 : 1 : w < .4 ? 0 : 1, x: p.x, y: p.y, z: p.z, h: h * (pied ? 1.3 : 1), t: .8 + w * .35 }); } this.grove.add(list, false);
+      const p = V(), r = Flora.rng(6), list = [], far = (this.q.trees > .6 ? 900 : 500), X1 = s.X0 + s.W, Z1 = s.Z0 + s.D, pied = s.region === 'piedmont'; for (const [x, y, z, h] of F.woods) { p.set(x, y, z).applyMatrix4(M); const d = hyp(Math.max(s.X0 - p.x, p.x - X1, 0), Math.max(s.Z0 - p.z, p.z - Z1, 0)), q = r(), w = r(); if (d < 4 || d > far || q > this.q.trees) continue; list.push({ kind: F.alpine ? 1 : pied ? w < .5 ? 3 : 1 : w < .4 ? 0 : 1, x: p.x, y: p.y, z: p.z, h: h * (pied ? 1.3 : 1), t: .8 + w * .35 }); } this.grove.add(list, false);
       if (this.seaMat) {
         this.seaMat.uniforms.shoreF.value = F.shore;
         this.seaMat.uniforms.farBox.value.copy(F.box);
@@ -824,11 +833,12 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
   }
   farMat(F, o) {
     const m = this.dye(new THREE.MeshStandardMaterial({ roughness: .95, envMapIntensity: .7, vertexColors: true }), 'hills'), hole = { value: o.outer || this.uni.ext.value }, g = this.site.geo, place = { value: o.outer ? v4(0, 0, 1, 0) : v4(g.e - F.origin[0], g.n - F.origin[1], Math.cos(g.rot), Math.sin(g.rot)) };
+    if (F.alpine) m.defines = { ...m.defines, ROCKIES: 1 };
     m.onBeforeCompile = s => { s.uniforms.hole = hole; s.uniforms.place = place; s.uniforms.noiseT = this.uni.noiseT; s.uniforms.sunDir = this.uni.sunDir; // sink below whatever more detailed land lies inside `hole`
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 hole, place; varying vec2 q; varying float inn;').replace('#include <begin_vertex>', `#include <begin_vertex>
-        q = position.xz; vec2 d = vec2(position.x - place.x, -position.z - place.y), l = vec2(d.x * place.z - d.y * place.w, -d.x * place.w - d.y * place.z), m = (l - hole.xy) * hole.zw, e = min(m, 1. - m) / abs(hole.zw); inn = min(e.x, e.y); transformed.y -= smoothstep(-2., 14., inn) * 5.;`);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 hole, place; varying vec2 q; varying float inn, altitude;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        altitude = position.y; q = position.xz; vec2 d = vec2(position.x - place.x, -position.z - place.y), l = vec2(d.x * place.z - d.y * place.w, -d.x * place.w - d.y * place.z), m = (l - hole.xy) * hole.zw, e = min(m, 1. - m) / abs(hole.zw); inn = min(e.x, e.y); transformed.y -= smoothstep(-2., 14., inn) * 5.;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 q; varying float inn; uniform sampler2D noiseT; uniform vec3 sunDir;`)
+        varying vec2 q; varying float inn, altitude; uniform sampler2D noiseT; uniform vec3 sunDir;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           if (inn > 16.) discard;
           // Large ridges, smaller tree belts and exposed faces on the far side of the bay.
@@ -840,22 +850,40 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
           float bluff = smoothstep(.035, .19, slope + (ridge.g - .5) * .15);
           float hill = smoothstep(600., 2400., vFogDepth);
           float dir = dot(vec2(dFdx(ridge.b), dFdy(ridge.b)), normalize((viewMatrix * vec4(sunDir, 0.)).xy + .001));
+          #ifdef ROCKIES
+            // Height is relative to the Bow valley. Keep the snow on
+            // high shelves and expose the steeper limestone faces.
+            vec2 strata = vec2(dot(q, vec2(.8,.6)), altitude + dot(q, vec2(.18,-.12)));
+            vec3 grain = texture2D(noiseT, strata / vec2(950., 330.)).rgb;
+            float ledges = grain.r * .46 + grain.b * .26 + wood.b * .28;
+            float height = altitude + (valley - .5) * 325. + (ledges - .5) * 220.;
+            float rock = max(smoothstep(580., 870., height), smoothstep(.065, .32, slope + (ledges - .5) * .14));
+            float snow = smoothstep(1090., 1320., height) * (1. - smoothstep(.18, .43, slope));
+            vec3 stone = mix(vec3(.058,.063,.073), vec3(.31,.32,.32), smoothstep(.13,.92,ledges));
+            vec3 forest = mix(vec3(.018,.042,.035), vec3(.065,.115,.075), wood.g);
+            diffuseColor.rgb = mix(mix(forest, stone, rock), vec3(.81,.87,.91), snow);
+            diffuseColor.rgb *= mix(.58, 1.32, valley) * (1. + clamp(dir * 5., -.23, .23));
+          #else
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .129, .078), bluff * hill * .68);
           diffuseColor.rgb *= mix(.48, 1.48, valley) * (1. + hill * clamp(dir * 6., -.33, .33));
           diffuseColor.rgb *= mix(vec3(.64, .86, .88), vec3(1.08, 1.06, .89), smoothstep(.31, .69, valley));
+          #endif
         `)
         .replace('#include <fog_fragment>', `
           // Preserve relief through clear coastal air. Keep weather visibility
           // in sync with the foreground in fog, storms and early morning.
           float haze = fogDensity * vFogDepth;
           float storm = smoothstep(.00083, .0026, fogDensity);
+          #ifdef ROCKIES
+            haze *= mix(.40, 1., storm);
+          #endif
           float aerial = 1. - exp(-min(haze * haze, haze * (.146 + 8. * storm)));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * mix(vec3(.77,.86,.997), vec3(1.), storm), aerial);`);
     };
     this.gone.push(m);
     return m;
   }
-  buildFar(data) {
+  buildFar(data, alpine = false) {
     // Keep coordinates small on the GPU. The coast shares an origin with the
     // ocean shader. Inland courses have their own origin and height datum.
     const sea = this.sea_, { e, n } = this.site.geo;
@@ -876,7 +904,7 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     });
     // Approximate woodland beyond the hole: wherever the aerial picture is dark or green. [east, height, south, size]
     const f = L[0], r = Flora.rng(17), woods = []; if (f.rgb) for (let y = 1; y < f.h - 1; y++) for (let x = 1; x < f.w - 1; x++) { const k = y * f.w + x, [R, G, B] = f.rgb.subarray(k * 3, k * 3 + 3), l = (R + G + B) / 3, p = S01(125, 78, l) * .55 + S01(0, 10, G - R) * .35 - (f.H[k] < 4 ? 1 : 0); for (let q = 0; q < 2; q++) if (r() < p * .62) { const a = r() - .5, b = r() - .5; woods.push([f.e0 + (x + .5 + a) * f.res, f.H[k] + (a * (f.H[k + 1] - f.H[k - 1]) + b * (f.H[k + f.w] - f.H[k - f.w])) * .5, -f.n0 + (y + .5 + b) * f.res, 8 + r() * 10]); } }
-    if (!sea) return { parts, woods, origin };
+    if (!sea) return { parts, woods, origin, alpine };
     return { parts, woods, origin, shore: shoreMap(i => f.H[i] > .02, f.w, f.h, f.res, 2000), box: v4(f.e0, f.n0, 1 / (f.w * f.res), 1 / (f.h * f.res)) };
   }
 
@@ -957,6 +985,11 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
   courseMarks() {
     const s = this.site, h = s.hole, [a, b] = h.line;
     const yaw = Math.atan2(a[0] - b[0], a[1] - b[1]);
+    if (!s.putting) this.teeMarkers(h, yaw);
+    this.coursePin(s, h);
+  }
+  teeMarkers(h, yaw) {
+    const s = this.site;
     // Low enamel tee markers, with a chamfered face and a numbered medallion.
     // Their silhouette and scale distinguish them from a second player's ball.
     const body = new THREE.LatheGeometry([[0,-.09],[.072,-.09],[.081,-.078],[.081,.078],[.073,.09],[0,.09]].map(q => v2(...q)), 32);
@@ -966,8 +999,13 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     const brass = new THREE.MeshStandardMaterial({ color: 0xe6bd74, metalness: .7, roughness: .26 });
     const number = new THREE.MeshStandardMaterial({ map: this.textPlane([[String(h.n), .7, .54]], 1, 1, '#102e24', '#fff8dd') });
     this.gone.push(brass, number);
+    // Combo scorecards can share a physical tee. Draw one pair per pad.
+    const seen = new Set();
     for (const k in h.tees) {
-      const [x, z] = h.tees[k], m = new THREE.MeshPhysicalMaterial({ color: TEE[k], roughness: .36, clearcoat: .58 });
+      const [x, z] = h.tees[k], key = x + ',' + z;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const m = new THREE.MeshPhysicalMaterial({ color: TEE[k], roughness: .36, clearcoat: .58 });
       this.gone.push(m);
       for (const q of [-2.9, 2.9]) {
         const px = x - Math.sin(yaw) * .35 + Math.cos(yaw) * q, pz = z - Math.cos(yaw) * .35 - Math.sin(yaw) * q;
@@ -980,6 +1018,8 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
         this.scene.add(me);
       }
     }
+  }
+  coursePin(s, h) {
     const augusta = s.id.startsWith('augusta-');
     if (augusta && (h.n === 12 || h.n === 13)) this.azaleas();
     const G = h.green, onGreen = (x, z) => { const t = s.type(x, z); return t === 'green'; }; this.addPin(augusta ? 0xffd62a : 0xe0231c, s.pin(0), a => { let q = 1; while (q < 45 && onGreen(G.cx + Math.cos(a) * q, G.cz + Math.sin(a) * q)) q += .25; return q + .3; }, G);

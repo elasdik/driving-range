@@ -41,12 +41,13 @@ const { pathToFileURL } = require('node:url');
       });
       assert.equal(scene.id, id);
       assert.ok(scene.ultra && scene.range >= 300 && scene.flag && scene.water && !scene.lost, JSON.stringify(scene));
-      assert.equal(await p.textContent('#lieSurface'), 'On the tee');
+      assert.equal(await p.textContent('#lieSurface'), id === 'thistle' ? 'On the green' : 'On the tee');
       const distances = await p.evaluate(() => {
         const { at, pin } = GAME.S, d = Math.hypot(pin.x - at.x, pin.z - at.z);
-        const yards = m => Math.round(m / Phys.YD) + ' yd';
+        const putting = GAME.S.club.id === 'PT';
+        const format = m => putting ? Math.round(m / .3048) + ' ft' : Math.round(m / Phys.YD) + ' yd';
         return [document.querySelector('#score .hot b').textContent, document.querySelector('#slopeDistance b').textContent,
-          yards(d), yards(d + pin.h - at.y)];
+          format(d), format(Phys.playsLike(d, pin.h - at.y, putting))];
       });
       assert.deepEqual(distances.slice(0, 2), distances.slice(2), id + ' distance and slope');
       await capture(id);

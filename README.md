@@ -8,6 +8,10 @@ Use **Reload game** at the top right of the main menu to check for updates and r
 
 **Play a course.** Choose from the alphabetical dropdown or type part of a course name or location in **Search courses**. Clear the search to see all courses again. Augusta National in Georgia offers nine or 18 holes from the Masters or Members tees. Choose Spring to see the azaleas on 12 and 13. Pebble Beach offers the front nine. You can play nine or 18 holes at Bryan Park Champions and Bryan Park Players (Browns Summit), Crooked Tree, Forest Oaks, Gillespie, Greensboro National (Summerfield), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Beachwood Golf Club in North Myrtle Beach, South Carolina, offers nine or 18 holes from five sets of tees. Blowing Rock Country Club, Country Hills (Gibsonville), Olde Homeplace (Wallburg), Raleigh Country Club and both Tanglewood Park courses (Championship and Reynolds in Clemmons) also offer nine or 18 holes. Astor Creek in Port St. Lucie, Florida, has five sets of tees and 18 named holes. Each layout keeps its own saved round. Tap the hole number at the top to jump to any hole without losing your scores. Choose your tees, wind, weather and ground conditions before you start.
 
+**Pinehurst** includes Nos. 1 through 10, The Cradle and Thistle Dhu. Try searching for **Pinehurst 2** or **Pinehurst #10**. On No. 2 the U.S. Open tees play to par 70 and the resort tees play to par 72. The Cradle is a nine-hole par-three course. Thistle Dhu starts each hole on the green with a putter.
+
+**Fairmont Banff Springs** has the 18-hole Stanley Thompson course and the nine-hole Tunnel Mountain course. Search **Banff** for both. On Stanley Thompson, choose the black tees and use the hole selector to try the carry across Devil’s Cauldron on the fourth.
+
 **Keith Hills.** Search for **Keith Hills** and pick **Orange / Black**, **Black / White** or **White / Orange**. Choose **Front nine only** to play just the first named nine. For example, choose **White / Orange** to start on White. Each pairing has its own saved rounds and score history.
 
 **Feedback.** From the main menu or the in-game menu, request a course, suggest a feature or report a bug. **Send privately** sends the category and message to the game owner's private inbox, where the owner and authorized AI tools can read it. In-round bug reports include the course and hole. Leave out personal details. Unsent drafts can be seen by others using this browser until sent or cleared. Sending requires an internet connection and the [online game](https://elasdik.github.io/driving-range/).
@@ -114,6 +118,8 @@ Run `node tests/wardrobe.test.cjs covers` for the interactive headcover preview,
 
 Run `node tests/lie.test.cjs` to check rough, bunkers, green speed and both distance readings on desktop and phone. Run `node tests/sky.test.cjs` for the 16 time and weather combinations, solar alignment, cloud movement and water reflections. Run `node tests/reload.test.cjs` to check the three reload buttons and saved preferences. All accept an optional published game URL.
 
+Run `node tests/resorts.test.cjs` to check mobile search, tee selection, hole changes and shots across Pinehurst and Banff Springs.
+
 Run `node tests/meter.test.cjs` to check the power and return speeds, strike timing, putting and saved preferences with Space and touch controls.
 
 After changing game files, run `node tools/sw_manifest.cjs` to refresh the offline cache manifest before publishing.
@@ -135,6 +141,10 @@ The following Freesound recordings were trimmed, high-pass filtered, normalized,
 three.js (MIT). Body and clothes from MakeHuman (CC0). Matt's face is his own: its skin was made from family photos and is not free to reuse. Skies, bark and surfaces from Poly Haven (CC0). Leaves from ambientCG (CC0). Tree shapes, needles, palm fronds and cypress sprays are our own, made in Blender. Barlow and Caveat fonts (OFL). Matt's character is built from adjustable 3D shapes; no photograph is included.
 
 Course maps © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Pebble Beach uses USGS elevation and imagery. Gillespie and Bryan Park use NC Emergency Management and NC CGIA lidar via NOAA. Meadowlands uses USGS 3DEP elevation. North Carolina imagery comes from NC OneMap and USGS NAIP.
+
+[Pinehurst Resort](https://www.pinehurst.com/golf/) supplies the scorecards for the ten numbered courses and [The Cradle](https://www.pinehurst.com/golf/courses/cradle-short-course/). The [Thistle Dhu](https://www.pinehurst.com/golf/courses/thistle-dhu-putting-course/) loop uses the mapped putting green with original routes, cup positions and a game par of two per hole.
+
+[Fairmont Banff Springs](https://www.banff-springs-hotel.com/experience/golf/) uses the [club scorecard](https://www.banffmountaingolf.com/_files/ugd/86b770_1aeddb2ff12f4b9aaea6bd3bd2aebd58.pdf) and the [Natural Resources Canada MRDEM-30](https://datacube.services.geo.ca/api/collections/mrdem-30) under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). Contains modified Copernicus Sentinel data (2025). The mountains share one terrain file. Green contours, tee shelves, hazards, fairway edges and vegetation are approximations.
 
 The scorecards for [Blowing Rock](https://www.golfify.io/courses/blowing-rock-country-club), [Country Hills](https://www.countryhillsgolfnc.com/scorecard.html), [Olde Homeplace](https://oldehomeplacegolfclub.com/printable-scorecard/), [Tanglewood Championship](https://www.golfify.io/courses/tanglewood-park-golf-club-championship) and [Keith Hills](https://www.keithhills.com/wp-content/uploads/sites/4395/2015/01/KeithHills-Scorecard-.pdf) supply par and yardages. The game combines [Keith Hills’ three nines](https://www.keithhills.com/play-golf/course-tour/) in pairs and interleaves White’s nine stroke indexes with those of the other nine. See `tools/build_nc.py` for the OpenStreetMap routing, NC OneMap elevation and orthoimagery, USDA NAIP imagery and estimates for missing features, tee positions and hazards. Blowing Rock also uses the surrounding Blue Ridge terrain.
 
