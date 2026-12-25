@@ -249,6 +249,29 @@ const COURSES = [
     card: [[4, 11, 381, 381, 365, 365, 349, 349, 274], [4, 15, 362, 339, 339, 316, 316, 316, 248], [5, 1, 541, 507, 507, 507, 474, 364, 364],
       [3, 13, 190, 166, 166, 140, 140, 134, 134], [4, 5, 386, 386, 367, 355, 355, 355, 276], [5, 9, 469, 469, 433, 433, 401, 401, 316],
       [4, 7, 400, 364, 364, 364, 304, 264, 264], [3, 17, 136, 136, 118, 118, 102, 102, 98], [4, 3, 422, 404, 404, 365, 365, 278, 278]] },
+  { id: 'sawgrass', name: 'TPC Sawgrass, THE PLAYERS Stadium Course', short: 'TPC Sawgrass', place: 'Ponte Vedra Beach, Florida',
+    namesForSearch: 'Sawgrass Stadium Jacksonville FL The Players Championship',
+    note: 'Take on the lake at 16, the island green at 17 and the long curve of the shoreline on 18.',
+    credit: 'TPC Sawgrass scorecard. Map © OpenStreetMap contributors (ODbL). Terrain from USGS 3DEP and vegetation estimated from USDA NAIP.',
+    tees: ['players', 'blue', 'bluewhite', 'white', 'whitegreen', 'green'],
+    teeNames: { players: 'The Players', bluewhite: 'Blue/White', whitegreen: 'White/Green' },
+    card: [[4, 11, 424, 394, 360, 360, 360, 292], [5, 15, 555, 507, 507, 469, 469, 381], [3, 17, 182, 160, 160, 134, 134, 97],
+      [4, 9, 387, 359, 359, 324, 263, 263], [4, 3, 469, 446, 422, 422, 360, 360], [4, 13, 413, 360, 360, 333, 333, 269],
+      [4, 1, 450, 407, 382, 382, 329, 329], [3, 7, 236, 195, 168, 168, 168, 121], [5, 5, 601, 546, 546, 522, 453, 453],
+      [4, 12, 419, 392, 392, 351, 247, 247], [5, 8, 573, 519, 469, 469, 395, 395], [4, 16, 365, 332, 332, 296, 296, 243],
+      [3, 18, 183, 156, 156, 141, 141, 109], [4, 4, 485, 436, 377, 377, 334, 334], [4, 6, 470, 421, 366, 366, 366, 288],
+      [5, 10, 537, 486, 486, 470, 410, 410], [3, 14, 141, 128, 128, 115, 115, 92], [4, 2, 462, 426, 426, 387, 336, 336]] },
+  { id: 'lofoten', name: 'Lofoten Links', place: 'Gimsøy, Norway', far: true,
+    namesForSearch: 'Norway Norge Lofoten Golf Links Gimsøy Gimsoy Gimsøysand Gimsoysand Hov Arctic',
+    note: 'Aim for the green on the rocky point at the second, then play along the Norwegian Sea beneath Hoven.',
+    credit: 'Lofoten Links scorecard (metres converted to yards). Map © OpenStreetMap contributors (ODbL). Terrain adapted from Kartverket DTM (CC BY 4.0).',
+    tees: ['white', 'yellow', 'blue', 'red'], teeNames: { white: '61', yellow: '55', blue: '48', red: '42' },
+    card: [[4, 15, 329, 314, 297, 214], [3, 7, 151, 147, 121, 106], [4, 13, 459, 332, 313, 292],
+      [4, 11, 410, 341, 302, 259], [4, 9, 376, 340, 295, 248], [3, 17, 163, 159, 142, 92],
+      [5, 3, 526, 491, 425, 425], [5, 1, 566, 521, 454, 428], [4, 5, 351, 328, 284, 284],
+      [4, 10, 375, 344, 299, 257], [4, 8, 419, 390, 309, 255], [3, 6, 243, 220, 163, 107],
+      [5, 16, 523, 478, 420, 384], [4, 2, 417, 357, 353, 282], [4, 14, 349, 309, 299, 255],
+      [4, 4, 470, 440, 340, 340], [3, 18, 160, 143, 126, 117], [4, 12, 375, 360, 311, 265]] },
   ...keithNines.map((_, i) => keithRoute(i))
 ];
 const list = COURSES.map(({ card, tees, teeNames, names, ...c }) => ({ ...c, tees: tees.map((key, i) => ({ key, name: teeNames?.[key] || key[0].toUpperCase() + key.slice(1), total: card.reduce((s, r) => s + r[i + 2], 0) })), holes: card.map(([par, hcp, ...y], i) => ({ n: i + 1, par, hcp, ...(names && { name: names[i] }), yards: Object.fromEntries(tees.map((k, j) => [k, y[j]])) })) }));
@@ -269,7 +292,7 @@ async function build(key) {
   const sea = d.sea !== false, ponds = (d.ponds || []).map(q => { const xs = q.p.map(a => a[0]), zs = q.p.map(a => a[1]); return { ...q, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) }; });
   const inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
   /** water level at a spot that is water: the sea, else the pond or creek piece it lies in (or the nearest one) */
-  function waterY(x, z) { if (sea) return 0; let y = 0, m = 1e9; for (const q of ponds) { const g = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)); if (!g && inside(q.p, x, z)) return q.y; const e = g + .01 * Math.hypot((q.x0 + q.x1) / 2 - x, (q.z0 + q.z1) / 2 - z); if (e < m) { m = e; y = q.y; } } return y; }
+  function waterY(x, z) { if (sea && !ponds.length) return 0; let y = 0, m = 1e9; for (const q of ponds) { const g = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)); if (!g && inside(q.p, x, z)) return q.y; const e = g + .01 * Math.hypot((q.x0 + q.x1) / 2 - x, (q.z0 + q.z1) / 2 - z); if (e < m) { m = e; y = q.y; } } return sea ? 0 : y; }
   // Catmull-Rom through the 1 m samples, so slopes are continuous and a putt never feels the grid. G holds d/dx, d/dz of the last call.
   const wx = new Float64Array(8), wz = new Float64Array(8), G = [0, 0];
   const weights = (t, w) => { const a = t * t, b = a * t; w[0] = (-b + 2 * a - t) / 2; w[1] = (3 * b - 5 * a + 2) / 2; w[2] = (-3 * b + 4 * a + t) / 2; w[3] = (b - a) / 2; w[4] = (-3 * a + 4 * t - 1) / 2; w[5] = (9 * a - 10 * t) / 2; w[6] = (-9 * a + 8 * t + 1) / 2; w[7] = (3 * a - 2 * t) / 2; };

@@ -8,6 +8,10 @@ Use **Reload game** at the top right of the main menu to check for updates and r
 
 **Play a course.** Choose from the alphabetical dropdown or type part of a course name or location in **Search courses**. Clear the search to see all courses again. Augusta National in Georgia offers nine or 18 holes from the Masters or Members tees. Choose Spring to see the azaleas on 12 and 13. Pebble Beach offers the front nine. You can play nine or 18 holes at Bryan Park Champions and Bryan Park Players (Browns Summit), Crooked Tree, Forest Oaks, Gillespie, Greensboro National (Summerfield), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Beachwood Golf Club in North Myrtle Beach, South Carolina, offers nine or 18 holes from five sets of tees. Blowing Rock Country Club, Country Hills (Gibsonville), Olde Homeplace (Wallburg), Raleigh Country Club and both Tanglewood Park courses (Championship and Reynolds in Clemmons) also offer nine or 18 holes. Astor Creek in Port St. Lucie, Florida, has five sets of tees and 18 named holes. Each layout keeps its own saved round. Tap the hole number at the top to jump to any hole without losing your scores. Choose your tees, wind, weather and ground conditions before you start.
 
+**TPC Sawgrass** offers all 18 holes of THE PLAYERS Stadium Course in Ponte Vedra Beach, Florida. Try the island green on 17 from any of six tee sets.
+
+**Lofoten Links** takes you to Gimsøy, Norway. Pick one of the four numbered tees and try the second hole, where the beach runs up to a rocky point.
+
 **Pinehurst** includes Nos. 1 through 10, The Cradle and Thistle Dhu. Try searching for **Pinehurst 2** or **Pinehurst #10**. On No. 2 the U.S. Open tees play to par 70 and the resort tees play to par 72. The Cradle is a nine-hole par-three course. Thistle Dhu starts each hole on the green with a putter.
 
 **Fairmont Banff Springs** has the 18-hole Stanley Thompson course and the nine-hole Tunnel Mountain course. Search **Banff** for both. On Stanley Thompson, choose the black tees and use the hole selector to try the carry across Devil’s Cauldron on the fourth.
@@ -17,6 +21,8 @@ Use **Reload game** at the top right of the main menu to check for updates and r
 **Feedback.** From the main menu or the in-game menu, request a course, suggest a feature or report a bug. **Send privately** sends the category and message to the game owner's private inbox, where the owner and authorized AI tools can read it. In-round bug reports include the course and hole. Leave out personal details. Unsent drafts can be seen by others using this browser until sent or cleared. Sending requires an internet connection and the [online game](https://elasdik.github.io/driving-range/).
 
 **Players.** Choose a golfer by their portrait and name, or add a player. Each row shows the saved golfer and ball color. **Appearance** lets you change body type, build, face, hairstyle and hair color. Drag the preview to rotate it, then select **Save**. **Player settings** keeps mouse swing sensitivity, swing distance, forgiveness, units and ball camera preferences for that golfer. Weather, course conditions, graphics and sound stay shared. Ball color identifies a player independently of their ball model. The club list shows average carry from course shots. Profiles also track putts, longest drives and best recorded individual rounds. On **Play a course**, choose a solo profile or type saved names into the group fields. New names create profiles. Use **Outfit** next to a name to preview or change clothes for this round. Players with similar tops automatically get different colors, including when wearing a jacket. Those choices stay with the saved round without changing the profiles. Colored name tags point to the other players’ balls on the course. Tap or click the mini-map before a shot to see everyone’s position, lie and distance to the hole. Numbered markers match the players’ ball colors. If two players prefer the same color, the game assigns separate colors for that round.
+
+**Eddie Hayes.** Select **Play a course → Play as → Eddie Hayes**, choose him for practice or enter his name in a group. His default look pairs a burgundy FSU cap and polo with navy shorts, white shoes and matching FSU headcovers. Under **Players → Eddie Hayes → Wardrobe**, choose **Eddie at the coast** for a white polo and dark Admirals cap, or **FSU game day** to switch back. Change the mirrored sunglasses in **Appearance → Face → Eyewear**.
 
 **Traditional turns.** Everyone tees off first. The lowest score on the previous hole earns honors, with ties retaining the earlier order. Once everyone has teed off, the farthest ball from the cup plays next, even if that means playing twice in a row.
 
@@ -32,15 +38,17 @@ Each course saves one solo round and one group round separately in your browser.
 
 **Seasons.** Pick a season before teeing off or change it in Settings during a round. In Fall, move **Leaves on trees** and **Leaves on the ground** independently. The tree control affects deciduous trees. Pines and cypress stay green. Both choices are saved on this device.
 
-**My bag.** Open a player’s **My bag** or use **Menu → My bag** during play. Choose Titleist AP2, Callaway Apex Ai200 or TaylorMade P·790, one of eleven bag styles, and a Titleist Pro V1 or Pro V1x, Callaway Chrome Tour, or TaylorMade TP5 or TP5x. Drag the preview to inspect the bag, headcovers, irons, putter and ball. **Titleist Black** keeps its white script and piping with any club set. **Save** applies your changes. The models share club geometry, with different markings and trim. Small differences in launch, spin and forgiveness are game settings. Practice averages include shots across equipment choices.
+**My bag.** Open a player’s **My bag** or use **Menu → My bag** during play. Choose Titleist AP2, Callaway Apex Ai200 or TaylorMade P·790, one of twelve bag styles, and a Titleist Pro V1 or Pro V1x, Callaway Chrome Tour, or TaylorMade TP5 or TP5x. Drag the preview to inspect the bag, headcovers, irons, putter and ball. **Titleist Black** keeps its white script and piping with any club set. **Save** applies your changes. The models share club geometry, with different markings and trim. Small differences in launch, spin and forgiveness are game settings. Practice averages include shots across equipment choices.
 
-**Wardrobe.** Open **Players → a player’s name → Wardrobe** for hats, shirts, jackets, pants or shorts, shoes, gloves, colors and ready-made outfits. Drag to turn the golfer. Select **Headcovers** to rotate a close-up of the driver cover and choose **Match bag**, **Penguin** or **NC State Wolfpack**. The choice follows that player’s driver, 5 wood, hybrids and putter. You can also change it in **My bag**. Changes are saved on this device.
+**Wardrobe.** Open **Players → a player’s name → Wardrobe** for hats, shirts, jackets, pants or shorts, shoes, gloves, colors and ready-made outfits. Drag to turn the golfer. Select **Headcovers** to rotate a close-up of the driver cover and choose **Match bag**, **Penguin**, **NC State Wolfpack** or **FSU**. The choice follows that player’s driver, fairway woods, hybrids and putter. You can also change it in **My bag**. Changes are saved on this device.
 
 **Practice.** Choose a player, then select Driving range, Target challenge, Closest to the pin or Long drive. Fly a club its full distance on a straight line and you get fireworks.
 
 My bag lists each club’s standard carry. Older saved profiles for Matt regain the 21° hybrid once. Later edits to the bag are saved as usual.
 
-Standard carry distances in yards are driver 230, 5 wood 205, 21° hybrid 195, 24° hybrid 185, 5 iron 170, 6 iron 150, 7 iron 140, 8 iron 130, 9 iron 115, pitching wedge 100, 50° wedge 90, 54° wedge 70. They are set in `CARRY` in `js/physics.js`.
+Matt’s standard carry distances in yards are driver 230, 5 wood 205, 21° hybrid 195, 24° hybrid 185, 5 iron 170, 6 iron 150, 7 iron 140, 8 iron 130, 9 iron 115, pitching wedge 100, 50° wedge 90, 54° wedge 70. They are set in `CARRY` in `js/physics.js`.
+
+Eddie plays a TaylorMade TP5x. His SIM2 Max driver uses the standard 230-yard carry. The TaylorMade 3 and 7 woods carry 225 and 215 yards, and the 5 hybrid carries 200. The P790 irons carry 180 (6), 165 (7), 145 (8), 135 (9) and 120 (PW). The 52°, 56° and 60° wedges carry 100, 85 and 75 yards. He putts with an Odyssey Ai-ONE 7S. These are calm, level carries with the default equipment and normal swing distance.
 
 **Commentary.** Rupert and Walt welcome Matt to the courses, react to his shots and trade stories over the scorecard. In multiplayer, only Matt gets the personal jokes and family stories. Each player has separate shot history, and changing turns clears the previous player’s audio and captions. Start a swing to cut them short. Turn off **Commentary** in Settings to mute both voices and hide their captions.
 
@@ -118,6 +126,8 @@ Run `node tests/wardrobe.test.cjs covers` for the interactive headcover preview,
 
 Run `node tests/lie.test.cjs` to check rough, bunkers, green speed and both distance readings on desktop and phone. Run `node tests/sky.test.cjs` for the 16 time and weather combinations, solar alignment, cloud movement and water reflections. Run `node tests/reload.test.cjs` to check the three reload buttons and saved preferences. All accept an optional published game URL.
 
+Run `node tests/eddie.test.cjs` to check Eddie’s portrait, wardrobe, clubs, practice and player changes, plus shots at Sawgrass and Lofoten on desktop and mobile layouts.
+
 Run `node tests/resorts.test.cjs` to check mobile search, tee selection, hole changes and shots across Pinehurst and Banff Springs.
 
 Run `node tests/meter.test.cjs` to check the power and return speeds, strike timing, putting and saved preferences with Space and touch controls.
@@ -150,6 +160,10 @@ The scorecards for [Blowing Rock](https://www.golfify.io/courses/blowing-rock-co
 
 [Raleigh Country Club’s scorecard](https://www.mcconnellgolf.com/files/RCC%20Score%20Card_2020.pdf) supplies separate handicap rankings for each tee set. Tanglewood Reynolds uses the [park map](https://www.co.forsyth.nc.us/PARKS/Tanglewood/assets/Documents/Map_Geo.pdf) and [Reynolds scorecard](https://www.golfify.io/courses/tanglewood-park-golf-club-reynolds). Both use the NC terrain sources above.
 
+The [TPC Sawgrass scorecard](https://tpc.com/sawgrass/wp-content/uploads/sites/51/2025/01/TPC_Sawgrass-Scorecard.pdf) supplies the Stadium Course tees and hole lengths. The game combines [OpenStreetMap](https://www.openstreetmap.org/copyright) features with USGS 3DEP terrain and estimates of vegetation from USDA NAIP imagery.
+
+The [Lofoten Links scorecard](https://www.lofotenlinks.no/wp-content/uploads/2025/02/lofoten_scorecard-2025.pdf) lists distances in metres. The game converts them to yards per hole. The layout combines [OpenStreetMap](https://www.openstreetmap.org/copyright) features with elevation data from [Kartverket](https://hoydedata.no/arcgis/rest/services/DTM/ImageServer) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Terrain is resampled and adapted for play, including the tees, greens, shoreline and distant hills.
+
 Astor Creek uses the [club scorecard](https://www.astorcreekclub.com/images/documents/AC_-_2023_Scorecard_Trifold_Aug_2023.pdf), [architect’s guide](https://publications.kolterhomes.com/view/309037712) and [2025 county imagery](https://www.arcgis.com/home/item.html?id=cf2e928fa13f4990877d84e10aa1b858). The public elevation survey predates construction. `tools/build_astor.py` estimates undulations, green slopes and plantings along the mapped route.
 
 Beachwood uses the [club scorecard](https://beachwoodgolf.com/beachwood-golf-club-scorecard/), [hole descriptions](https://beachwoodgolf.com/north-myrtle-beach-golf-courses-beachwood/), USGS 3DEP Horry County elevation and lidar, USDA NAIP imagery and OpenStreetMap. Some tees, fairway edges and doglegs are estimated. See `tools/build_beachwood.py` for the source data and reconstruction.
@@ -158,4 +172,4 @@ Augusta National uses the [2026 Masters media guide](https://pgatourmedia.pgatou
 
 The North Carolina layouts combine mapped features, elevation data, aerial imagery and club scorecards. Fairway edges, buildings, trees and green contours are approximations. At Meadowlands the 2026 green expansions and the relocated eighth green are estimates based on renovation imagery.
 
-Unofficial. Not affiliated with Pebble Beach Company, NC State University or Titleist. The lettering and marks on the clothes are our own drawings.
+Unofficial. Not affiliated with Pebble Beach Company, NC State University, Florida State University, Titleist, TaylorMade, Callaway or Odyssey. The lettering and marks on the clothes are our own drawings.

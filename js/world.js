@@ -2,7 +2,7 @@
 (() => {
 const ART = window.ART = Object.assign({ grass: 1, trees: 1, atmo: 1, ao: 1 }, window.ART || {}); const { tex } = Golf, V = (x, y, z) => new THREE.Vector3(x, y, z), rad = Math.PI / 180, hyp = Math.hypot, S01 = Range.smooth, v2 = (x, y) => new THREE.Vector2(x, y), v4 = (...a) => new THREE.Vector4(...a);
 // Kept for the life of the page so the next hole starts quickly. Materials are never disposed for the same reason: three.js drops a shader with its last user.
-const shared = { t: null, sky: {}, env: {}, pass: {}, far: {} };
+const shared = { t: null, sky: {}, env: {}, pass: {}, far: {}, origins: {} };
 const TEE = {
   usopen: 0x182640, tufts: 0xa99158, putterboy: 0x9f7e46, lad: 0x3a878a,
   fazio: 0x587889, cardinal: 0xb22132, jones: 0x375779, fairwoods: 0x296046,
@@ -207,7 +207,7 @@ class World {
     this.grove = new Grove(this, site.region || (C ? 'coast' : 'range')); this.waits.push(this.grove.ready); // js/trees.js
     this.grounds = new Grounds(this);
     this.sky(); this.heights(); if (C) this.courseMaps(); else this.maps(); this.terrain(); this.grass();
-    if (C) { if (this.sea_ = site.sea !== false) this.ocean(); else this.ponds(); this.farLand(); this.courseTrees(); this.buildings(); this.bridges(); this.courseMarks(); } else { this.trees(); this.palms(); this.water(); this.targets(); this.teeArea(); this.looseBalls(); this.picker(); }
+    if (C) { this.sea_ = site.sea !== false; if (this.sea_) this.ocean(); if (site.ponds?.length) this.ponds(); this.farLand(); this.courseTrees(); this.buildings(); this.bridges(); this.courseMarks(); } else { this.trees(); this.palms(); this.water(); this.targets(); this.teeArea(); this.looseBalls(); this.picker(); }
     this.grounds.landscape();
     this.leftBalls(); this.limitTextures(); this.rustle(); // the rain is the game's (js/game.js), one for every place
   }
@@ -769,7 +769,12 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
         float blob(vec2 p, float n){ p *= n; vec2 c = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h2(mod(c, n)).x, h2(mod(c + vec2(1, 0), n)).x, f.x), mix(h2(mod(c + vec2(0, 1), n)).x, h2(mod(c + 1., n)).x, f.x), f.y); }
         void main(){ vec2 q = uv0 + (vec2(blob(uv0, 8.), blob(uv0 + .37, 8.)) - .5) * .07; float b = blob(uv0, 6.) * .5 + blob(uv0, 14.) * .3 + blob(uv0, 40.) * .2; gl_FragColor = vec4(max(lace(q, 9.) * .8, lace(q + .1, 22.) * .7), b, lace(uv0, 40.), 1.); }`, {});
     }
-    const g = s.geo, O = shared.org ??= [Math.round(g.e), Math.round(g.n)], none = shared.noShore ??= shoreMap(() => false, 2, 2, 2, 90), u = { time: U.time, sunDir: U.sunDir, sunCol: U.sunCol, ext: U.ext, hMap: U.hMap, hx: U.hx, shade: U.shade, shadeK: U.shadeK, noiseT: U.noiseT, wind: U.wind, shoreN: { value: near }, shoreF: { value: none }, farBox: { value: v4(0, 0, 1, 1) }, place: { value: v4(g.e - O[0], g.n - O[1], Math.cos(g.rot), Math.sin(g.rot)) }, sky: { value: null }, waveT: { value: shared.waves.texture }, foamT: { value: shared.foam.texture }, fogC: { value: this.scene.fog.color }, fogD: { value: 0 } };
+    // All holes sharing a coastal mesh use its local origin, even after
+    // switching between courses in different map projections.
+    const g = s.geo, key = Course.farKey(s.id.replace(/-\d+$/, ''));
+    const O = shared.origins[key] ??= [Math.round(g.e), Math.round(g.n)];
+    this.oceanOrigin = O;
+    const none = shared.noShore ??= shoreMap(() => false, 2, 2, 2, 90), u = { time: U.time, sunDir: U.sunDir, sunCol: U.sunCol, ext: U.ext, hMap: U.hMap, hx: U.hx, shade: U.shade, shadeK: U.shadeK, noiseT: U.noiseT, wind: U.wind, shoreN: { value: near }, shoreF: { value: none }, farBox: { value: v4(0, 0, 1, 1) }, place: { value: v4(g.e - O[0], g.n - O[1], Math.cos(g.rot), Math.sin(g.rot)) }, sky: { value: null }, waveT: { value: shared.waves.texture }, foamT: { value: shared.foam.texture }, fogC: { value: this.scene.fog.color }, fogD: { value: 0 } };
     const m = this.seaMat = new THREE.ShaderMaterial({ uniforms: u, transparent: true, defines: this.q.msaa ? { FULL: 1 } : {},
       vertexShader: `uniform float time; varying vec3 wp; varying float swell; void main(){ wp = (modelMatrix * vec4(position, 1.)).xyz; float D = length(position.xz), k = smoothstep(420., 60., D); vec2 p = wp.xz;
           swell = (sin(dot(p, vec2(.10, .055)) + time * .95) * .6 + sin(dot(p, vec2(.034, .15)) + time * 1.15 + 1.7) * .4) * k; wp.y += swell * .14 + sin(time * .9) * .05; gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.); }`,
@@ -887,7 +892,7 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     // Keep coordinates small on the GPU. The coast shares an origin with the
     // ocean shader. Inland courses have their own origin and height datum.
     const sea = this.sea_, { e, n } = this.site.geo;
-    const origin = sea ? shared.org : [Math.round(e), Math.round(n)];
+    const origin = sea ? this.oceanOrigin : [Math.round(e), Math.round(n)];
     const parts = [], L = data.levels.map(l => ({ ...l, e0: l.e0 - origin[0], n0: l.n0 - origin[1] }));
     L.forEach((f, li) => {
       const { w, h, res, H, rgb } = f, C = 60, land = k => !sea || H[k] > .02; let outer = null; if (li) { const p = L[li - 1]; outer = v4(p.e0, -p.n0, 1 / (p.w * p.res), 1 / (p.h * p.res)); }
@@ -903,7 +908,7 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
       }
     });
     // Approximate woodland beyond the hole: wherever the aerial picture is dark or green. [east, height, south, size]
-    const f = L[0], r = Flora.rng(17), woods = []; if (f.rgb) for (let y = 1; y < f.h - 1; y++) for (let x = 1; x < f.w - 1; x++) { const k = y * f.w + x, [R, G, B] = f.rgb.subarray(k * 3, k * 3 + 3), l = (R + G + B) / 3, p = S01(125, 78, l) * .55 + S01(0, 10, G - R) * .35 - (f.H[k] < 4 ? 1 : 0); for (let q = 0; q < 2; q++) if (r() < p * .62) { const a = r() - .5, b = r() - .5; woods.push([f.e0 + (x + .5 + a) * f.res, f.H[k] + (a * (f.H[k + 1] - f.H[k - 1]) + b * (f.H[k + f.w] - f.H[k - f.w])) * .5, -f.n0 + (y + .5 + b) * f.res, 8 + r() * 10]); } }
+    const f = L[0], r = Flora.rng(17), woods = []; if (f.rgb && !this.site.id.startsWith('lofoten-')) for (let y = 1; y < f.h - 1; y++) for (let x = 1; x < f.w - 1; x++) { const k = y * f.w + x, [R, G, B] = f.rgb.subarray(k * 3, k * 3 + 3), l = (R + G + B) / 3, p = S01(125, 78, l) * .55 + S01(0, 10, G - R) * .35 - (f.H[k] < 4 ? 1 : 0); for (let q = 0; q < 2; q++) if (r() < p * .62) { const a = r() - .5, b = r() - .5; woods.push([f.e0 + (x + .5 + a) * f.res, f.H[k] + (a * (f.H[k + 1] - f.H[k - 1]) + b * (f.H[k + f.w] - f.H[k - f.w])) * .5, -f.n0 + (y + .5 + b) * f.res, 8 + r() * 10]); } }
     if (!sea) return { parts, woods, origin, alpine };
     return { parts, woods, origin, shore: shoreMap(i => f.H[i] > .02, f.w, f.h, f.res, 2000), box: v4(f.e0, f.n0, 1 / (f.w * f.res), 1 / (f.h * f.res)) };
   }

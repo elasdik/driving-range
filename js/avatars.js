@@ -7,7 +7,7 @@ function keys(a) { return [a.face === 'matt' ? null : a.body + '-' + a.face, ['n
 // Comb the existing scalp guides into different cuts. Keep the roots,
 // texture atlas and bone indices shared with the original hair. Only the
 // positions, normals and strand tones depend on the selected cut.
-const strandCuts = new Set(['short01','short02','short03','short04','afro01','bob01','bob02','ponytail01','braid01']);
+const strandCuts = new Set(['sweptback','short01','short02','short03','short04','afro01','bob01','bob02','ponytail01','braid01']);
 // One skinned, alpha-tested draw for a complete hairstyle.
 function cards(g, geo, count, seg) {
   const { smoothstep: smooth } = THREE.MathUtils;
@@ -158,7 +158,7 @@ function combShort(g, geo, key, rnd) {
   const { smoothstep: smooth } = THREE.MathUtils;
   const root = new THREE.Vector3(), normal = root.clone(), tangent = root.clone(), across = root.clone();
   const a = root.clone(), b = root.clone(), point = root.clone(), tip = root.clone(), v = root.clone();
-  const curly = key === 'afro01', fringe = key === 'short03', cropped = key === 'short04';
+  const brushed = key === 'sweptback', curly = key === 'afro01', fringe = key === 'short03', cropped = key === 'short04';
   for (let i = 0; i < count; i++) {
     const j = i * stride;
     root.fromBufferAttribute(pos,j).lerp(v.fromBufferAttribute(pos,j+1),.5);
@@ -168,6 +168,7 @@ function combShort(g, geo, key, rnd) {
     const irregular = Math.sin(112*root.x+60*root.z)*.45 + Math.sin(93*root.z-61*root.x)*.55;
     const sweep = key === 'short02' ? .61 * irregular + .41 * Math.cos(phi) : fringe ? -1.54 : .42;
     tangent.set(sweep * top, -(1-top) + face * (fringe ? -.19 : .77), -.35 - .67 * top + (fringe ? 1.52*top : 0));
+    if (brushed) tangent.set(.10*irregular - .12*top, -.85*(1-top) + face*.72, -.80 - .54*top);
     tangent.addScaledVector(normal,-tangent.dot(normal)).normalize();
     across.crossVectors(normal,tangent).normalize();
     const length = (cropped ? .012 : .016 + top * (fringe ? .048 : .029)) * (.69 + .47*rnd());
@@ -179,7 +180,22 @@ function combShort(g, geo, key, rnd) {
       const idx = j + 2*k, t = k / seg, arc = Math.sin(2.52*t);
       a.fromBufferAttribute(pos,idx); b.fromBufferAttribute(pos,idx+1);
       const half = Math.max(.00115,a.distanceTo(b)*.72);
-      if (curly) {
+      if (brushed) {
+        // Brush the forelock back from the temples. Leave longer, gently
+        // curling ends below the back of the cap and behind the ears.
+        const nape = (1-smooth(root.z,-.012,.067)) * (1-top);
+        const side = smooth(Math.abs(root.x),.042,.077) * (1-top);
+        const len = (.029 + .036*top + .041*nape) * (.86 + .26*lift);
+        const curl = nape*t*t;
+        point.copy(root).addScaledVector(normal, .001 + arc*(.004 + .008*lift) - 4.4*len*len*t*t + .012*curl)
+          .addScaledVector(tangent,len*t).addScaledVector(across, .0038*Math.sin(phi+t*5.)*t);
+        point.y -= .022*curl;
+        point.z -= .011*curl + .022*side*t;
+        point.lerp(v.lerpVectors(a,b,.5), .055);
+        const bound = .078 + .005*lift + .002*curl;
+        point.x = THREE.MathUtils.clamp(point.x,-bound,bound) * (1-.09*side*t*t);
+        tip.copy(across);
+      } else if (curly) {
         const phase = phi + turns*t;
         const vol = (.029 + .014 * top + irregular * .005) * (.52 + .56*lift);
         point.copy(root).addScaledVector(normal, .001 + vol * Math.sin(2.02*t))
@@ -245,8 +261,8 @@ function complexion(g, key, map) {
   m.onBeforeCompile = function(s) {
     skin.onBeforeCompile.call(this, s);
     s.uniforms.expression = g.mats.face.smile;
-    s.uniforms.features = { value: new THREE.Vector2(female ? 1 : 0, mature ? 1 : 0) };
-    s.fragmentShader = 'uniform vec2 features; uniform float expression;\n' + s.fragmentShader
+    s.uniforms.features = { value: new THREE.Vector3(female ? 1 : 0, mature ? 1 : 0, key === 'male-eddie' ? 1 : 0) };
+    s.fragmentShader = 'uniform vec3 features; uniform float expression;\n' + s.fragmentShader
       .replace('#include <map_fragment>', `
         #include <map_fragment>
         float lightness = dot(diffuseColor.rgb,vec3(.28,.57,.15));
@@ -267,10 +283,16 @@ function complexion(g, key, map) {
         vec2 orbit = vec2((fx-.03)*41.,(fy-1.753)*84.);
         float bounce = exp(-dot(orbit,orbit));
         float jaw = (1. - features.x) * (1. - smoothstep(.003,.026,dy+.015*cos(fx*53.))) * (1. - lip);
+        fold *= 1. - .54*features.z;
+        jaw *= 1. - .47*features.z;
         float stubble = smoothstep(.68,.97,speck(floor(skinPoint*985.))) * close;
         diffuseColor.rgb += front*bounce*vec3(.017,.010,.008);
         diffuseColor.rgb *= 1. + front * (vec3(.08,-.08,.035)*lip - vec3(.15,.11,.072)*jaw*(.55+.78*stubble)
           - .13*fold - .092*furrow*close);
+        if (features.z > .5) {
+          float luma = dot(diffuseColor.rgb, vec3(.32,.55,.13));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(luma), .13 + .27*lip) * vec3(.98,1.01,1.025);
+        }
         float skinHeight = front * close * (.00044*micro - .00055*fold - .00016*furrow - .000041*jaw*stubble);
       `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -290,7 +312,7 @@ function complexion(g, key, map) {
 // with the existing smile so the lips and cheeks always move together,
 // even during replay or when a different player takes the next shot.
 function cheeks(mesh, key) {
-  const female = key.startsWith('female-'), broad = key.endsWith('-strong');
+  const female = key.startsWith('female-'), broad = key.endsWith('-strong'), eddie = key === 'male-eddie';
   const { smoothstep: smooth } = THREE.MathUtils;
   const g = mesh.geometry, p = g.attributes.position;
   const slot = mesh.morphNames.indexOf('smile');
@@ -302,13 +324,13 @@ function cheeks(mesh, key) {
     // Round the tip of the jaw without displacing the neck or lips.
     const chin = smooth(z,.073,.12) * (1-smooth(Math.abs(x),.018,.059))
       * smooth(y,1.603,1.638) * (1-smooth(y,female ? 1.651 : 1.643,female ? 1.687 : 1.680));
-    p.setXYZ(i,x * (1 + (female ? .18 : .075)*chin),y + (female ? .0068 : .0036)*chin,
-      z - (broad ? .0018 : .0035)*chin);
+    p.setXYZ(i,x * (1 + (female ? .18 : eddie ? .15 : .075)*chin),y + (female ? .0068 : .0036)*chin,
+      z - (broad || eddie ? .0018 : .0035)*chin);
     if (y < 1.655 || z < .096) continue;
     const dx = (Math.abs(x)-.037) / .020, dy = (y-1.717) / .023;
     const weight = Math.exp(-dx*dx-dy*dy) * THREE.MathUtils.smoothstep(z,.096,.126)
       * (1-THREE.MathUtils.smoothstep(y,1.733,1.749)) * (x < 0 ? .87 : 1);
-    const corner = Math.exp(-(((Math.abs(x)-.023)/.011)**2 + ((y-(female ? 1.692 : 1.685))/.012)**2)) * smooth(z,.105,.13);
+    const corner = (eddie ? .3 : 1) * Math.exp(-(((Math.abs(x)-.023)/.011)**2 + ((y-(female ? 1.692 : 1.685))/.012)**2)) * smooth(z,.105,.13);
     d.setXYZ(i,d.getX(i)*1.28 + x * .047 * weight,d.getY(i)+.0061*weight + (x < 0 ? .0012 : .0025)*corner,
       d.getZ(i)+.0049*weight-.0015*corner);
     dn.setXYZ(i,dn.getX(i)+.32*Math.sign(x)*dx*weight,dn.getY(i)+.28*dy*weight,dn.getZ(i));
@@ -319,10 +341,17 @@ function load(g, key) {
   const job = fetchPart(key).then(async () => {
     if (strandCuts.has(key)) return groom(g,key);
     const data = cache.get(key), map = tex(data.texture, true, false, Golf.texMax || Infinity);
-    const materials = { face: complexion(g,key,map), eyes: g.mats.eyes.clone(), lashes: g.mats.lashes };
-    materials.eyes.color.set('#e4dcd5');
+    const materials = { face: complexion(g,key,map), teeth: g.mats.teeth, eyes: g.mats.eyes.clone(), lashes: g.mats.lashes };
+    if (data.geo.teeth) {
+      const enamel = materials.teeth = g.mats.teeth.clone();
+      enamel.onBeforeCompile = g.mats.teeth.onBeforeCompile;
+      enamel.emissive.set('#f0e8df');
+      enamel.emissiveIntensity = 1.47;
+    }
+    materials.eyes.color.set(key === 'male-eddie' ? '#eef5ff' : '#e4dcd5');
+    materials.eyes.userData.coolIris = key === 'male-eddie';
     materials.eyes.onBeforeCompile = g.mats.eyes.onBeforeCompile;
-    materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: .86 });
+    materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: key === 'male-eddie' ? .72 : .86 });
     await Promise.all([map.ready, materials.brows.map.ready]);
     const parts = {};
     for (const [name, d] of Object.entries(data.geo)) {
@@ -350,10 +379,10 @@ const bell = (x, width) => Math.exp(-((x / width) ** 2));
 // Resize around the bones so both sides of a sleeve follow the arm.
 // The radius returns to its original value before reaching the glove,
 // watch, socks or shoes. This runs on a change of build, never per frame.
-function limbShape(g, build, female) {
+function limbShape(g, build, female, fitted) {
   const [arm, forearm, thigh, calf] = {
     lean: [-.123,-.10,-.095,-.105], regular: [0,0,0,0],
-    athletic: [.144,.081,.08,.08], broad: [.166,.132,.13,.115]
+    athletic: fitted ? [.196,.129,.08,.08] : [.144,.081,.08,.08], broad: [.166,.132,.13,.115]
   }[build];
   const { smoothstep: smooth } = THREE.MathUtils;
   const upper = g.R('upperarm01.L'), elbow = g.R('lowerarm01.L'), wrist = g.R('wrist.L');
@@ -397,8 +426,9 @@ function limbShape(g, build, female) {
 function fit(g) {
   const a = g.appearance || Players.appearance(), female = a.body === 'female';
   const [waist, chest, hip] = { regular: [0, 0, 0], lean: [-.15, -.09, -.08], athletic: [-.10, .08, -.025], broad: [.14, .105, .07] }[a.build];
-  const key = a.body + a.build;
-  const shapeLimb = female || a.build !== 'regular' ? limbShape(g,a.build,female) : null;
+  const fitted = a.face === 'eddie' && a.build === 'athletic';
+  const key = a.body + a.build + (fitted ? '-golf' : '');
+  const shapeLimb = female || a.build !== 'regular' ? limbShape(g,a.build,female,fitted) : null;
   for (const mesh of g.group.children) {
     if (!mesh.isSkinnedMesh || (mesh.avatar && mesh !== g.alt?.face) || !mesh.visible || [g.mesh.eyes, g.mesh.hair, g.mesh.teeth, g.mesh.lashes].includes(mesh)) continue;
     const isPolo = mesh === g.mesh.shirt, cuff = /wear-(pants|jog)-trim/.test(mesh.name);
@@ -447,6 +477,16 @@ function fit(g) {
         y += hem * (.017 - .13 * (y - 1.521 + t*.199));
         z -= hem * .13 * (z - .011 - t*.016);
       }
+      if (fitted) {
+        // Raise the shorts above the knee. The upper legs remain covered
+        // wherever the underlying body has been trimmed.
+        if (mesh === g.mesh.shorts) y += .052 * (1 - THREE.MathUtils.smoothstep(y, .68, .925));
+        if (isPolo && w > .21) {
+          const hem = THREE.MathUtils.smoothstep(w,.21,.29) * (1-THREE.MathUtils.smoothstep(y,1.39,1.49));
+          x -= side*.020*hem;
+          y += .022*hem;
+        }
+      }
       const trunk = (1 - THREE.MathUtils.smoothstep(w, .19, .34)) * (1 - THREE.MathUtils.smoothstep(y, 1.47, 1.635));
       const waistBand = bell(y - 1.18, .17), rib = bell(y - 1.44, .14), pelvis = bell(y - .966, .16);
       const delta = (waist - (female ? .17 : 0)) * waistBand + chest * rib + (hip + (female ? .065 : 0)) * pelvis;
@@ -458,6 +498,99 @@ function fit(g) {
     }
     p.needsUpdate = true;
   }
+}
+// Rigid sports frames. Measurements below are millimetres about the
+// midpoint of the eyes in the rest pose. Batch both lenses and both arms.
+function sunglasses() {
+  const pair = new THREE.Group();
+  pair.name = 'mirrored-sunglasses';
+  pair.position.set(0,1.751,0);
+  pair.scale.setScalar(.001);
+  const frame = [], glass = [], hardware = [];
+  function append(target, geo) {
+    const p = geo.attributes.position, n = geo.attributes.normal;
+    const list = geo.index?.array;
+    for (let i=0; i<(list?.length ?? p.count); i++) {
+      const j = list ? list[i] : i;
+      target.push(p.getX(j), p.getY(j), p.getZ(j), n.getX(j), n.getY(j), n.getZ(j));
+    }
+    geo.dispose();
+  }
+  function batch(data, material) {
+    const geo = new THREE.BufferGeometry();
+    const buf = new THREE.InterleavedBuffer(new Float32Array(data),6);
+    geo.setAttribute('position', new THREE.InterleavedBufferAttribute(buf,3,0));
+    geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(buf,3,3));
+    const m = new THREE.Mesh(geo, material);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    pair.add(m);
+  }
+  const v = (x,y,z) => new THREE.Vector3(x,y,z);
+  const tube = (points, radius, count, closed=false) => new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, closed), count, radius, 8, closed);
+  const surface = (x,y) => 168 - .0057*x*x - .003*(y-5)**2 + .07*y;
+  const contour = [[7,12],[12,17],[29,19],[53,18.6],[63,16],[66,11],
+    [63,-5],[58,-16],[49,-20],[28,-21],[18,-19],[12,-13],[8,0]];
+  const samples = 52;
+  for (const s of [-1,1]) {
+    const rim = contour.map(([x,y]) => v(s*x,y,surface(x,y)));
+    append(frame,tube(rim,2.25,samples,true));
+    const curve = new THREE.CatmullRomCurve3(rim,true);
+    // A curved lens with smooth normals carries the moving horizon.
+    const verts = [], tri = [], normals = [];
+    for (let j=0; j<=6; j++) {
+      for (let i=0; i<samples; i++) {
+        const p = curve.getPoint(i/samples), x = s*36 + (p.x-s*36)*j/6, y = p.y*j/6;
+        verts.push(x,y,surface(x,y));
+        normals.push(...v(.0114*x, .006*(y-5)-.07, 1).normalize().toArray());
+        if (!j) continue;
+        const a = (j-1)*samples+i, b = (j-1)*samples+(i+1)%samples;
+        const c = a+samples, d = b+samples;
+        if (s>0) tri.push(a,b,d,a,d,c);
+        else tri.push(a,d,b,a,c,d);
+      }
+    }
+    const lens = new THREE.BufferGeometry();
+    lens.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+    lens.setIndex(tri);
+    lens.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+    append(glass,lens);
+    const arm = [[63,12,146],[68,12,143],[71,11,130],[75,7,85],[76,1,47],[73,-4,34],[71,-18,22]]
+      .map(([x,y,z]) => v(s*x,y,z));
+    append(frame,tube(arm,2.9,24));
+    append(frame,tube(arm.slice(0,4).map(p => p.clone().add(v(0,-3.2,0))),2.6,14));
+    for (const x of [64,67]) append(hardware,new THREE.SphereGeometry(1.05,8,6).translate(s*x,12,149.2-(x-64)*.58));
+  }
+  append(frame,tube([v(-9,12,167),v(-5,13,168),v(0,13.5,169),v(5,13,168),v(9,12,167)],3.25,12));
+  append(frame,tube([v(-8,5,167),v(0,8,168),v(8,5,167)],2,10));
+  batch(frame,new THREE.MeshStandardMaterial({color:0x101316,roughness:.29,metalness:.18}));
+  batch(hardware,new THREE.MeshStandardMaterial({color:0xb8b8b7,roughness:.23,metalness:.78}));
+  const mirror = new THREE.MeshStandardMaterial({color:0x245f56,metalness:.83,roughness:.135,side:THREE.DoubleSide});
+  mirror.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 viewRay = reflect(-normalize(vViewPosition), normal);
+      vec3 worldRay = inverseTransformDirection(viewRay,viewMatrix);
+      float h = worldRay.y + .18;
+      vec3 field = mix(vec3(.006,.023,.022),vec3(.055,.135,.071),smoothstep(-.76,.05,h));
+      vec3 blue = mix(vec3(.14,.34,.44),vec3(.014,.041,.106),smoothstep(.02,.43,h));
+      vec3 coating = mix(field,blue,smoothstep(.0,.032,h));
+      coating *= .47+.53*smoothstep(.0,.04,abs(h));
+      outgoingLight = outgoingLight*.69 + coating;
+      #include <opaque_fragment>`);
+  };
+  batch(glass,mirror);
+  return pair;
+}
+function fitShades(g, a) {
+  if (a.eyewear === 'mirror' && !g.shades) {
+    const mount = new THREE.Group();
+    mount.position.copy(g.R('head')).negate();
+    mount.add(sunglasses());
+    g.bones[g.idx.head].add(mount);
+    g.shades = mount;
+  }
+  if (g.shades) g.shades.visible = a.eyewear === 'mirror';
 }
 function apply(g, input, deferFit = false) {
   const a = g.appearance = Players.appearance(input);
@@ -479,12 +612,14 @@ function apply(g, input, deferFit = false) {
     for (const m of Object.values(g.alt)) m.visible = true;
     g.alt.brows.material.color.set(a.color === 'silver' ? '#786452' : a.color === 'blond' ? '#876345' : colors[a.color]);
   }
+  fitShades(g, a);
   g.expressionMeshes = [...Object.values(M), ...Object.values(g.alt || {})];
   if (!deferFit) fit(g);
 }
 // A fixed head-and-shoulders camera. Use the meshes at rest with independent
 // materials so looking at a profile never changes the golfer on the range.
 function portraitStudio(g, renderer) {
+  let shades;
   const size = 144, scene = new THREE.Scene(), subject = new THREE.Group();
   const camera = new THREE.OrthographicCamera(-.18, .18, .18, -.18, .1, 2);
   camera.position.set(.10, 1.735, 1); camera.lookAt(0, 1.723, .06);
@@ -512,7 +647,7 @@ function portraitStudio(g, renderer) {
       geo.morphTargetsRelative = src.morphTargetsRelative;
       const mesh = new THREE.Mesh(geo, material);
       const smile = source.morphNames.indexOf('smile');
-      if (smile >= 0) mesh.morphTargetInfluences[smile] = source.avatar ? .42 : .85;
+      if (smile >= 0) mesh.morphTargetInfluences[smile] = source.avatar && !source.name.startsWith('male-eddie-') ? .42 : .85;
       parts.set(source, mesh);
     }
     const mesh = parts.get(source);
@@ -525,6 +660,7 @@ function portraitStudio(g, renderer) {
     subject.clear();
     if (head) {
       const { face, eyes, lashes, brows } = head.parts;
+      if (head.parts.teeth) add(head.parts.teeth, t.teeth);
       add(face, head.map); add(eyes, t.eyes, '#c4b8ae'); add(lashes, t.lashes);
       add(brows, brows.material.map, a.color === 'silver' ? '#786452' : a.color === 'blond' ? '#876345' : colors[a.color]);
     } else {
@@ -534,6 +670,7 @@ function portraitStudio(g, renderer) {
     const hair = a.hair !== 'none' && add(style?.parts.hair || M.hair, style?.map || t.hair, colors[a.color], true);
     const hat = window.Wardrobe?.portraitHat(g, outfit, hair);
     if (hat) subject.add(hat);
+    if (a.eyewear === 'mirror') subject.add(shades ??= sunglasses());
     add(M.shirt, t.shirt, Players.top(outfit));
     const image = new ImageData(size, size), prior = renderer.getRenderTarget();
     try {

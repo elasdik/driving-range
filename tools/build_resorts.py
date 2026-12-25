@@ -1,9 +1,13 @@
-"""Build Pinehurst and Fairmont Banff Springs, one streamed asset per hole.
+"""Build Pinehurst, Fairmont Banff Springs, TPC Sawgrass and Lofoten Links, one streamed asset per hole.
 
 python tools/build_resorts.py <survey-directory> pinehurst2 [hole ...]
 Use full OSM map exports for the areas below (including way nodes and
 multipolygon members). NC OneMap grids use the same units as build_nc.
 Banff uses Canadian MRDEM-30 and the Sentinel-2 true colour composite.
+Sawgrass uses sawgrass-dem.npy (USGS 3DEP, 1 m, metres) and sawgrass-naip.jpg
+(USDA NAIP, .5 m) in EPSG:26917. Lofoten uses Kartverket DTM in EPSG:25833,
+lofoten-dem.tif at 1 m and lofoten-far-{6,30,150}.tif at those resolutions.
+Each new course uses its own .osm file with the same basename as the course.
 All coordinates in the pipeline are metres east and south of
 the survey corner. The game never requests the source files.
 """
@@ -32,6 +36,8 @@ SITES = {
     'nine': (641100, 3896450, 2150, 2050),
     'ten': (639150, 3891650, 2250, 1600),
     'dhu': (639340, 3895232, 400, 400),
+    'sawgrass': (461200, 3341850, 2000, 2200),
+    'lofoten': (463500, 7582000, 2000, 1800),
     'bb': (600550, 5671050, 3000, 2450),
 }
 SURVEYS = {
@@ -49,6 +55,8 @@ SURVEYS = {
     'thistle': ('dhu', 844709839),
     'banff': ('bb', 24306565),
     'tunnel': ('bb', 24306565),
+    'sawgrass': ('sawgrass', 1783123),
+    'lofoten': ('lofoten', 5314623),
 }
 
 
@@ -60,7 +68,9 @@ def read_map(src, k):
     sources = (
         ['banff', 'banffnorth'] if k == 'bb' else ['club', 'west', 'east', 'pn6', 'pn8', 'pn10', 'south']
     )
-    xy = Transformer.from_crs(4326, 26911 if k == 'bb' else 26917, always_xy=True)
+    if k in ('sawgrass', 'lofoten'):
+        sources = [k]
+    xy = Transformer.from_crs(4326, {'bb': 26911, 'lofoten': 25833}.get(k, 26917), always_xy=True)
     e, north, w, h = SITES[k]
 
     def position(n):
@@ -104,7 +114,8 @@ def read_map(src, k):
         if not g or not LineString(p).intersects(survey):
             continue
         if g.get('golf') == 'hole':
-            routes.append((g.get('ref', ''), p))
+            if k != 'sawgrass' or g.get('name', '').startswith('Stadium'):
+                routes.append((g.get('ref', ''), p))
         elif g.get('golf') in ('cartpath', 'path') or g.get('highway') in (
             'service',
             'path',
@@ -345,8 +356,53 @@ def rockies(src):
     )
 
 
+def island_ground(src):
+    import tifffile
+    raw = tifffile.imread(src / 'lofoten-dem.tif')
+    # North of the course the DTM meets the tidal inlet at sea level.
+    contours, _ = cv2.findContours((raw < .18).astype('u1'), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    ocean = unary_union([
+        Polygon(c[:, 0] + .5).buffer(0).simplify(.65) for c in contours if cv2.contourArea(c) > 25
+    ])
+    dem = cv2.resize(raw, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    # Use relief and exposure to tint the heath without using aerial photography.
+    slope = np.hypot(*np.gradient(raw))
+    fescue = sm(0, 14, raw) * (1 - sm(.12, .48, slope))
+    rgb = [149, 139, 114] + fescue[..., None] * [-38, 2, -33]
+    noise = np.random.default_rng(61).normal(0, 13, (170, 190)).astype('f4')
+    rgb = (rgb + cv2.resize(noise, raw.shape[::-1])[..., None]).astype('u1')
+    return dem, rgb[:, :, ::-1].copy(), cv2.resize(rgb, None, fx=2, fy=2), ocean
+
+
+def island_views(src):
+    import tifffile
+    levels = []
+    for res, step in [(6, .125), (30, .5), (150, 1)]:
+        grid = tifffile.imread(src / f'lofoten-far-{res}.tif')
+        assert grid.shape == (360, 360) and np.isfinite(grid).all()
+        elevation = cv2.resize(grid, (180, 180), interpolation=cv2.INTER_AREA)
+        slope = np.hypot(*np.gradient(elevation, res * 2))
+        rock = np.maximum(sm(120, 340, elevation), sm(.18, .58, slope))
+        snow = sm(620, 900, elevation) * (1 - sm(.45, .78, slope))
+        rgb = [118, 145, 96] + rock[..., None] * [34, 12, 69]
+        rgb += snow[..., None] * ([236, 242, 250] - rgb)
+        delta = np.diff(np.rint(rgb / 4).astype('i2'), axis=1, prepend=0)
+        levels.append(dict(e0=464500 - 180*res, n0=7581100 + 180*res,
+                           res=res, w=360, h=360, q=step, H=second_diff(np.rint(grid/step)),
+                           cw=180, rgb=b64(delta.astype('u1').transpose(2, 0, 1))))
+    data = json.dumps({'levels': levels}, separators=(',', ':'))
+    (ROOT / 'js/data/course-lofoten-far.js').write_text(
+        "(globalThis.COURSE_DATA ??= {})['lofoten-far'] = " + data + ';\n', encoding='utf8', newline='\n'
+    )
+
+
 def build(src, course, numbers=()):
     cv2.setNumThreads(1)
+    if course == 'lofoten' and (not numbers or 'far' in numbers):
+        island_views(src)
+        if numbers == ['far']:
+            return
+        numbers = [n for n in numbers if n != 'far']
     if course == 'banff' and (not numbers or 'far' in numbers):
         rockies(src)
         if numbers == ['far']:
@@ -399,6 +455,17 @@ def build(src, course, numbers=()):
     if k == 'bb':
         datum = 1340
         dem, nc, naip = banff_ground(src)
+    elif k == 'sawgrass':
+        # Local vertical origin below the low lake levels. All heights,
+        # including the pond surfaces and bridges, share this reference.
+        datum = -3
+        elev = np.load(src / 'sawgrass-dem.npy')
+        dem = cv2.resize(elev, (2*w, 2*h), interpolation=cv2.INTER_CUBIC)
+        naip = cv2.cvtColor(cv2.imread(str(src / 'sawgrass-naip.jpg')), cv2.COLOR_BGR2RGB)
+        nc = cv2.resize(naip[:, :, ::-1], (w, h), interpolation=cv2.INTER_AREA)
+    elif k == 'lofoten':
+        datum = 0
+        dem, nc, naip, ocean = island_ground(src)
     else:
         datum = 95
         survey_key = 'hub' if k == 'dhu' else k
@@ -435,6 +502,8 @@ def build(src, course, numbers=()):
             sand_mask = sand_mask.difference(LineString([back, line[0]]).buffer(9.5))
     add('bunker', sand_mask)
     lakes = unary_union(features('natural', 'water')).difference(green_mask.buffer(2.2))
+    if k == 'lofoten':
+        lakes = lakes.union(ocean.difference(green_mask.buffer(2.2)))
     avoid = unary_union([lakes, sand_mask, green_mask, *buildings])
     mapped_tees = features('golf', 'tee')
     # No. 8's forward tee complex on 14 is around the lake from the tips.
@@ -443,6 +512,9 @@ def build(src, course, numbers=()):
         if k == 'eight'
         else {}
     )
+    if k == 'lofoten':
+        # The two shorter tees on 5 sit across the pool from the tips.
+        aims.update({(5, 'blue'): np.array([797, 841]), (5, 'red'): np.array([777, 879])})
     if k == 'eight':
         aims[16, 'red'] = np.array([545.0, 1142.0])
     if k == 'nine':
@@ -490,7 +562,7 @@ def build(src, course, numbers=()):
         cells = mask > 0
         if not cells.any():
             continue
-        y = float(np.median(dem[cut][cells]))
+        y = 0 if k == 'lofoten' and poly.intersects(ocean) else float(np.median(dem[cut][cells]))
         wet[cut] |= cells
         level[cut][cells] = y
         ponds.append((poly.buffer(1.2).simplify(0.35), y))
@@ -507,7 +579,7 @@ def build(src, course, numbers=()):
         protected = raster(shapes['green'], w, h, np.asarray, 1, 1)
         strength *= sm(3, 13, cv2.distanceTransform((protected < 0.1).astype('u1'), cv2.DIST_L2, 5))
         dem += cv2.resize(((bank - low) * strength).astype('f4'), (2 * w, 2 * h))
-    crowns = canopy(nc, rgb)
+    crowns = np.zeros((h, w), 'f4') if k == 'lofoten' else canopy(nc, rgb)
     cut = raster(
         shapes['green'] + shapes['tee'] + shapes['fairway'] + shapes['building'] + shapes['bunker'],
         w,
@@ -521,6 +593,13 @@ def build(src, course, numbers=()):
         for p in markers[i].values():
             cv2.polylines(crowns, [np.rint(np.vstack([p, line[1:]])).astype('i4')], False, 0, 17)
     trees = make_trees(crowns, nc, k == 'bb')
+    if k == 'sawgrass':
+        # Maritime live oaks, pines and scattered palmettos.
+        rng = np.random.default_rng(17)
+        trees[:, 4] = rng.choice([0, 1, 4], size=len(trees), p=[.54, .38, .08])
+        palms = trees[:, 4] == 4
+        trees[palms, 2] = np.minimum(13, trees[palms, 2])
+        trees[palms, 3] = trees[palms, 2] * .21
     windows = {i: (135, 145, 70) for i in lines} if course == 'cradle' else {}
     if k == 'dhu':
         windows = {i: (107, 120, 104) for i in lines}
@@ -566,6 +645,7 @@ def build(src, course, numbers=()):
         origin=tees[0],
         markers=markers,
         protect_fringe=True,
+        region_name={'lofoten': 'coast', 'sawgrass': 'range'}.get(k, 'piedmont'),
         tree_points=trees,
     )
 

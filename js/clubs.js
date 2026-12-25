@@ -19,9 +19,33 @@ const CLUBS = [
   { id: '50', name: '50° wedge', type: 'wedge', len: .9, loft: 50, lie: 55.6, m: { heel: 36, top: 57, low: 30, toe: 42, tt: 5.2, sw: 21.5, off: 1.2 } },
   { id: '54', name: '54° wedge', type: 'wedge', len: .895, loft: 54, lie: 56, m: { heel: 36, top: 59, low: 30, toe: 42.5, tt: 5.2, sw: 23, off: .8 } },
   { id: 'PT', name: 'Newport putter', type: 'putter', len: .87, loft: 3, lie: 70, m: { heel: 25, tip: 20 } }];
+// Club ids are stable across rounds and stats. Different heads on a shared
+// id (driver and putter) get their own model cache key, not a second score.
+const standard = id => CLUBS.find(c => c.id === id);
+function variant(base, id, name, loft, len, lie, dimensions) {
+  const c = standard(base);
+  return { ...c, id, name, loft, len, lie, m: { ...c.m, ...dimensions } };
+}
+const extras = [
+  variant('5W', '3W', '3 wood', 15, 1.08, 47, { w: 53, d: 89, h: 39 }),
+  variant('5W', '7W', '7 wood', 21, 1.025, 49.5, { w: 49, d: 77 }),
+  variant('24H', '5H', '5 hybrid', 25, .986, 51, { d: 54 }),
+  variant('50', '52', '52° wedge', 52, .898, 55.8, { top: 58, sw: 22 }),
+  variant('54', '56', '56° wedge', 56, .892, 56, { sw: 24 }),
+  variant('54', '60', '60° wedge', 60, .888, 56, { sw: 22, off: .6 })
+];
+const ALL_CLUBS = CLUBS.concat(extras);
+const eddieBag = ['D', '3W', '7W', '5H', '6i', '7i', '8i', '9i', 'PW', '52', '56', '60', 'PT']
+  .map(id => ALL_CLUBS.find(c => c.id === id));
+const EDDIE_CLUBS = eddieBag.map(c => c.id === 'D' ? { ...c, model: 'sim2' } :
+  c.id === 'PT' ? { ...c, model: '7s', name: 'Odyssey Ai-ONE 7S putter' } : c);
+function clubsFor(player, gear = player?.equipment) {
+  if (player?.preset !== 'eddie') return CLUBS;
+  return gear?.clubs === 'hayes' ? EDDIE_CLUBS : eddieBag;
+}
 /* fit: where the end of the shaft line goes relative to the middle of the ball at address and impact (metres): back from it, in towards Matt,
    and lower when the ball is teed. The face then meets the ball in the middle with the leading edge a few millimetres behind it. */
-for (const c of CLUBS) {
+for (const c of [...ALL_CLUBS, ...EDDIE_CLUBS.filter(c => c.model)]) {
   c.m.tip ??= 25.4; const l = c.loft * rad, m = c.m, wood = 'h' in m, mid = wood ? m.h * .5 : 0, y = c.type === 'driver' ? 33.4 : wood ? 25 : R; m.z = wood ? -m.back : c.type === 'putter' ? 0 : m.off - 6.3;
   c.fit = c.type === 'putter' ? { heel: m.heel / 1000, back: R / 1000 } : { heel: m.heel / 1000, back: ((R - (y - mid) * Math.sin(l)) / Math.cos(l) + (wood ? 2.5 : .8) - m.z) / 1000, drop: c.type === 'driver' ? .012 : 0 };
 }
@@ -101,11 +125,12 @@ class Forge {
 }
 
 /* the clubs' own atlas. Face cells: irons and wedges 100 x 62.5 mm, woods 120 x 60, putter 120 x 30 */
-const NUM = { '5i': '5', '6i': '6', '7i': '7', '8i': '8', '9i': '9', PW: 'P', 50: '50', 54: '54', D: '10.5', '5W': '18', '21H': '21', '24H': '24' };
+const NUM = Object.fromEntries(ALL_CLUBS.filter(c => c.type !== 'putter').map(c =>
+  [c.id, c.type === 'iron' ? c.id[0] : String(c.loft)]));
 let kit = null; const atlas = () => kit ??= new Atlas(1024, {
   iron: [0, 32, 512, 320], wedge: [512, 32, 512, 320], wood: [0, 352, 512, 256], mill: [512, 352, 512, 128], grip: [512, 480, 512, 96], pgrip: [512, 576, 512, 96], brush: [0, 608, 256, 256], raw: [256, 608, 256, 256],
-  title: [512, 672, 256, 40], ap2: [768, 672, 144, 64], newport: [512, 712, 256, 40], titleB: [512, 752, 256, 48], titleR: [512, 800, 256, 40], ...Object.fromEntries(Object.keys(NUM).map((k, i) => ['n' + k, [512 + i % 8 * 64, 864 + (i >> 3) * 64, 64, 64]])) },
-{ chrome: ['#dfe2e4', .10, 1], satin: ['#b4b9bd', .30, 1], steel: ['#d3d7da', .16, 1], insert: ['#33373c', .42, .3], gloss: ['#08090b', .09, 0], black: ['#0b0c0d', .42, 0], sole: ['#25282c', .3, .85], rubber: ['#141517', .86, 0], white: ['#e8e8e4', .45, 0], red: ['#b5121b', .4, 0], graphite: ['#1b1f24', .2, .35], rawflat: ['#a5a3a0', .36, 1], paint: ['#0d0e10', .6, 0], dark: ['#4d5256', .4, 1] },
+  title: [512, 672, 256, 40], ap2: [768, 672, 144, 64], newport: [512, 712, 256, 40], titleB: [512, 752, 256, 48], titleR: [512, 800, 256, 40], sim2: [768, 752, 256, 48], odyssey: [768, 800, 256, 48], ...Object.fromEntries(Object.keys(NUM).map((k, i) => ['n' + k, [384 + i % 10 * 64, 864 + Math.floor(i / 10) * 64, 64, 64]])) },
+{ chrome: ['#dfe2e4', .10, 1], satin: ['#b4b9bd', .30, 1], steel: ['#d3d7da', .16, 1], insert: ['#33373c', .42, .3], gloss: ['#08090b', .09, 0], black: ['#0b0c0d', .42, 0], sole: ['#25282c', .3, .85], rubber: ['#141517', .86, 0], white: ['#e8e8e4', .45, 0], red: ['#b5121b', .4, 0], graphite: ['#1b1f24', .2, .35], rawflat: ['#a5a3a0', .36, 1], paint: ['#0d0e10', .6, 0], navy: ['#132338', .34, .65], dark: ['#4d5256', .4, 1] },
 a => {
   const S = 5.12, face = ([x, y, w, h], base, rough, top, x0, x1, n, step, cut) => { // straight scoring lines on a blasted face, polished toe and heel
     a.pen('#c3c7ca', .24, 1).fill(x, y, w, h); a.pen(base, rough, 1).fill(x + (50 + x0 - 1.5) * S, y, (x1 - x0 + 3) * S, h); a.grain([x + (50 + x0 - 1.5) * S | 0, y, (x1 - x0 + 3) * S | 0, h], .15, .2, .10);
@@ -138,7 +163,13 @@ a => {
     if (a.mat) a.mat.map.needsUpdate = a.mat.bumpMap.needsUpdate = true;
   };
   a.brand(Players.clubSets.titleist);
-  for (const k in NUM) { const w = /^(D|5W|21H|24H)$/.test(k), z = /^5[04]$/.test(k); on('n' + k, w ? dark : z ? rawP : sat, w ? pale : cut, NUM[k] + (w || z ? '°' : ''), NUM[k].length > 3 ? 22 : NUM[k].length > 1 ? 32 : 46, 60); }
+  on('sim2', dark, pale, 'SIM2 MAX', 38, 230);
+  on('odyssey', ['#132338', .34, .65], pale, 'ODYSSEY', 36, 224);
+  for (const { id: k, type, m } of ALL_CLUBS) {
+    if (type === 'putter') continue;
+    const w = 'h' in m, z = type === 'wedge';
+    on('n' + k, w ? dark : z ? rawP : sat, w ? pale : cut, NUM[k] + (w || z ? '°' : ''), NUM[k].length > 3 ? 22 : NUM[k].length > 1 ? 32 : 46, 60);
+  }
 }, 2.2);
 
 /* ------------------------------------------------------------------ heads. Millimetres: x towards the heel, y up from the ground, z out of the face; the sweet spot is over x = 0 */
@@ -194,14 +225,63 @@ function wood(f, c) {
   const plane = (x, y) => -(y - mid) * Math.tan(l) - x * x / (big ? 520 : 480) - (y - mid) ** 2 / 560;
   const U = [0, .012, .035, .08, .15, .23, .32, .42, .52, .62, .71, .79, .86, .915, .955, .98, .994, 1], up = [...Array(23)].map((_, i) => i / 22 * 180), dn = [...Array(21)].map((_, i) => 180 + i / 20 * 180);
   f.patch(U.map(u => up.map(q => body(q, u))), 'gloss', ref); f.patch(U.map(u => dn.map(q => body(q, u))), 'sole', ref);
+  if (c.model === 'sim2') {
+    // A white leading edge, dark crown and blue perimeter behind the face.
+    const band = (from, to, start, end, cell) => {
+      const rings = Array.from({ length: 6 }, (_, i) => Array.from({ length: 41 }, (_, j) => {
+        const q = lerp(from, to, j / 40);
+        const [x, y, z] = body(q, lerp(start, end, i / 5));
+        return [x + .55 * Math.cos(q * rad), y + .55 * Math.sin(q * rad), z];
+      }));
+      f.patch(rings, cell, ref);
+    };
+    band(8, 172, .004, .088, 'white');
+    band(-34, 20, .10, .82, 'red');
+    band(160, 214, .10, .82, 'red');
+    band(0, 360, .82, .93, 'red');
+  }
   // the face: rings shrinking to the middle, bulged both ways, with a bright rim
   const ring = up.concat(dn.slice(1)), fc = [-2, mid], cell = ([x, y]) => [.5 - x / 120, .5 - (y - mid) / 60], face = k => ring.map(q => { const [x, y] = body(q, 0), X = lerp(fc[0], x, k), Y = lerp(fc[1], y, k); return [X, Y, plane(X, Y) + (k < 1 ? .5 : 0)]; });
   f.patch([face(1), face(.965)], 'steel', ref); f.patch([.965, .8, .55, .3, 0].map(k => face(k).map(p => [...p, 1, ...cell(p)])), 'wood', ref);
   // hosel, ferrule side adapter, sole lettering and a weight
   const t0 = big ? 8 : hy ? 4 : 6; f.turn(ax.at(0), ax.dir, [[t0 - 6, 10.5], [t0 + 4, 9.4], [t0 + 9, 8], [t0 + 14, 7.1], [t0 + 20, 6.7], [t0 + 30, 6.5]], 'gloss', 22); f.turn(ax.at(0), ax.dir, [[t0 + 30, 6.55], [t0 + 38, 6.45], [t0 + 38.5, 6.2], [t0 + 38.5, 5]], 'satin', 22);
   const under = (x, s) => { const u = s / d; let q0 = 200, q1 = 340; for (let i = 0; i < 16; i++) { const q = (q0 + q1) / 2; if (body(q, u)[0] < x) q0 = q; else q1 = q; } const p = body(q0, u); p[1] -= .2; return p; };
-  const lay = (cell, x0, x1, s0, s1) => f.decal(cell, (u, v) => under(lerp(x0, x1, u), lerp(s0, s1, v)), ref, 8, 4), k = big ? 1 : hy ? .62 : .75; lay('titleB', 24 * k, -28 * k, d * .30 + 10 * k, d * .30); lay('n' + c.id, 8 * k, -8 * k, d * .30 + 28 * k, d * .30 + 13 * k);
+  const lay = (cell, x0, x1, s0, s1) => f.decal(cell, (u, v) => under(lerp(x0, x1, u), lerp(s0, s1, v)), ref, 8, 4), k = big ? 1 : hy ? .62 : .75; lay(c.model === 'sim2' ? 'sim2' : 'titleB', 24 * k, -28 * k, d * .30 + 10 * k, d * .30); lay('n' + c.id, 8 * k, -8 * k, d * .30 + 28 * k, d * .30 + 13 * k);
   const g = under(big ? 0 : 1, d * (big ? .80 : .74)), g2 = under(big ? 0 : 1, d * (big ? .72 : .66)), n = V(0, g[2] - g2[2], -(g[1] - g2[1])).normalize(); if (n.y > 0) n.negate(); f.turn(g, n.toArray(), [[-1, big ? 7 : 5], [.5, big ? 7 : 5], [.9, big ? 6.5 : 4.5], [.9, 3], [-.1, 2.4, .5], [-.1, 0, .4]], 'satin', 20);
+}
+
+// A short slant neck, white insert, open center and twin trailing rails.
+// Keep the face at z=0 so the strike point is shared with the blade.
+function mallet(f, c) {
+  const ax = axis(c);
+  function body(x, width, front, back, h, cell) {
+    const ref = [x, h / 2, -(front + back) / 2];
+    const section = (y, bevel) => Array.from({ length: 49 }, (_, i) => {
+      const q = i * Math.PI / 24;
+      const rounded = t => Math.sign(t) * Math.abs(t) ** .31;
+      return [x + (width / 2 - bevel) * rounded(Math.cos(q)), y,
+        ref[2] + ((back - front) / 2 - bevel) * rounded(Math.sin(q))];
+    });
+    const cap = y => Array.from({ length: 49 }, () => [x, y, ref[2]]);
+    f.patch([cap(1), section(1, 2), section(1.6, .7), section(3, 0), section(h - 1.5, 0),
+      section(h - .45, .55), section(h, 1.8), cap(h)], cell, ref);
+  }
+  body(0, 108, .5, 29, 25, 'navy');
+  for (const side of [-1, 1]) {
+    body(40 * side, 27, 11, 86, 18.5, 'navy');
+    body(41 * side, 24, 59, 85, 19, 'navy');
+    for (const s of [13, 74]) {
+      f.turn([41 * side, 1.5, -s], [0, -1, 0], [[0, 8], [1, 8], [1.5, 7], [1.5, 3], [1, 3], [1, 0]], 'steel', 24);
+    }
+    f.decal('white', (u, v) => [side * 31 + 1.5 * u, 18.7, -28 - v * 45], [0, 0, -40]);
+  }
+  body(0, 68, 20, 47, 11, 'navy');
+  f.decal('odyssey', (u, v) => [20 - u * 40, 11.15, -31 - 8 * v], [0, 0, -35]);
+  f.decal('white', (u, v) => [1.6 * u - .8, 25.15, -3 - 23 * v], [0, 0, -14]);
+  f.decal('white', (u, v) => [39 - 78 * u, 22 - 18 * v, 0], [0, 10, -10]);
+  f.turn([27, 20, -14], [.26, .89, .43], [[0, 7.8], [5, 7.1], [29, 5.8], [34, 5.8]], 'navy', 24);
+  f.turn(ax.at(0), ax.dir, [[26, 5.8], [50, 6.4], [52.6, 6.1], [52.6, 4]], 'navy', 24);
+  f.turn(ax.at(0), ax.dir, [[47, 6.5], [49, 6.5]], 'white', 24);
 }
 
 /** Blade putter: stepped bumpers at heel and toe round a shallow cavity, one sight line on the flange, plumber's neck set forward half a shaft. */
@@ -244,10 +324,18 @@ const heads = {}, turnTo = c => { // head space to the club's frame
   const l = c.lie * rad, s = .001, m = new THREE.Matrix4().makeBasis(V(-Math.cos(l), 0, -Math.sin(l)), V(-Math.sin(l), 0, Math.cos(l)), V(0, 1)).scale(V(s, s, s)), o = V(c.m.heel, c.m.tip, c.m.z).applyMatrix4(m); return m.setPosition(c.len - o.x, -o.y, -o.z);
 };
 /** head alone, in the club's frame; kept, the bag uses it too */
-function head(c) { if (heads[c.id]) return heads[c.id]; const f = new Forge(atlas()); f.m = turnTo(c); ('h' in c.m ? wood : c.type === 'putter' ? putter : iron)(f, c); return heads[c.id] = f.geometry(); }
+function head(c) {
+  const key = c.model || c.id;
+  if (heads[key]) return heads[key];
+  const f = new Forge(atlas());
+  f.m = turnTo(c);
+  const draw = c.model === '7s' ? mallet : 'h' in c.m ? wood : c.type === 'putter' ? putter : iron;
+  draw(f, c);
+  return heads[key] = f.geometry();
+}
 /** Club: grip butt at the origin, shaft along +x, face normal along +y, toe side along +z. */
 function buildClub(c = CLUBS[6]) {
   const f = new Forge(atlas()); shaft(f, c); const g = new THREE.Group(), geo = THREE.BufferGeometryUtils.mergeGeometries([head(c), f.geometry()]), m = new THREE.Mesh(geo, atlas().mat); m.castShadow = m.receiveShadow = true; g.add(m); g.userData = { club: c, lie: c.lie * rad }; return g;
 }
-window.Golf = Object.assign(window.Golf || {}, { CLUBS, buildClub, Forge, Atlas, head, shaft, clubAtlas: atlas, titleistMark });
+window.Golf = Object.assign(window.Golf || {}, { CLUBS, EDDIE_CLUBS, ALL_CLUBS, clubsFor, buildClub, Forge, Atlas, head, shaft, clubAtlas: atlas, titleistMark });
 })();

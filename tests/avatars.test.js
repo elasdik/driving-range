@@ -24,16 +24,18 @@ test('swing meter speed defaults to normal and stays on a usable slider step', (
 test('every appearance option has a skinned model and a WebP texture', () => {
   const names = [];
   for (const body of Object.keys(Players.looks.body)) {
-    for (const face of Object.keys(Players.looks.face)) if (face !== 'matt') names.push(body + '-' + face);
+    for (const face of Object.keys(Players.looks.face)) if (face !== 'matt' && (body === 'male' || face !== 'eddie')) names.push(body + '-' + face);
   }
-  names.push(...Object.keys(Players.looks.hair).filter(k => !['swept', 'none'].includes(k)));
+  names.push(...Object.keys(Players.looks.hair).filter(k => !['swept', 'sweptback', 'none'].includes(k)));
   for (const name of names) {
     const file = fs.readFileSync(path.join(__dirname, '../js/data/avatars', name + '.js'), 'utf8').trim();
     const start = 'Golf.avatars.register("' + name + '",';
     assert.ok(file.startsWith(start) && file.endsWith(');'));
     const part = JSON.parse(file.slice(start.length, -2));
     assert.match(part.texture, /^data:image\/webp;base64,/);
-    assert.deepEqual(Object.keys(part.geo).sort(), name.includes('-') ? ['brows', 'eyes', 'face', 'lashes'] : ['hair']);
+    const expected = name.includes('-') ? ['brows', 'eyes', 'face', 'lashes'] : ['hair'];
+    if (name === 'male-eddie') expected.push('teeth');
+    assert.deepEqual(Object.keys(part.geo).sort(), expected);
     for (const mesh of Object.values(part.geo)) {
       const bytes = data => Buffer.byteLength(data, 'base64');
       const vertices = bytes(mesh.p[1]) / 6;

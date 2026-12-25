@@ -22,15 +22,15 @@ async function check(browser, phone) {
     await p.waitForSelector('[data-save-look]:enabled', { timeout: 15000 });
   };
   const portraits = async () => {
-    await p.waitForFunction(() => document.querySelectorAll('#profiles canvas').length === 2);
+    await p.waitForFunction(() => document.querySelectorAll('#profiles canvas').length === 3);
     const rows = await p.locator('#profiles button').evaluateAll(buttons => buttons.map(b => {
       const c = b.querySelector('canvas'), rect = b.getBoundingClientRect();
       return { top: rect.top, bottom: rect.bottom, left: rect.left, pixels: c.toDataURL() };
     }));
-    assert.ok(rows[0].bottom <= rows[1].top && rows[0].left === rows[1].left, 'one profile per row');
-    assert.ok(rows[0].pixels !== rows[1].pixels, 'each player has their own portrait');
+    assert.ok(rows.every((row, i) => !i || rows[i-1].bottom <= row.top && row.left === rows[0].left), 'one profile per row');
+    assert.equal(new Set(rows.map(r => r.pixels)).size, rows.length, 'each player has their own portrait');
     assert.equal(await ev(() => GAME.matt.appearance.face), 'matt', 'portraits leave the main golfer alone');
-    return rows[1].pixels;
+    return rows[2].pixels;
   };
   await load();
   await shot('crossed');
@@ -80,13 +80,13 @@ async function check(browser, phone) {
   await pick('chestnut');
   await shot('hair');
   assert.equal(await ev(() => document.querySelector('.wear').scrollWidth <= innerWidth + 1), true);
-  const look = { body: 'female', build: 'athletic', face: 'strong', hair: 'bob01', color: 'chestnut' };
+  const look = { body: 'female', build: 'athletic', face: 'strong', eyewear: 'none', hair: 'bob01', color: 'chestnut' };
   assert.deepEqual(await ev(() => GAME.matt.appearance), look);
   await tap('[data-save-look]');
   assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
   await tap('#panel [data-open=players]');
   const original = await portraits();
-  await tap('[data-profile="1"] .portrait');
+  await tap('[data-profile="2"] .portrait');
   await tap('[data-act=profileLook]'); await tap('[data-reset-look]'); await tap('[data-act=profileBack]');
   await tap('[data-act=profileControls]');
   await p.fill('#s_meterSpeed', '65');
@@ -97,7 +97,7 @@ async function check(browser, phone) {
   await p.selectOption('#s_follow', 'false');
   await tap('[data-act=profileBack]');
   await tap('[data-act=profileGear]');
-  assert.equal(await p.locator('.bagStyles input').count(), 11);
+  assert.equal(await p.locator('.bagStyles input').count(), 12);
   assert.equal(await p.locator('#setBall option').count(), 5);
   await p.selectOption('#setClubs', 'taylormade');
   assert.equal(await p.textContent('.gear b'), 'TaylorMade P·790');

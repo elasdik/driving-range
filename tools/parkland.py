@@ -103,6 +103,7 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
 
     def choose(T, C, line, X0, Z0, tees, most=700):
         """like pick_trees, but dense woods are thinned from 25 m off the line of play: the first row always stays"""
+        if not len(T): return []
         th, tw = C.shape; play = sd(np.isin(C, (FAIR, GREEN, TEE, SAND, FRINGE)), RES); path = sd(C == PATH, RES); i = np.clip(((T[:, 1] - Z0) / RES).astype(int), 0, th - 1), np.clip(((T[:, 0] - X0) / RES).astype(int), 0, tw - 1)
         ok = (T[:, 0] > X0 + 1) & (T[:, 0] < X0 + tw * RES - 1) & (T[:, 1] > Z0 + 1) & (T[:, 1] < Z0 + th * RES - 1) & (play[i] < -2) & (path[i] < -.7) & (sd(C == WATER, RES)[i] < -.3); ls = LineString(line); shots = [LineString([t, min(line[1:], key=lambda q: abs(np.hypot(*(q - t)) - 170))]) for t in tees] if len(line) > 2 else [ls]; ok &= np.array([min(g.distance(Point(q[0], q[1])) for g in shots) > 3 for q in T]); dl = np.array([ls.distance(Point(q[0], q[1])) for q in T]); order = [k for k in np.argsort(-T[:, 2] + (dl > 60) * 5) if ok[k]]; far = .02
         while True:
@@ -148,6 +149,15 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
         held = np.zeros(C.shape, bool); top = np.full(C.shape, -99., 'f4') # the surface js/course.js will find there (first outline that holds the spot): no water where the bed would stick out of it
         for q in reversed(ponds): g = Polygon(q['p']).buffer(0); top[contains_xy(g.buffer(.05), cx, cz)] = q['y']; held |= contains_xy(g.buffer(-.05), cx, cz)   # (a cell right on an edge could go either way: it must pass both)
         C[(C == WATER) & (~held | (hcell > top + .05) | (hcell < top - 1.47))] = HEAVY
+        coast = region_name == 'coast'
+        if coast:
+            # The ocean shader draws the tidal surface. Inland pools alone
+            # use the elevated pond meshes and their own splash heights.
+            ponds = [q for q in ponds if q['y'] > .05]
+            edge = (hcell < 3.3) & np.isin(C, (ROUGH, HEAVY, OB, FAIR))
+            slope = np.hypot(*np.gradient(hcell, RES))
+            C[edge & (slope > .31)] = ROCK
+            C[edge & (slope <= .31) & (hcell < 2.35)] = BEACH
         # ----- trees, buildings, bridges -----
         T = np.column_stack([loc(TREES[:, :2]), TREES[:, 2:4], TREES[:, :2], TREES[:, 4]]); T = T[(T[:, 0] > X0) & (T[:, 0] < X1) & (T[:, 1] > Z0) & (T[:, 1] < Z1)]; trees = [[round(T[i, 0], 1), round(T[i, 1], 1), round(T[i, 2], 1), int(T[i, 6]), round(T[i, 3], 1)] for i in choose(T, C, line, X0, Z0, [loc(p) for p in spots.values()])]; trees = [t for t in trees if C[int((t[1] - Z0) / RES), int((t[0] - X0) / RES)] in (ROUGH, HEAVY, OB)]   # (positions are rounded)
         inwin = lambda p, m: X0 + m < p[:, 0].min() and p[:, 0].max() < X1 - m and Z0 + m < p[:, 1].min() and p[:, 1].max() < Z1 - m; bl = []
@@ -169,7 +179,7 @@ def build_park(course, survey, bounds, OUT, numbers, CARD, COL, holes, pads, gre
         mx, mz = np.meshgrid(np.arange(W) + .5 + X0, np.arange(D) + .5 + Z0); MU, MV = back_uv(mx, mz); ct = nd.map_coordinates(C, [(mz - Z0) / RES - .5, (mx - X0) / RES - .5], order=0, mode='nearest')
         mac = macro(np.stack([at(rgb1[..., k], MU, MV) for k in range(3)], -1), (at(shade.astype("f4"), MU, MV) < .5) & (at(bld.astype('f4'), MU, MV) < .1) & ~np.isin(ct, (WATER, PATH, SAND)) & (at(lum1, MU, MV) > 90))
         f = f'{OUT}/js/data/course-{course}-{n}.js'; gl = loc(gc); pins = [loc(p[:2]) for p in PINS[n]]
-        data = pack(f, f'{course}-{n}', X0, Z0, Hs, C, S, mac, sea=False, region=region_name, ponds=ponds, bridges=bridges, trees=trees, buildings=bl, geo=dict(e=round(float(E0 + o[0]), 2), n=round(float(N1 - o[1]), 2), rot=round(rot, 6)),
+        data = pack(f, f'{course}-{n}', X0, Z0, Hs, C, S, mac, sea=coast, region=region_name, ponds=ponds, bridges=bridges, trees=trees, buildings=bl, geo=dict(e=round(float(E0 + o[0]), 2), n=round(float(N1 - o[1]), 2), rot=round(rot, 6)),
             hole=dict(n=n, par=par, hcp=hcp, yards=yards, tees={c: rd(loc(spots[c])) for c in COL}, line=[rd(p) for p in line], green=dict(cx=round(float(gl[0]), 2), cz=round(float(gl[1]), 2), r=round(math.sqrt(gp.area / math.pi), 1)), pins=[rd(p) for p in pins]))
         out = [int(((C == k) & ~in_).sum()) for k in (FAIR, GREEN, TEE, SAND)]; on = (S['green'] > 0) & (np.hypot(xs - gl[0], zs - gl[1]) < 30); gs = np.hypot(*np.gradient(Hs))
         print(n, f'{W}x{D} {os.path.getsize(f) // 1024} KB (H {len(data["H"]) // 1024} codes {len(data["codes"]) // 1024} macro {len(data["macro"]["rgb"]) // 1024}) trees {len(trees)} bld {len(bl)} ponds {len(ponds)} bridges {len(bridges)}', 'card-measured', {c: round(yards[c] - path_len(spots[c], L) / YD, 1) for c in COL}, 'green slope %.3f max %.3f drop %.2f' % (gs[on].mean(), gs[on].max(), np.ptp(Hs[on])), 'pins', [round(float(p[2]), 3) for p in PINS[n]], 'tee %.1f green %.1f' % (Hs[-Z0, -X0], Hs[int(gl[1] - Z0), int(gl[0] - X0)]), 'cells over the border', out, flush=True)

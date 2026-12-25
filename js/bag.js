@@ -5,6 +5,13 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rad = Math.PI / 1
 const pw = (v, p) => Math.sign(v) * Math.abs(v) ** p;
 
 const COVER = { D: ['1', 1], '5W': ['5', .82], '21H': ['21°', .70], '24H': ['24°', .70] };
+// Reuse the four long-club fabric panels and sockets. The actual shafts,
+// head shapes, club in use and the embroidery follow the player's bag.
+const sockets = { '3W': '5W', '7W': '21H', '5H': '24H', 52: '5i', 56: '50', 60: '54' };
+const socket = id => sockets[id] || id;
+let clubs = Golf.CLUBS;
+const number = id => clubs === Golf.CLUBS ? COVER[id][0] :
+  ({ D: '1', '5W': '3', '21H': '7', '24H': '5H' })[id];
 let selected = { clubs: 'titleist', bag: 'tour', covers: 'match', ball: 'prov1' }, owner = 'Matt Lojko';
 // Interlocking Block S, with the white keyline stitched around each letter.
 function blockS(a, x, y, height) {
@@ -31,7 +38,9 @@ function blockS(a, x, y, height) {
 function coverArt(a, style, id) {
   const cell = a.cells['c' + id], [x, y, w, h] = cell;
   const wolf = style === 'wolfpack', dark = '#10141a', light = '#faf9f1';
-  const accent = wolf ? '#c90019' : '#f9aa20', base = wolf ? accent : dark;
+  const fsu = style === 'fsu';
+  const accent = fsu ? Players.FSU.gold : wolf ? '#c90019' : '#f9aa20';
+  const base = fsu ? Players.FSU.garnet : wolf ? accent : dark;
   a.pen(base, .73).fill(...cell);
   const oval = (color, cx, cy, rx, ry, angle = 0) => a.pen(color, .7, 0, .62).both(g => {
     g.beginPath(); g.ellipse(cx, cy, rx, ry, angle, 0, 2 * Math.PI); g.fill();
@@ -45,7 +54,11 @@ function coverArt(a, style, id) {
     const cx = x + i, cy = y + h * .5 - (id === 'PT' ? 0 : 11);
     // The putter has a wide, shallow face, unlike the round wood covers.
     if (id === 'PT') a.both(g => { g.save(); g.translate(cx, cy); g.scale(.38, 1); g.translate(-cx, -cy); });
-    if (wolf) {
+    if (fsu) {
+      a.pen('#401421', .59, 0, .4).text('FSU', cx + 1, cy + 2, 56, 98, 0, '900');
+      a.pen(accent, .52, 0, .85).text('FSU', cx, cy, 56, 98, 0, '900');
+      for (const dy of [-30, 30]) a.pen(accent, .56, 0, .7).fill(cx - 42, cy + dy, 84, 3);
+    } else if (wolf) {
       const h = id === 'PT' ? 85 : 89;
       blockS(a, cx, cy - (id === 'PT' ? 0 : 5), h);
       if (id !== 'PT') a.pen(light, .62, 0, .8).text('WOLFPACK', cx, cy + 46, 14, 80);
@@ -65,7 +78,7 @@ function coverArt(a, style, id) {
       oval('#db7411', cx, cy + 31, 4, 4);
     }
     if (id === 'PT') a.both(g => g.restore());
-    else a.pen(light, .62, 0, .75).text(COVER[id][0], cx, y + 147, 25, 56);
+    else a.pen(light, .62, 0, .75).text(number(id), cx, y + 147, 25, 56);
   }
   a.grain(cell, .15, .035, .085);
 }
@@ -88,6 +101,7 @@ a => {
     // The signature bag keeps its own lettering, even with a mixed set of clubs.
     const mark = (x, y, width, height, px, turn = 0) => {
       if (signature) a.both(g => Golf.titleistMark(g, x, y, width, height, turn));
+      else if (selected.bag === 'fsu') a.pen(Players.FSU.gold, .55, 0, .8).text('FSU', x, y, height * 1.15, width, turn, '900');
       else a.text(set.name.toUpperCase(), x, y, px, width, turn);
     };
     a.pen(RED, .5).fill(...a.cells.red);
@@ -108,15 +122,15 @@ a => {
     a.grain(C.flipper, .21, .05, .08);
     a.covers = () => {
       const theme = selected.covers, custom = theme !== 'match';
-      const band = theme === 'penguin' ? '#f9aa20' : theme === 'wolfpack' ? '#cc0018' : RED;
-      const trim = custom ? '#f8f8f6' : W;
+      const band = theme === 'fsu' ? Players.FSU.garnet : theme === 'penguin' ? '#f9aa20' : theme === 'wolfpack' ? '#cc0018' : RED;
+      const trim = theme === 'fsu' ? Players.FSU.gold : custom ? '#f8f8f6' : W;
       { const [x, y, w, h] = C.knit; a.pen('#0f1012', .95, 0, .2).fill(x, y, w, h); for (let i = 0; i < 16; i++) for (let j = 0; j < 22; j++) { const X = x + i * 8 + 4, Y = y + j * 6, c = j % 22 < 4 ? trim : j % 22 < 6 ? band : '#1c1d20'; a.pen(c, .95, 0, .75).line(2.4, [X - 3, Y], [X, Y + 4], [X + 3, Y]); } }
       if (custom) {
         for (const id of [...Object.keys(COVER), 'PT']) coverArt(a, theme, id);
       } else {
         for (const id in COVER) { // leather: black, a white band with the number, red piping
           const c = C['c' + id], [x, y, w, h] = c; a.pen(K, .46).fill(...c); a.grain(c, .10, .10, .06); a.pen('#ebe9e3', .5).fill(x, y + 62, w, 84); a.grain([x, y + 62, w, 84], .08, .08, .03); a.pen(RED, .45, 0, .7).fill(x, y + 55, w, 8).fill(x, y + 145, w, 8); for (const j of [50, 158]) stitch('#c9c8c2', [x, y + j], [x + w, y + j]);
-          for (const u of [0, .5, 1]) a.pen('#0d0e10', .5, 0, .3).fill(x + u * w - 1, y, 2, h); for (const u of [.25, .75]) a.pen('#131416', .5, 0, .62).text(COVER[id][0], x + u * w, y + 105, id === 'D' || id === '5W' ? 84 : 62, 104); }
+          for (const u of [0, .5, 1]) a.pen('#0d0e10', .5, 0, .3).fill(x + u * w - 1, y, 2, h); for (const u of [.25, .75]) a.pen('#131416', .5, 0, .62).text(number(id), x + u * w, y + 105, id === 'D' || id === '5W' ? 84 : 62, 104); }
         { const [x, y, w, h] = C.cPT; a.pen(K, .46).fill(x, y, w, h); a.grain(C.cPT, .10, .10, .06); a.pen('#ebe9e3', .5, 0, .6).text(set.stamp.toUpperCase(), x + w / 2, y + h * .5, 25, w - 22); a.pen(RED, .45, 0, .7).fill(x, y + h * .72, w, 5); stitch('#c9c8c2', [x + 4, y + 8], [x + w - 4, y + 8]); }
       }
       if (a.mat) a.mat.map.needsUpdate = a.mat.bumpMap.needsUpdate = true;
@@ -224,19 +238,19 @@ function build(clubs) {
   f.warp = bend; shell(f); f.warp = null;
   const fins = [];
   function dressed(c) {
-    cover(f, c.id, c.len);
+    cover(f, socket(c.id), c.len);
     const start = f.I.length;
-    wings(f, c.id, c.len);
+    wings(f, socket(c.id), c.len);
     fins.push([start, f.I.length - start]);
   }
-  const seat = c => { const [x, z, q] = SLOT[c.id], y = c.id === 'PT' ? .115 : .085, d = V(x * .45, .87 - y, z * .45).normalize(), toe = V(Math.cos(q * rad), 0, Math.sin(q * rad)); toe.addScaledVector(d, -toe.dot(d)).normalize(); return new THREE.Matrix4().makeBasis(d, toe.clone().cross(d), toe).setPosition(x - d.x * (.87 - y) / d.y, y, z - d.z * (.87 - y) / d.y).premultiply(tilt); };
+  const seat = c => { const [x, z, q] = SLOT[socket(c.id)], y = c.id === 'PT' ? .115 : .085, d = V(x * .45, .87 - y, z * .45).normalize(), toe = V(Math.cos(q * rad), 0, Math.sin(q * rad)); toe.addScaledVector(d, -toe.dot(d)).normalize(); return new THREE.Matrix4().makeBasis(d, toe.clone().cross(d), toe).setPosition(x - d.x * (.87 - y) / d.y, y, z - d.z * (.87 - y) / d.y).premultiply(tilt); };
   const h = new Golf.Forge(Golf.clubAtlas()), v = V(), nm = new THREE.Matrix3();
   for (const c of clubs) {
-    if (!SLOT[c.id]) continue; const m = seat(c), covered = c.id in COVER || c.id === 'PT';
+    if (!SLOT[socket(c.id)]) continue; const m = seat(c), covered = socket(c.id) in COVER || c.id === 'PT';
     take(parts.club, c.id, h, () => { h.m = m; Golf.shaft(h, c, .78); if (covered) return; const g = Golf.head(c), P = g.attributes.position, N = g.attributes.normal, o = h.P.length / 3; nm.getNormalMatrix(m); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); h.P.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); h.N.push(v.x, v.y, v.z); } for (const x of g.attributes.uv.array) h.U.push(x); for (const x of g.attributes.color.array) h.C.push(x); for (const x of g.index.array) h.I.push(o + x); });
     if (!covered) continue; f.m = m; take(parts.on, c.id, f, () => dressed(c));
     // taken off: clipped to the side of the bag by its neck
-    const k = c.id === 'PT' ? .7 : COVER[c.id][1], p = V(...on(128 * rad, .770, .012 + .030 * k)), out = V(Math.cos(128 * rad), 0, Math.sin(128 * rad)), dn = V(0, -1, 0).addScaledVector(out, .10).normalize(), y = out.clone().negate().addScaledVector(dn, .10).normalize(); // hangs head down, its flat side against the bag
+    const k = c.id === 'PT' ? .7 : COVER[socket(c.id)][1], p = V(...on(128 * rad, .770, .012 + .030 * k)), out = V(Math.cos(128 * rad), 0, Math.sin(128 * rad)), dn = V(0, -1, 0).addScaledVector(out, .10).normalize(), y = out.clone().negate().addScaledVector(dn, .10).normalize(); // hangs head down, its flat side against the bag
     f.m = new THREE.Matrix4().makeBasis(dn, y.clone().negate(), dn.clone().cross(y.clone().negate())).setPosition(p.x - dn.x * (c.len - .30 * k), p.y - dn.y * (c.len - .30 * k), p.z - dn.z * (c.len - .30 * k)).premultiply(tilt); take(parts.off, c.id, f, () => dressed(c));
   }
   const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; root.add(o); return o; }, body = mesh(f.geometry(), at.mat), set = mesh(h.geometry(), Golf.clubAtlas().mat), full = [body, set].map(o => o.geometry.index.array.slice());
@@ -273,10 +287,18 @@ function room(site, x, z, y) {
   return !(site.trees || []).some(([a, b, h, k]) => Math.hypot(a - x, b - z) < (k === 2 ? Math.max(1, h * .55) : 1.2)) && !(site.buildings || []).some(b => inside(b.p, x, z, 1.2));
 }
 let bag = null, spot = null;
+// Construct the alternate layout only when the player is first selected.
+function model(cache) {
+  const layout = clubs === Golf.CLUBS ? 'standard' : 'eddie';
+  return cache[layout] ??= build(clubs);
+}
+const courseBags = {}, displayBags = {};
 /** Sets the bag down for the shot: behind Matt's back, clear of his swing and of the ball's way, or off the green when he putts. It rides in Matt's group, so it comes and goes with him.
     o: { matt, site, at (the ball), aim (degrees), club, putt, narrow (upright phone), title } */
 function follow(o) {
-  const { matt, site, at } = o; if (!bag) { bag = build(Golf.CLUBS); bag.name = 'bag'; matt.group.add(bag); } bag.setInUse(o.club);
+  const { matt, site, at } = o;
+  if (!bag) { bag = model(courseBags); bag.name = 'bag'; matt.group.add(bag); }
+  bag.setInUse(o.club);
   const a = o.aim * rad, hx = Math.sin(a), hz = -Math.cos(a), P = (b, s) => [at.x + hx * b - hz * s, at.z + hz * b + hx * s], local = (x, z) => [(x - at.x) * hx + (z - at.z) * hz, (x - at.x) * -hz + (z - at.z) * hx];
   const free = (x, z) => { const [b, s] = local(x, z); return s < -1.7 && Math.hypot(b, s + .8) > 1.35; };
   if (o.title) spot = { x: o.narrow ? -.50 : -.34, z: -1.5, yaw: 195 * rad, key: 'title' };
@@ -327,9 +349,12 @@ function ballMap(id) {
   markings.set(id, map);
   return map;
 }
-function equip(gear, name) {
+function equip(gear, player) {
+  const next = Golf.clubsFor(player, gear), name = player.name;
+  const layoutChanged = (next === Golf.CLUBS) !== (clubs === Golf.CLUBS);
+  clubs = next;
   const repaint = selected.clubs !== gear.clubs || selected.bag !== gear.bag;
-  const newOwner = owner !== name, newCovers = selected.covers !== gear.covers;
+  const newOwner = owner !== name, newCovers = layoutChanged || selected.covers !== gear.covers;
   selected = { ...gear };
   owner = name;
   Golf.clubAtlas().brand(Players.clubSets[gear.clubs]);
@@ -338,8 +363,19 @@ function equip(gear, name) {
     if (newOwner) kit.nameplate();
     if (newCovers) kit.covers();
   }
+  if (layoutChanged && bag) {
+    const old = bag;
+    bag = model(courseBags);
+    bag.name = 'bag';
+    bag.position.copy(old.position);
+    bag.quaternion.copy(old.quaternion);
+    bag.visible = old.visible;
+    old.parent?.add(bag);
+    old.removeFromParent();
+    bag.setInUse(old.inUse);
+  }
   if (newCovers) {
-    for (const model of [bag, inspect.set]) if (model) model.setInUse(model.inUse);
+    if (bag) bag.setInUse(bag.inUse);
     if (sample.mesh) sample();
   }
 }
@@ -349,9 +385,10 @@ function gallery() {
   return [
     selected.bag === 'titleistBlack' ? ['Bag', 'Titleist stand bag', 'Black · White script and piping'] :
       ['Bag', set.name + ' stand bag', Players.bagStyles[selected.bag][0] + ' · ' + (themed ? style : 'Matching') + ' headcovers'],
-    ['Covers', (themed ? style : set.name) + ' headcovers', 'Driver, 5 wood, hybrids and putter'],
+    ['Covers', (themed ? style : set.name) + ' headcovers', clubs === Golf.CLUBS ?
+      'Driver, 5 wood, hybrids and putter' : 'Driver, 3 wood, 7 wood, 5 hybrid and putter'],
     ['Irons', set.name + ' ' + set.iron, set.feel, '7i'],
-    ['Putter', set.putter, 'Blade putter', 'PT'],
+    ['Putter', set.putter, clubs.at(-1).model === '7s' ? 'Twin-rail mallet · Short slant neck' : 'Blade putter', 'PT'],
     ['Ball', ball.brand + ' ' + ball.name, ball.feel]
   ];
 }
@@ -368,8 +405,9 @@ function inspect(canvas, renderer, environment, ballMaterial) {
   const draw = () => {
     frame = 0;
     const close = index === 1, ball = index === 4, club = index === 2 || index === 3;
-    const target = ball ? V() : club ? V(.004, .026, -.01) : close ? V(.34, 1.04, 0) : V(.17, .62, 0);
-    const d = ball ? .108 : club ? .185 : close ? 1.03 : 2.73, dy = ball ? .006 : club ? (index === 2 ? .042 : .082) : close ? .34 : .45;
+    const mallet = index === 3 && clubs.at(-1).model === '7s';
+    const target = ball ? V() : mallet ? V(.004, .022, -.038) : club ? V(.004, .026, -.01) : close ? V(.34, 1.04, 0) : V(.17, .62, 0);
+    const d = ball ? .108 : mallet ? .23 : club ? .185 : close ? 1.03 : 2.73, dy = ball ? .006 : mallet ? .135 : club ? (index === 2 ? .042 : .082) : close ? .34 : .45;
     const x = Math.sin(angle), z = Math.cos(angle);
     cam.position.set(target.x + d*x, target.y + dy, target.z + d*z); cam.lookAt(target);
     lamp.position.set(x*3-z*3, 4, z*3+x*3);
@@ -395,13 +433,14 @@ function inspect(canvas, renderer, environment, ballMaterial) {
       material.map = ballMap(selected.ball);
       item = new THREE.Mesh(new THREE.SphereGeometry(.02135, 64, 48), material);
     } else if (id) {
-      const c = Golf.CLUBS.find(c => c.id === id), l = c.lie * rad;
+      const c = clubs.find(c => c.id === id), l = c.lie * rad;
       const m = new THREE.Matrix4().makeBasis(V(-Math.cos(l),0,-Math.sin(l)), V(-Math.sin(l),0,Math.cos(l)), V(0,1)).invert();
       item = Golf.buildClub(c); item.applyMatrix4(m);
       item.position.sub(V(c.len).applyMatrix4(m)).add(V(c.m.heel,c.m.tip,c.m.z).multiplyScalar(.001));
     } else {
       // The displayed set is independent of the club in Matt's hands.
-      item = inspect.set ??= build(Golf.CLUBS);
+      item = model(displayBags);
+      item.setInUse(null);
     }
     scene.add(item);
     buttons.forEach((b,n) => b.setAttribute('aria-pressed', n === i));

@@ -197,6 +197,26 @@ const DELIVERY = {
   50: [68.954, 1.12, 29.8, 7800, 44.5, -4, false],
   54: [63.218, 1.04, 33, 8000, 48, -4, false] };
 
+// Same shot model and conditions for both golfers. Calibrate Eddie's stock
+// swings with his TP5x and P790 set so changing the ball still affects flight.
+const EDDIE_CARRY = { D: CARRY.D, '3W': 225, '7W': 215, '5H': 200, '6i': 180, '7i': 165, '8i': 145, '9i': 135, PW: 120, 52: 100, 56: 85, 60: 75 };
+const EDDIE_DELIVERY = {
+  D: [101.585, ...DELIVERY.D.slice(1)],
+  '3W': [99.626, 1.46, 13.2, 3300, 17, -1, true],
+  '7W': [97.688, 1.43, 16.5, 4200, 22, -1.5, true],
+  '5H': [94.01, 1.41, 18, 4600, 25, -2.5, true],
+  '6i': [91.151, ...DELIVERY['6i'].slice(1)],
+  '7i': [87.676, ...DELIVERY['7i'].slice(1)],
+  '8i': [82.016, ...DELIVERY['8i'].slice(1)],
+  '9i': [81.049, ...DELIVERY['9i'].slice(1)],
+  PW: [78.84, ...DELIVERY.PW.slice(1)],
+  52: [76.614, 1.09, 31, 7900, 46, -4, false],
+  56: [73.667, 1.02, 34, 8200, 50, -4, false],
+  60: [71.211, .98, 37, 8500, 54, -4, false]
+};
+const carryFor = (id, profile) => profile?.preset === 'eddie' ? EDDIE_CARRY[id] : CARRY[id] ?? EDDIE_CARRY[id];
+const deliveryFor = (id, gear) => gear?.preset === 'eddie' ? EDDIE_DELIVERY[id] : DELIVERY[id] ?? EDDIE_DELIVERY[id];
+
 /** Mouse samples are [time, x, y]. Measure a fixed length of the finish, regardless of event rate.
  *  Ignore the return trip if the player starts bringing the mouse back before impact. */
 function mouseFinish(pts, top, length, sensitivity = 100) {
@@ -239,7 +259,7 @@ const LIE = {
  *  o: power 0..1.1 (about the fraction of the full distance), pace (1 = Matt's own distances), face/path deg (+ = right), toe -1..1 (heel..toe), high -1..1 (low/fat .. high), height -1|0|1, aim deg,
  *  lie (see LIE), rng (a Math.random; without it the lie costs its average and nothing is random) */
 function launch(id, o) {
-  const [cs0, sm, la0, sp0, sl, attack, wood] = DELIVERY[id], power = Math.pow(Math.max(.03, o.power ?? 1), .72), pace = o.pace ?? 1, cs = cs0 * pace * power;
+  const [cs0, sm, la0, sp0, sl, attack, wood] = deliveryFor(id, o.gear), power = Math.pow(Math.max(.03, o.power ?? 1), .72), pace = o.pace ?? 1, cs = cs0 * pace * power;
   const toe = o.toe || 0, hi = o.high || 0, ht = o.height || 0, fat = !wood && hi < 0 ? -hi : 0, thin = !wood && hi > 0 ? hi : 0;
   const { up = 0, cross: bank = 0, depth = 0, buried = 0, grass, sand } = o.stance || {};
   const resistance = grass ? .34 * grass.grain + .28 * grass.growth + .38 * grass.thickness : sand?.softness ?? 0;
@@ -284,15 +304,15 @@ function solve(f, max, guess, tol) {
   return best;
 }
 /** Power for a TOTAL distance in yards on flat fairway, calm, in the current conditions; null when out of reach. opts go to launch(), max is the hardest swing allowed. */
-function powerFor(id, yards, opts = {}) { const max = opts.max ?? 1.1; return solve(p => (simulate(launch(id, { ...opts, aim: 0, power: p })).total - yards) * YD, max, Math.min(max, yards / (CARRY[id] * (opts.pace ?? 1))), .1); }
+function powerFor(id, yards, opts = {}) { const max = opts.max ?? 1.1; return solve(p => (simulate(launch(id, { ...opts, aim: 0, power: p })).total - yards) * YD, max, Math.min(max, yards / (carryFor(id, opts.gear) * (opts.pace ?? 1))), .1); }
 /** Power whose shot finishes level with a target dist metres away along aim (deg), over the real ground of a site, in opts.wind (calm without it); null when out of reach. */
 function need(id, site, from, aim, dist, opts = {}) {
   const max = opts.max ?? 1.1, start = v3(from.x, site.height(from.x, from.z) + R, from.z), ax = Math.sin(aim * rad), az = -Math.cos(aim * rad);
   const plane = opts.stance || stance(site, from, aim, opts.lie, opts.buried);
-  return solve(p => { const b = simulate(launch(id, { ...opts, aim, stance: plane, power: p }), { ground: site, start, fine: .0084, wind: opts.wind }).ball.p; return (b.x - from.x) * ax + (b.z - from.z) * az - dist; }, max, Math.min(max, dist / YD / (CARRY[id] * (opts.pace ?? 1))), .4);
+  return solve(p => { const b = simulate(launch(id, { ...opts, aim, stance: plane, power: p }), { ground: site, start, fine: .0084, wind: opts.wind }).ball.p; return (b.x - from.x) * ax + (b.z - from.z) * az - dist; }, max, Math.min(max, dist / YD / (carryFor(id, opts.gear) * (opts.pace ?? 1))), .4);
 }
 /** A ball rolling so that it would travel dist metres on a flat green now; dir in degrees, 0 = -z, + = right. The caller makes the Ball and sets state = 'roll'. */
 function putt(dist, dir = 0) { const s = Math.sqrt(2 * TURF.green.roll * dist), v = v3(Math.sin(dir * rad) * s, 0, -Math.cos(dir * rad) * s); return { v, w: v3(v.z / R, 0, -v.x / R) }; }
-const api = { stance, playsLike, windField, GREEN_PACE, MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
+const api = { stance, playsLike, windField, GREEN_PACE, MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, EDDIE_CARRY, EDDIE_DELIVERY, carryFor, deliveryFor, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
 if (typeof module !== 'undefined') module.exports = api; else root.Phys = api;
 })(globalThis);

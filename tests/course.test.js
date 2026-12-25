@@ -10,6 +10,36 @@ const length = (p, L) => { let j = ahead(p, L), s = 0; for (let a = p; j < L.len
 const onGreen = s => { const { cx, cz } = s.hole.green, out = []; for (let x = -25; x <= 25; x += .5) for (let z = -25; z <= 25; z += .5) if (s.type(cx + x, cz + z) === 'green') out.push([cx + x, cz + z]); return out; };
 
 test('cards: nine Pebble holes and eighteen at Gillespie', () => { const [p, g] = C.list; assert.deepEqual(p.holes.map(h => h.par), [4, 5, 4, 4, 3, 5, 3, 4, 4]); assert.equal(p.holes.length, 9); assert.equal(g.holes.length, 18); assert.deepEqual(g.tees.map(t => t.total), [6445, 6212, 5100, 5017]); for (const c of C.list) { assert.ok(c.credit.includes('OpenStreetMap')); assert.equal(new Set(c.holes.map(h => h.hcp)).size, c.holes.length); } });
+test('Stadium and Lofoten have complete scorecards, playable tees and four distinct cups per hole', async () => {
+  for (const [id, par, totals] of [
+    ['sawgrass', 72, [7352, 6670, 6396, 6086, 5509, 5019]],
+    ['lofoten', 71, [6662, 6014, 5253, 4610]]
+  ]) {
+    const c = C.list.find(c => c.id === id);
+    assert.equal(c.holes.length, 18);
+    assert.equal(c.holes.reduce((sum, h) => sum + h.par, 0), par);
+    assert.deepEqual(c.tees.map(t => t.total), totals);
+    for (const h of c.holes) {
+      const s = await C.load(id, h.n);
+      assert.deepEqual(s.hole.yards, h.yards, s.id);
+      for (const t of c.tees) assert.equal(s.type(...s.hole.tees[t.key]), 'tee', s.id);
+      assert.equal(new Set(s.hole.pins.map(String)).size, 4, s.id);
+      for (const pin of s.hole.pins) assert.equal(s.type(...pin), 'green', s.id);
+    }
+  }
+});
+
+test('Sawgrass 17 carries open water while Lofoten 2 crosses the beach between two inlets', async () => {
+  const island = await C.load('sawgrass', 17), links = await C.load('lofoten', 2);
+  assert.equal(island.type(0, -60), 'water');
+  assert.equal(links.type(0, -90), 'beach');
+  for (const x of [-20, 20]) {
+    assert.equal(links.type(x, -90), 'water');
+    assert.equal(island.type(x, -140), 'water');
+  }
+  assert.equal((await C.far('lofoten')).levels.length, 3);
+});
+
 test('Augusta National has both cards and four playable pin positions per named hole', async () => {
   const c = C.list.find(c => c.id === 'augusta');
   assert.equal(c.holes.length, 18);
@@ -57,7 +87,30 @@ test('pins: four, on the green, clear of the edge, gentle', async () => { await 
 test('greens: above water, no cliffs or steps, slope a putt can hold', async () => { await each((s, h, c, id) => { const pts = onGreen(s); let steep = 0; assert.ok(pts.length > 400, id); for (const [x, z] of pts) { const g = s.ground(x, z), sl = Math.hypot(g.nx, g.nz) / g.ny; assert.ok(g.h > 1, id); steep += sl > .085; assert.ok(sl < .11, `${id} slope ${sl.toFixed(3)} at ${x.toFixed(1)},${z.toFixed(1)}`); } assert.ok(steep / pts.length < .004, `${id} ${steep} of ${pts.length} spots are steep`); }); }); // a few spots on one edge of Crooked Tree's 14th fall away faster, far from every pin
 test('heights are smooth: normals match the surface and do not jump', async () => { const s = await C.load('pebble', 7); for (let i = 0; i < 400; i++) { const x = -60 + i * .31, z = -5 - i * .23, e = .01, g = s.ground(x, z), a = s.ground(x + 1e-4, z); if (g.type === 'water') continue; assert.ok(Math.abs(-g.nx / g.ny - (s.height(x + e, z) - s.height(x - e, z)) / (2 * e)) < .03); if (a.type !== 'water') assert.ok(Math.abs(a.nx - g.nx) < .002); } });
 test('outside the window is clamped, never undefined', async () => { await each((s, h, c, id) => { for (const [x, z] of [[s.X0 - 50, 0], [s.X0 + s.W + 50, -50], [0, s.Z0 - 90], [0, s.Z0 + s.D + 40], [s.X0 + s.W, s.Z0 + s.D]]) { const g = s.ground(x, z); assert.ok(Number.isFinite(g.h) && (g.type === 'ob' || g.type === 'water' || x === s.X0 + s.W), id); } }); });
-test('water: splash at the surface, bed below it', async () => { await each((s, h, c, id) => { for (let i = 0; i < 4000; i++) { const x = s.X0 + s.W * ((i * .7548) % 1), z = s.Z0 + s.D * ((i * .5698) % 1); if (s.type(x, z) !== 'water') continue; const g = s.ground(x, z); assert.ok(g.h >= s.height(x, z) - .35, `${id} ${g.h} ${s.height(x, z)}`); if (s.sea) assert.equal(g.h, 0); } }); });
+test('water: splash at the surface, bed below it', async () => {
+  await each((s, h, c, id) => {
+    for (let i = 0; i < 4000; i++) {
+      const x = s.X0 + s.W * ((i * .7548) % 1), z = s.Z0 + s.D * ((i * .5698) % 1);
+      if (s.type(x, z) !== 'water') continue;
+      const g = s.ground(x, z);
+      assert.ok(g.h >= s.height(x, z) - .35, `${id} ${g.h} ${s.height(x, z)}`);
+      if (g.type === 'water') assert.equal(g.h, s.waterY(x, z), id);
+      if (s.sea) {
+        // A tidal inlet, a raised pond and a bridge can share one hole.
+        const level = s.waterY(x, z);
+        assert.ok(level === 0 || s.ponds.some(q => q.y === level), id);
+        if (g.type === 'path') assert.ok(s.bridges.length && g.h > level, id);
+      }
+    }
+  });
+});
+test('the Lofoten third distinguishes the bridge, raised pond and sea', async () => {
+  const s = await C.load('lofoten', 3);
+  assert.equal(s.waterY(-103.248, -427.49), .89);
+  assert.equal(s.ground(-103.248, -427.49).type, 'path');
+  assert.equal(s.ground(-103.248, -427.49).h > .89, true);
+  assert.equal(s.waterY(0, 0), 0);
+});
 test('ponds and bridges of an inland course', async () => { // pebble 7's data dressed up as an inland hole
   await C.load('pebble', 7); delete require.cache[require.resolve('../js/course.js')]; delete require.cache[require.resolve('../js/data/course-pebble-7.js')]; require('../js/data/course-pebble-7.js'); const D = require('../js/course.js'), far = [0, -200];
   Object.assign(COURSE_DATA['pebble-7'], { sea: false, ponds: [{ p: [[-20, -220], [20, -220], [20, -190], [-20, -190]], y: 3 }, { p: [[60, -220], [90, -220], [90, -190], [60, -190]], y: 5 }], bridges: [{ a: [-10, -205], b: [10, -205], ya: 4, yb: 6, w: 3 }] });

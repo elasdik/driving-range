@@ -88,6 +88,8 @@ function bodyLight(m, frame) {
 // convex normal across the pupil so the reflection moves over the eye
 // as the player looks around. Keep the baked vessels and iris detail.
 function cornea(s) {
+  s.uniforms.coolIris = { value: this.userData.coolIris ? 1 : 0 };
+  s.fragmentShader = 'uniform float coolIris;\n' + s.fragmentShader;
   s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
     vec2 eyeUV = uv - (position.x > 0. ? vec2(.292,.290) : vec2(.706,.702));
     float shell = 1. - smoothstep(.115,.212,length(eyeUV));
@@ -105,6 +107,7 @@ function cornea(s) {
     float fibre = atan(irisUV.y,irisUV.x+.0001) * 50.;
     float pigment = sin(fibre + 1.5*sin(fibre*.24 + radius*4.)) * (1. - smoothstep(.032,.12,px));
     diffuseColor.rgb *= mix(vec3(.89,.86,.845), vec3(1.24,1.15,1.06) + .25 * pigment, iris);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.084,.152,.184) * (.85 + .28 * pigment), coolIris * iris * .84);
     diffuseColor.rgb *= (1. - .54 * limbus);
     diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.004,.003,.002),pupil);
   `).replace('#include <opaque_fragment>',`
@@ -1295,7 +1298,7 @@ class Golfer {
     this.spec = c;
     if (this.club) this.group.remove(this.club);
     this.clubs ??= {};
-    this.club = this.clubs[c.id] ??= buildClub(c);
+    this.club = this.clubs[c.model || c.id] ??= buildClub(c);
     this.group.add(this.club);
     const w = this.w = { driver: 1, wood: .75, hybrid: .5, iron: lerp(.35, .12, (c.loft - 25) / 25), wedge: 0, putter: 0 }[c.type];
     this.T = { top: TOP, hit: HIT, end: END }; this.putting = c.type === 'putter'; if (this.putting) { this.setPutter(c); this.aimClub(); this.flatMiss = this.miss; return; }
@@ -1602,9 +1605,9 @@ class Golfer {
     const greet = resting ? smooth(cycle,5.78,6.47) * (1-smooth(cycle,6.68,7.5)) : 0;
     const expression = clamp(lerp(this.smile, o.smile ?? this.smile, o.ease ?? 1)
       + .017 * Math.sin(this.time * 2.4) - .29 * relax + .091 * greet, 0, 1);
-    // Custom faces use a closed-lip smile. The authored corner pull is
-    // stronger than Matt's open grin and takes less movement at rest.
-    const smile = this.alt ? expression * (.56 + .35 * expression) : expression;
+    // An open smile drives the upper teeth and lips together. Closed
+    // smiles need a gentler corner pull at rest.
+    const smile = this.alt && !this.alt.teeth ? expression * (.56 + .35 * expression) : expression;
     const attentive = resting ? smooth(cycle, 5.74, 6.19) * (1 - smooth(cycle, 6.3, 7.12)) : 0;
     const brow = o.stand ? .15 + .14 * Math.sin(this.time * 1.6) + .61 * attentive
       : clamp(-.46 + .38 * turn + .54 * expression - (o.nod || 0) * .017, -.86, .8);
