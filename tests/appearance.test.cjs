@@ -29,7 +29,7 @@ async function check(browser, phone) {
     }));
     assert.ok(rows.every((row, i) => !i || rows[i-1].bottom <= row.top && row.left === rows[0].left), 'one profile per row');
     assert.equal(new Set(rows.map(r => r.pixels)).size, rows.length, 'each player has their own portrait');
-    assert.equal(await ev(() => GAME.matt.appearance.face), 'matt', 'portraits leave the main golfer alone');
+    assert.deepEqual(await ev(() => GAME.matt.appearance), look, 'portraits leave the selected golfer alone');
     return rows[2].pixels;
   };
   await load();
@@ -83,7 +83,7 @@ async function check(browser, phone) {
   const look = { body: 'female', build: 'athletic', face: 'strong', eyewear: 'none', hair: 'bob01', color: 'chestnut' };
   assert.deepEqual(await ev(() => GAME.matt.appearance), look);
   await tap('[data-save-look]');
-  assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
+  assert.deepEqual(await ev(() => GAME.matt.appearance), look);
   await tap('#panel [data-open=players]');
   const original = await portraits();
   await tap('[data-profile="2"] .portrait');
@@ -134,7 +134,7 @@ async function check(browser, phone) {
       Golf.clubAtlas().set.name, GAME.stage.children.find(o => o.isMesh && !o.isInstancedMesh && o.geometry === GAME.W.ballGeo).material.name]);
     assert.deepEqual(values, guest ? [165, .9, 'm', false, 'Callaway', 'TP5x'] : [100, 1, 'yd', true, 'Titleist', 'Pro V1']);
   };
-  await verify(false);
+  await verify(true);
   await tap('[data-act=profileDress]'); await tap('[data-look="1"]');
   await p.waitForSelector('.wear:not(.busy)');
   assert.deepEqual(await ev(() => GAME.matt.appearance), look);
@@ -147,6 +147,10 @@ async function check(browser, phone) {
   await load();
   await tap('#play button');
   const choose = label => p.selectOption('#soloPlayer', { label });
+  assert.equal(await p.inputValue('#soloPlayer'), 'Alex');
+  await choose('Matt Lojko');
+  await p.waitForFunction(() => GAME.matt.appearance.face === 'matt');
+  await verify(false);
   // Hold the first request until the user has already switched back to Matt.
   await ev(() => {
     const prepare = Golf.avatars.prepare;
@@ -162,8 +166,8 @@ async function check(browser, phone) {
     await p.waitForFunction(() => GAME.matt.appearance.face === 'strong' && !document.querySelector('#soloStatus').textContent);
     assert.deepEqual(await ev(() => GAME.matt.appearance), look);
     assert.deepEqual(await ev(() => Wardrobe.worn), clothes);
-    assert.deepEqual(await ev(() => [GAME.S.state, GAME.save.mouseSensitivity, GAME.save.units, Golf.clubAtlas().set.name]),
-      ['title', 100, 'yd', 'Callaway'], 'preview the golfer and bag without applying playing preferences');
+    assert.equal(await ev(() => GAME.S.state), 'title');
+    await verify(true);
     await p.waitForFunction(() => {
       const { matt, cam } = GAME, rect = document.querySelector('#panel').getBoundingClientRect();
       const head = matt.bones[matt.idx.head].getWorldPosition(new THREE.Vector3()).project(cam);
@@ -177,13 +181,13 @@ async function check(browser, phone) {
   await p.selectOption('#courses', 'champions');
   await checkPreview();
   await tap('#playerCount [value="2"]');
-  assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
+  assert.deepEqual(await ev(() => GAME.matt.appearance), look);
   await tap('#playerCount [value="1"]');
   await checkPreview();
   await tap('[data-act=close]');
   await p.waitForSelector('#title [data-open=players]');
-  assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
-  await verify(false);
+  assert.deepEqual(await ev(() => GAME.matt.appearance), look);
+  await verify(true);
   await tap('#title [data-open=players]');
   await portraits();
   await tap('[data-act=close]');
@@ -198,7 +202,7 @@ async function check(browser, phone) {
   assert.equal(await p.textContent('.gear b'), 'Titleist stand bag');
   await tap('#saveGear');
   await tap('#btnMenu'); await tap('[data-act=title]');
-  await verify(false);
+  await verify(true);
   await tap('#play button');
   await choose('Alex'); await checkPreview(); await tap('[data-act=start]');
   await p.waitForFunction(() => GAME.S.state === 'fly'); await tap('#intro');
@@ -213,6 +217,7 @@ async function check(browser, phone) {
     await load();
     await tap('#play button');
     await tap('#playerCount [value="2"]');
+    await p.fill('[data-player="0"]', 'Matt Lojko');
     await p.fill('[data-player="1"]', 'Alex');
     await tap('[data-outfit="1"]');
     await p.waitForSelector('[data-act=outfitBack]');
@@ -234,7 +239,11 @@ async function check(browser, phone) {
     assert.equal(await ev(() => GAME.matt.appearance.face), 'matt');
     assert.equal(await ev(() => GAME.matt.mesh.face.visible && !GAME.matt.alt && !GAME.matt.style), true);
     await verify(false);
-    console.log('two player handoff and return to Matt passed');
+    await ev(() => GAME.title());
+    await p.waitForFunction(() => GAME.matt.appearance.face === 'strong');
+    await verify(true);
+    assert.equal(await p.title(), 'Alex’s Driving Range');
+    console.log('two player handoff and return to the selected golfer passed');
   }
   assert.deepEqual(errors, []);
   console.log(phone ? 'phone' : 'desktop', 'preview, save, cancel, clothing, reload and course shot passed');

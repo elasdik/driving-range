@@ -84,12 +84,14 @@ window.startGame = async progress => {
   // the range is built and its shaders compile while Matt and the textures are still downloading (js/boot.js)
   await alive(); Season.current = save.season; Season.leaves = { trees: save.leaves, ground: save.litter }; let W = new World(R, Q), site = W.site; const rangeW = W, stage = new THREE.Group(); W.scene.add(stage); progress(.2); W.skyFor(Weather.look(save.time, save.weather, 0, false).sky).catch(() => { }); const early = precompile(W.scene).then(() => prerender(W.scene));
   const roster = Players.roster(() => localStorage, Scores, save);
-  const dressing = save.outfit && Boot.load('js/wardrobe.js').then(() => Wardrobe.fetch(save.outfit)).catch(e => console.warn(e)); // only when he saved other clothes than his classic ones (js/wardrobe.js)
-  Golf.avatars.prefetch(roster.matt.appearance).catch(() => { });
+  let homePlayer = roster.find(save.homePlayer) || roster.matt;
+  const initialOutfit = roster.clothing(homePlayer);
+  const dressing = initialOutfit && Boot.load('js/wardrobe.js').then(() => Wardrobe.fetch(initialOutfit)).catch(e => console.warn(e));
+  Golf.avatars.prefetch(homePlayer.appearance).catch(() => { });
   await Boot.load('js/data/matt.js'); const matt = new Golfer(); stage.add(matt.group);
-  await Golf.avatars.prepare(matt, roster.matt.appearance).catch(e => console.warn(e));
-  Golf.avatars.apply(matt, roster.matt.appearance);
-  if (dressing) { await dressing; await window.Wardrobe?.wear(matt, save.outfit).catch(e => console.warn(e)); } progress(.35); const early2 = Promise.all([early, precompile(W.scene)]).then(() => prerender(W.scene)); await Promise.all([matt.ready(), early, early2]); progress(.5); // stage: everything that moves with the player from one place to the next
+  await Golf.avatars.prepare(matt, homePlayer.appearance).catch(e => console.warn(e));
+  Golf.avatars.apply(matt, homePlayer.appearance);
+  if (dressing) { await dressing; await window.Wardrobe?.wear(matt, initialOutfit).catch(e => console.warn(e)); } progress(.35); const early2 = Promise.all([early, precompile(W.scene)]).then(() => prerender(W.scene)); await Promise.all([matt.ready(), early, early2]); progress(.5); // stage: everything that moves with the player from one place to the next
   const cam = new THREE.PerspectiveCamera(38, 1, .05, 6000), rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.msaa }), comp = new THREE.EffectComposer(R, rt), pass = new THREE.RenderPass(W.scene, cam); comp.addPass(pass);
   // Only the scene needs multisampling and depth. Pin the first pass to that
   // buffer regardless of the number of post passes enabled on this device.
@@ -428,11 +430,12 @@ window.startGame = async progress => {
     tape = null; replayButton.hidden = true;
     matt.fitCache = null;
     clearPartners(); ballM.material.color.copy(W.ballMat.color);
-    if (onCourse() || golfer !== roster.matt) dress(roster.matt);
-    equip(roster.matt);
+    if (onCourse() || golfer !== homePlayer) dress(homePlayer);
+    equip(homePlayer);
     $('turnBadge').hidden = true; histories = []; S.state = 'title'; S.mode = 'practice'; S.fw = S.celebrate = false; sky.stop(); window.Commentary?.stop?.(); syncCommentator(); if (W !== rangeW) { const old = W; enter(rangeW); old.dispose(); if (W.season.key !== save.season) W.setSeason(save.season); else W.setLeaves(); setSky(); } Sound.scene?.('range'); Sound.surf?.(0); S.at.set(0, site.height(0, 0), 0); ball = null; S.hole = S.pin = null; grid?.hide();
     $('title').hidden = false; $('hud').hidden = true; W.ring(0, false); W.grid.visible = false; tn = 0; tg.setDrawRange(0, 0); guide.visible = false; ballM.visible = false; W.peg.visible = false; document.body.classList.remove('flying', 'course', 'putting', 'cheer'); snapCam = true; matt.group.visible = true; matt.setFooting?.(0, 0);
     const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play a course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '612 holes in the US, Canada and Norway.'}</span></button>`;
+    Boot.namePlayer(homePlayer.name);
     S.club = clubOf('7i'); matt.setClub(S.club); bag(true);
   }
 
@@ -562,7 +565,7 @@ window.startGame = async progress => {
   const vs = () => Scorecard.vs(active().scores, info.holes), nextTick = () => window.scheduler?.yield?.() ?? new Promise(r => setTimeout(r));
   const bestKey = r => r.id + (r.count < Course.list.find(c => c.id === r.id).holes.length ? '-9' : ''), par = h => h.reduce((s, x) => s + x.par, 0), courseOf = r => Course.forTee(Course.list.find(x => x.id === r.id), r.tee, r.count);
   // Keep the names when the course or nine changes, even before the round starts.
-  const newGroup = () => ({ count: 1, solo: Scores.MATT, names: [Scores.MATT, '', '', ''], looks: [], covers: [], order: 'shot' });
+  const newGroup = () => ({ count: 1, solo: homePlayer.name, names: [homePlayer.name, '', '', ''], looks: [], covers: [], order: 'shot' });
   let group = newGroup();
   const orders = {
     shot: ['After each shot', 'Take one shot per turn.'],
@@ -596,41 +599,44 @@ window.startGame = async progress => {
     });
     body.querySelectorAll('#playerNames .ballChip').forEach((chip, i) => { chip.style.background = colors[i] || ''; });
   }
-  // Only swap the visible model and bag. Controls, ball and distances belong
-  // to the golfer who actually starts (or resumes) the round.
-  let soloPreview = null;
-  function endSoloPreview() {
-    if (!soloPreview) return;
-    const { shown } = soloPreview;
-    soloPreview = null;
-    document.body.classList.remove('soloPreview');
-    if (S.state === 'title' && shown !== roster.matt) {
-      dress(roster.matt);
-      Bag.equip(roster.matt.equipment, roster.matt);
+  // The home golfer is a choice, separate from whoever is up in a group.
+  // A pending outfit should survive Done, but never replace a later choice.
+  let soloPreview = false, selection = 0;
+  async function selectHome(p, status) {
+    const request = ++selection;
+    homePlayer = p;
+    Boot.namePlayer(p.name);
+    equip(p);
+    if (save.homePlayer !== p.name) {
+      save.homePlayer = p.name;
+      store();
     }
-  }
-  async function previewSolo() {
-    if (group.count !== 1 || S.state !== 'title') return endSoloPreview();
-    const profile = roster.find(group.solo) || roster.matt;
-    // A later selection or closing the dialog invalidates any pending download.
-    const request = soloPreview = { shown: soloPreview?.shown || roster.matt };
-    document.body.classList.add('soloPreview');
-    const status = $('soloStatus');
-    status.textContent = '';
-    if (request.shown === profile) return;
-    const current = () => soloPreview === request && dlg.open && S.state === 'title';
+    syncCommentator();
+    const current = () => selection === request && S.state === 'title';
+    if (status) status.textContent = 'Loading…';
     try {
-      status.textContent = 'Loading…';
-      await Promise.all([Golf.avatars.prepare(matt, profile.appearance), loadOutfits([roster.clothing(profile)])]);
+      await Promise.all([Golf.avatars.prepare(matt, p.appearance), loadOutfits([roster.clothing(p)])]);
       if (!current()) return;
-      request.shown = profile;
-      Bag.equip(profile.equipment, profile);
-      await dress(profile);
-      if (current()) status.textContent = '';
+      await dress(p);
+      if (current() && status) status.textContent = '';
     } catch (e) {
-      if (current()) status.textContent = 'Preview unavailable';
+      if (current()) {
+        if (status) status.textContent = 'Preview unavailable';
+        else say('Couldn’t load ' + p.name, 'Check your connection and try again.', 3500);
+      }
       console.warn(e);
     }
+  }
+  function endSoloPreview() {
+    soloPreview = false;
+    document.body.classList.remove('soloPreview');
+  }
+  function previewSolo() {
+    if (group.count !== 1 || S.state !== 'title') return endSoloPreview();
+    soloPreview = true;
+    document.body.classList.add('soloPreview');
+    const profile = roster.find(group.solo) || homePlayer;
+    if (profile !== homePlayer) return selectHome(profile, $('soloStatus'));
   }
   function groupInput(input) {
     if (input.id === 'soloPlayer') { group.solo = input.value; return previewSolo(); }
@@ -787,12 +793,17 @@ window.startGame = async progress => {
     }
     round = rounds[key]; info = courseOf(round); seat = 0;
     if (multi) round.outfits ??= roster.forRound(round.players.map(p => p.name), fresh ? group.looks : []);
-    const playing = (round.players || [{ name: group.solo }]).map((p, i) => roster.add(p.name, { color: i }));
+    const playing = (round.players || [{ name: round.solo || Scores.MATT }]).map((p, i) => roster.add(p.name, { color: i }));
     if (fresh && multi) playing.forEach((player, i) => {
       if (group.covers[i]) player.equipment.covers = group.covers[i];
     });
+    selection++;
+    if (!multi) {
+      homePlayer = playing[0];
+      save.homePlayer = homePlayer.name;
+      Boot.namePlayer(homePlayer.name);
+    }
     group = newGroup();
-    group.solo = round.solo || Scores.MATT;
     palette = multi ? Players.distinct(playing.map(p => p.color)) : [Players.colors[playing[0].color][1]];
     roster.persist();
     if (multi) {
@@ -1662,24 +1673,25 @@ window.startGame = async progress => {
     update();
   }
   function practice() {
-    const people = roster.list.map((p, i) => `<option value="${i}" ${p === roster.matt ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+    const people = roster.list.map((p, i) => `<option value="${i}" ${p === homePlayer ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
     const modes = Object.entries(MODES).map(([k, m]) =>
       `<button data-mode="${k}"><b>${k === 'practice' ? 'Driving range' : m.name}</b>${m.best ? `<em>${m.best(save.bests[k])}</em>` : ''}<span>${m.text}</span></button>`).join('');
     open(`<h2>Practice</h2><label class="practiceWho">Player <select id="practicePlayer">${people}</select></label>
       <nav id="modes" aria-label="Practice modes">${modes}</nav>
       <p id="practiceStatus" role="status" hidden></p><footer><button data-act="close">Back</button></footer>`);
+    $('practicePlayer').onchange = e => selectHome(roster.list[+e.target.value]);
     $('modes').onclick = async e => {
       const button = e.target.closest('[data-mode]');
       if (!button || button.disabled) return;
       const p = roster.list[+$('practicePlayer').value], mode = button.dataset.mode;
       const status = $('practiceStatus'), controls = body.querySelectorAll('select, [data-mode]');
       const current = () => dlg.open && button.isConnected && S.state === 'title';
-      if (p !== roster.matt) {
+      if (p !== roster.matt || p.appearance.face !== 'matt' || roster.clothing(p)) {
         controls.forEach(c => c.disabled = true);
         status.hidden = false;
         status.textContent = 'Getting your clubs ready…';
         try {
-          await Promise.all([loadOutfits([p.outfit]), Golf.avatars.prepare(matt, p.appearance),
+          await Promise.all([loadOutfits([roster.clothing(p)]), Golf.avatars.prepare(matt, p.appearance),
             Boot.load('js/data/guest-lines.js').catch(() => { })]);
           if (!current()) return;
         } catch {
@@ -1690,8 +1702,9 @@ window.startGame = async progress => {
       }
       ask(() => {
         close();
+        selection++;
         equip(p);
-        if (p !== roster.matt) dress(p);
+        dress(p);
         ballM.material.color.set(Players.colors[p.color][1]);
         syncCommentator();
         begin(mode);
@@ -1729,6 +1742,7 @@ window.startGame = async progress => {
   const book = Scores.ui({ body, open, kit: courseKit, done, units: () => save.units }); panels.scores = book.show; // recorded rounds
   /** the wardrobe: compile gets new clothes onto the graphics card before he puts them on */
   async function editAppearance(p, button) {
+    selection++;
     button.disabled = true;
     const outfit = { ...roster.clothing(p), hat: { k: 'none' } };
     try {
@@ -1736,27 +1750,28 @@ window.startGame = async progress => {
       await Promise.all([Wardrobe.fetch(outfit), Golf.avatars.prepare(matt, p.appearance)]);
       if (!dlg.open || !button.isConnected) return;
       await dress(p, outfit);
-      if (!dlg.open || !button.isConnected) { dress(roster.matt); return; }
+      if (!dlg.open || !button.isConnected) { dress(homePlayer); return; }
       const hide = Wardrobe.appearance({ open, matt, name: p.name, current: p.appearance, saveLook: look => {
         p.appearance = Players.appearance(look);
         profilePage(p);
         $('profileError').hidden = roster.persist();
       } });
-      hideGear = () => { hide(); dress(roster.matt); };
+      hideGear = () => { hide(); dress(homePlayer); };
     } catch (e) {
       console.warn(e);
       button.disabled = false;
       button.textContent = 'Appearance unavailable · Retry';
     }
   }
-  async function wardrobe(profile = roster.matt, fromProfile = false, slot = null) {
+  async function wardrobe(profile = homePlayer, fromProfile = false, slot = null) {
     try { if (!window.Wardrobe) await Boot.load('js/wardrobe.js'); } catch { return open(`<h2>Wardrobe</h2><p>His clothes didn’t load. Check your connection and try again.</p>${done}`); }
     if (fromProfile) {
+      selection++;
       const page = body.firstElementChild;
       await Promise.all([Wardrobe.fetch(roster.clothing(profile)), Golf.avatars.prepare(matt, profile.appearance)]);
       if (!dlg.open || !page?.isConnected || S.state !== 'title') return;
       await dress(profile);
-      if (!dlg.open || !page.isConnected) { dress(roster.matt); return; }
+      if (!dlg.open || !page.isConnected) { dress(homePlayer); return; }
     }
     if (S.state !== 'title') return;
     const main = profile === roster.matt;
@@ -1782,7 +1797,7 @@ window.startGame = async progress => {
       back.textContent = 'Done · P' + (slot + 1);
     } else if (fromProfile) body.querySelector('.wear [data-act=close]').dataset.act = 'profileBack';
     Bag.equip(gear, owner || { name });
-    hideGear = () => { hide(); Bag.equip(golfer.equipment, golfer); if (!main) dress(roster.matt); };
+    hideGear = () => { hide(); Bag.equip(homePlayer.equipment, homePlayer); dress(homePlayer); };
   }
   let editing, renderPortrait;
   const portraits = new WeakMap();
@@ -1819,9 +1834,9 @@ window.startGame = async progress => {
   function players() {
     const cards = Scores.book(() => localStorage).read().cards;
     for (const c of cards) if (!c.team) roster.add(c.who);
-    open(`<h2 tabindex="-1" autofocus>Players</h2><p>Choose a player to change their golfer, wardrobe, equipment or swing settings. Profiles stay in this browser.</p>
+    open(`<h2 tabindex="-1" autofocus>Players</h2><p>Select a golfer for the main menu, practice and solo play. You can also edit their wardrobe, equipment and settings. Profiles stay in this browser.</p>
       <form id="addPlayer"><input type="text" id="newPlayer" maxlength="24" placeholder="Player name" aria-label="New player name" required autocomplete="off"><button class="go">Add player</button></form>
-      <div id="profiles">${roster.list.map((p, i) => `<button data-profile="${i}">
+      <div id="profiles">${roster.list.map((p, i) => `<button data-profile="${i}" aria-current="${p === homePlayer}">
         <span class="portrait" aria-hidden="true">${esc(Array.from(p.name)[0].toUpperCase())}</span>
         <b>${esc(p.name)}</b><i class="ballChip" title="${Players.colors[p.color][0]} ball" style="background:${Players.colors[p.color][1]}"></i>
         <strong aria-hidden="true">›</strong></button>`).join('')}</div>${done}`);
@@ -1901,6 +1916,7 @@ window.startGame = async progress => {
   }
   function profilePage(p) {
     editing = p;
+    if (p !== homePlayer) selectHome(p);
     const s = p.stats, cards = Scores.book(() => localStorage).read().cards.filter(c => !c.team && Scores.key(p.name) === Scores.key(c.who));
     const records = Scores.bests(cards).map(c => `<tr><td>${esc(c.name)}</td><td>${c.holes.length}</td><td>${Scores.score(c)}</td></tr>`).join('');
     const checks = Golf.clubsFor(p).map(c => {
@@ -2026,6 +2042,10 @@ window.startGame = async progress => {
     const personal = e.target.closest('[data-personal]');
     if (personal && editing !== roster.matt) {
       editing.controls[k] = value;
+      if (editing === golfer) {
+        save[k] = value;
+        if (k === 'reach') conditions();
+      }
       $('controlError').hidden = roster.persist();
       return;
     }

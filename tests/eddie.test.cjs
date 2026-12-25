@@ -13,7 +13,7 @@ async function check(browser, phone) {
   const errors = [];
   p.on('pageerror', e => { console.error(e.stack); errors.push(e.message); });
   p.on('console', m => { if (m.type() === 'error' && /SHADER/.test(m.text())) errors.push(m.text()); });
-  await p.addInitScript(() => localStorage.setItem('lojko-range-v1', JSON.stringify({
+  await p.addInitScript(() => localStorage.getItem('lojko-range-v1') || localStorage.setItem('lojko-range-v1', JSON.stringify({
     v: 2, asked: true, talk: false, wind: 'calm', season: 'summer', seasonPick: true
   })));
   const tap = q => phone ? p.tap(q) : p.click(q);
@@ -54,8 +54,28 @@ async function check(browser, phone) {
   await p.waitForSelector('body:not(.loading) #play button', { timeout: 120000 });
   await tap('#title [data-open=players]');
   await p.waitForSelector('#profiles button:has-text("Eddie Hayes") canvas');
+  assert.deepEqual((await p.locator('#profiles b').allTextContents()).slice(0,2), ['Matt Lojko','Eddie Hayes']);
   await capture('eddie-roster');
+  const eddieHome = async () => {
+    await p.waitForFunction(() => !document.querySelector('#panel').open && GAME.matt.appearance.face === 'eddie'
+      && document.querySelector('#title [data-owner]').textContent === 'Eddie Hayes’' && window.Wardrobe?.worn?.hat.l === 'fsu');
+    assert.equal(await p.title(), 'Eddie Hayes’ Driving Range');
+    assert.equal(await p.textContent('#loading [data-owner]'), 'Eddie Hayes’');
+    await checkPlayer();
+  };
   await tap('#profiles button:has-text("Eddie Hayes")');
+  await tap('[data-act=close]');
+  await eddieHome();
+  await capture('eddie-home');
+  await tap('#play button');
+  assert.equal(await p.inputValue('#soloPlayer'), 'Eddie Hayes');
+  await p.selectOption('#soloPlayer', {label:'Matt Lojko'});
+  await p.waitForFunction(() => GAME.matt.appearance.face === 'matt');
+  await p.selectOption('#soloPlayer', {label:'Eddie Hayes'});
+  await tap('[data-act=close]');
+  await eddieHome();
+  await tap('#title [data-open=players]');
+  await tap('#profiles button[aria-current=true]:has-text("Eddie Hayes")');
   await tap('[data-act=profileLook]');
   await tap('[data-tab=face]');
   await p.waitForSelector('[data-pick=eddie][aria-pressed=true]');
@@ -89,8 +109,9 @@ async function check(browser, phone) {
   await tap('#saveGear');
   await p.reload();
   await p.waitForSelector('body:not(.loading) #play button', { timeout: 120000 });
+  await eddieHome();
   await tap('[data-open=practice]');
-  await p.selectOption('#practicePlayer', { label: 'Eddie Hayes' });
+  assert.equal(await p.textContent('#practicePlayer option:checked'), 'Eddie Hayes');
   await tap('[data-mode=practice]');
   await state('address');
   await checkPlayer();
@@ -102,7 +123,8 @@ async function check(browser, phone) {
   assert.equal(await p.evaluate(() => Bag.group.inUse), '3W');
   await play();
   await p.evaluate(() => GAME.title());
-  console.log('Roster, gear, reload and practice passed');
+  await eddieHome();
+  console.log('Roster, home golfer, gear, reload and practice passed');
 
   for (const [query, id, tee, hole] of [['Sawgrass','sawgrass','players',17], ['Lofoten','lofoten','white',2]]) {
     await tap('#play button');
@@ -131,6 +153,8 @@ async function check(browser, phone) {
   if (!phone) {
     await tap('#play button');
     await tap('#playerCount [value="2"]');
+    assert.equal(await p.inputValue('[data-player="0"]'), 'Eddie Hayes');
+    await p.fill('[data-player="0"]', 'Matt Lojko');
     await p.fill('[data-player="1"]', 'Eddie Hayes');
     await tap('[data-act=start]'); await state('fly'); await tap('#intro');
     for (const seat of [0,1,0]) {
@@ -144,7 +168,15 @@ async function check(browser, phone) {
       await play();
       await p.evaluate(() => GAME.proceed());
     }
+    await p.evaluate(() => GAME.title());
+    await eddieHome();
   }
+  await tap('#title [data-open=players]');
+  await tap('#profiles button:has-text("Matt Lojko")');
+  await tap('[data-act=close]');
+  await p.waitForFunction(() => GAME.matt.appearance.face === 'matt' && !GAME.matt.shades.visible);
+  assert.equal(await p.textContent('#title [data-owner]'), 'Matt Lojko’s');
+  assert.equal(await p.title(), 'Matt Lojko’s Driving Range');
   assert.deepEqual(errors, []);
   await p.close();
   console.log(phone ? 'Phone passed' : 'Desktop and multiplayer passed');

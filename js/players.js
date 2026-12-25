@@ -167,7 +167,10 @@ function roster(storage, scores, main) {
   }
   try { for (const data of JSON.parse(storage().getItem(KEY) || '[]')) add(data.name, data); } catch { }
   const matt = add(scores.MATT, { color: 0, outfit: null });
-  add(EDDIE, { color: 5 });
+  const eddie = add(EDDIE, { color: 5 });
+  // Keep the two built-in golfers in view on older, longer rosters.
+  const rank = p => p === matt ? 0 : p === eddie ? 1 : 2;
+  list.sort((a, b) => rank(a) - rank(b));
   const clothing = p => p === matt ? main.outfit : p.outfit;
   function hit(p, shot) {
     const s = p.stats, id = shot.club.id;

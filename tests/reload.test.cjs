@@ -19,6 +19,16 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     for (const [width, height] of [[1280,720],[844,340],[568,320],[320,513],[390,844]]) {
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(250);
+      const fitsLongName = await page.evaluate(() => {
+        const name = 'Maxwell & Jo <b> Johnson';
+        Boot.namePlayer(name);
+        const title = document.querySelector('#title h1');
+        const valid = title.scrollWidth <= title.clientWidth + 1 && !title.querySelector('b') &&
+          title.querySelector('[data-owner]').textContent === name + '’s' && document.title === name + '’s Driving Range';
+        Boot.namePlayer('Matt Lojko');
+        return valid;
+      });
+      assert.ok(fitsLongName, 'custom player title fits at ' + width + ' x ' + height);
       const fit = await page.evaluate(() => {
         const b = document.querySelector('#reloadGame'), r = b.getBoundingClientRect();
         const menu = document.querySelectorAll('#title h1, #title .inner button');

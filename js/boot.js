@@ -1,7 +1,7 @@
 /* Load the engine in dependency order, then overlap downloads with building the scene.
    Track streamed bytes and build progress, with classic script tags for disk play. */
 (() => {
-const V = /v=(\d+)/.exec(document.currentScript?.src || '')?.[1] || '43';
+const V = /v=(\d+)/.exec(document.currentScript?.src || '')?.[1] || '44';
 const code = ['vendor/three.bundle.js', 'js/physics.js', 'js/range.js', 'js/clubs.js', 'js/data/swing.js', 'js/character.js', 'js/bag.js', 'js/flora.js', 'js/weather.js', 'js/season.js', 'js/trees.js', 'js/obstacles.js', 'js/grounds.js', 'js/world.js', 'js/audio.js', 'js/fireworks.js', 'js/scores.js', 'js/players.js', 'js/avatars.js', 'js/rangefinder.js', 'js/game.js'];
 const data = [['js/data/matt.js', 2], ['js/data/textures.js', .6], ['js/data/trees-range.js', .35]], W = { 'vendor/three.bundle.js': .9 }, BUILD = 2.5; // weights roughly in compressed megabytes; BUILD is the building and warming up
 const total = code.reduce((s, f) => s + (W[f] || .03), 0) + data.reduce((s, d) => s + d[1], 0) + BUILD, bar = document.getElementById('loadBar'), say = document.getElementById('loadText');
@@ -32,6 +32,30 @@ window.Boot = { load(f) {
     got += item[1]; show();
   })().catch(e => { delete loads[f]; delete part[f]; throw e; });
 } };
+// Restore the name before the 3D scene loads. Names come from the
+// local roster and are always inserted as plain text.
+const owners = document.querySelectorAll('[data-owner]');
+function fitTitle() {
+  for (const owner of owners) {
+    const label = owner.parentElement, heading = label.parentElement;
+    const width = heading.clientWidth;
+    if (!width) continue;
+    label.style.fontSize = '';
+    const natural = label.getBoundingClientRect().width;
+    if (natural > width) label.style.fontSize = (width - 1) / natural + 'em';
+  }
+}
+Boot.namePlayer = name => {
+  const possessive = name + (/s$/i.test(name) ? '’' : '’s');
+  document.title = possessive + ' Driving Range';
+  for (const owner of owners) owner.textContent = possessive;
+  fitTitle();
+};
+let firstPlayer;
+try { firstPlayer = JSON.parse(localStorage.getItem('lojko-range-v1'))?.homePlayer; } catch { }
+Boot.namePlayer(typeof firstPlayer === 'string' && firstPlayer.trim() ? firstPlayer : 'Matt Lojko');
+window.addEventListener('resize', fitTitle);
+document.fonts?.ready.then(fitTitle);
 // repeat visits over https: files come from a local cache keyed by content hash, so only what changed is downloaded again (sw.js)
 if ('serviceWorker' in navigator && isSecureContext && /^https?:$/.test(location.protocol)) {
   const sw = async () => { try { const r = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); r.update().catch(() => { }); /* look for a new version on every visit, used from the next one */ (await navigator.serviceWorker.ready).active?.postMessage({ loaded: [location.href, ...performance.getEntriesByType('resource').map(e => e.name)] }); } catch { } };

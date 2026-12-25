@@ -28,6 +28,12 @@ test('Eddie is available immediately with his own appearance, FSU kit and TP5x',
   assert.equal(roster.matt.controls.reach, 1.1);
 });
 
+test('both built-in golfers stay in view above an existing roster', () => {
+  const saved = Array.from({length: 12}, (_, i) => ({name: 'Guest ' + (i+1)}));
+  const list = localPlayers(saved)().list;
+  assert.deepEqual(list.map(p => p.name), [Scores.MATT, 'Eddie Hayes', ...saved.map(p => p.name)]);
+});
+
 test('upgrading an existing Eddie preserves records, then respects saved edits', () => {
   const load = localPlayers([{ name: 'eddie hayes', stats: { shots: 86 },
     controls: { meterSpeed: 70 }, omit: ['PT','60','7i'] }]);
