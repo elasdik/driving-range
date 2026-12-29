@@ -69,15 +69,18 @@ test('a saved John keeps his history, equipment and later changes without a dupl
   assert.equal(restored.outfit.shirt.c, '#3d7390');
 });
 
-test('David has a distinct model, glasses and an independent standard bag', () => {
+test('David has a distinct model, glasses and his own Big Bertha set', () => {
   const roster = localPlayers()(), p = roster.byPreset('david');
   assert.equal(p, roster.find('David Lojko'));
   assert.deepEqual(p.appearance, { body: 'male', build: 'regular', face: 'david',
     eyewear: 'frames', hair: 'crew', color: 'black' });
   assert.equal(p.outfit.hat.k, 'none');
   assert.equal(p.outfit.shirt.c, '#98bbe3');
-  assert.equal(Players.recovery(p), '54');
-  assert.deepEqual(p.equipment, Players.equipment());
+  assert.equal(Players.recovery(p), '56');
+  assert.equal(p.controls.reach, 1);
+  assert.deepEqual(p.equipment, { clubs:'bigBertha', bag:'tour', covers:'match', ball:'prov1' });
+  assert.equal(Players.clubSets[p.equipment.clubs].driver, 'MAVRIK');
+  assert.equal(Players.clubSets[p.equipment.clubs].putter, 'PING mallet');
   assert.notEqual(p.equipment, roster.matt.equipment);
   assert.equal(Players.appearance({body:'female',face:'david'}).face, 'classic');
   assert.equal(roster.byPreset('guest'), undefined);
@@ -85,12 +88,19 @@ test('David has a distinct model, glasses and an independent standard bag', () =
   assert.equal(roster.byPreset('eddie'), roster.find('Eddie Hayes'));
 });
 
-test('an existing David keeps his history and later customization across reloads', () => {
-  const load = localPlayers([{ name:'david lojko', stats:{ shots:42 }, controls:{ units:'m' },
-    equipment:{ ball:'chrome' }, practice:{ best:65 }, omit:['5i'] }]);
+test('a saved David gets all 11 clubs once and keeps his existing records and later edits', () => {
+  const load = localPlayers([{ name:'david lojko', preset:'david', appearance:{ face:'david', eyewear:'frames' },
+    outfit:Players.davidOutfit(), stats:{ shots:42, clubs:{ D:{ n:1, carry:230 } } }, controls:{ units:'m', reach:1.1 },
+    equipment:{ clubs:'titleist', ball:'chrome', bag:'pine', covers:'penguin' }, practice:{ best:65 }, omit:['5i'] }]);
   const roster = load(), p = roster.byPreset('david');
   assert.equal(p.name, 'David Lojko');
   assert.equal(p.appearance.face, 'david');
+  assert.deepEqual(p.equipment,{ clubs:'bigBertha', ball:'chrome', bag:'pine', covers:'penguin' });
+  assert.equal(p.controls.reach, 1);
+  assert.deepEqual(p.omit, []);
+  p.equipment.clubs = 'callaway';
+  p.controls.reach = .9;
+  p.omit = ['5i','56','PT'];
   p.appearance.eyewear = 'none';
   p.outfit.shirt.c = '#123456';
   assert.ok(roster.persist());
@@ -98,12 +108,36 @@ test('an existing David keeps his history and later customization across reloads
   assert.equal(next.list.length, 4);
   assert.equal(restored, next.byPreset('david'));
   assert.equal(restored.stats.shots, 42);
+  assert.deepEqual(restored.stats.clubs.D,{ n:1, carry:230 });
   assert.equal(restored.controls.units, 'm');
+  assert.equal(restored.controls.reach, .9);
+  assert.equal(restored.equipment.clubs, 'callaway');
   assert.equal(restored.equipment.ball, 'chrome');
   assert.equal(restored.practice.best, 65);
   assert.deepEqual(restored.omit, ['5i']);
   assert.equal(restored.appearance.eyewear, 'none');
   assert.equal(restored.outfit.shirt.c, '#123456');
+});
+
+test("David's normal full swings carry his yardages before roll, independently of the other golfers", () => {
+  const roster = localPlayers()(), p = roster.byPreset('david');
+  const gear = Players.tuning(p.equipment,p);
+  const want = { D:240, '21H':200, '4i':190, '5i':180, '6i':170, '7i':160, '8i':150, '9i':140, PW:120, 56:70 };
+  assert.deepEqual(Phys.DAVID_CARRY,want);
+  assert.deepEqual(Object.keys(Phys.DAVID_DELIVERY),Object.keys(want));
+  for (const [id,yards] of Object.entries(want)) {
+    assert.equal(Phys.carryFor(id,p),yards);
+    const hit = Phys.simulate(Phys.launch(id,{ gear, pace:p.controls.reach }));
+    assert.ok(Math.abs(hit.carry-yards)<.01, id+' carried '+hit.carry);
+    assert.ok(hit.total>hit.carry);
+    const power = Phys.powerFor(id,yards*.8,{ gear });
+    assert.ok(power>0 && power<1);
+    assert.ok(Math.abs(Phys.simulate(Phys.launch(id,{gear,power})).total-yards*.8)<.2);
+  }
+  assert.equal(Phys.carryFor('5W',p),undefined);
+  assert.equal(Phys.carryFor('56',roster.byPreset('eddie')),85);
+  assert.equal(Phys.carryFor('7i',roster.byPreset('john')),140);
+  assert.equal(Phys.carryFor('D',roster.matt),230);
 });
 
 test('upgrading an existing Eddie preserves records, then respects saved edits', () => {

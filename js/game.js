@@ -305,8 +305,10 @@ window.startGame = async progress => {
   function clubName(c, gear = equipment, detail = false) {
     const set = Players.clubSets[gear.clubs];
     if (c.id === 'PT') return (detail ? set.putter : set.stamp) + ' putter';
-    if (gear.clubs !== 'hayes') return c.name;
-    if (c.id === 'D') return (detail ? 'TaylorMade ' : '') + set.driver + ' driver';
+    if (!set.driver) return c.name;
+    if (c.id === 'D') return (detail ? set.name + ' ' : '') + set.driver + ' driver';
+    if (detail && set.preset === 'david' && c.type === 'hybrid') return set.name + ' hybrid';
+    if (detail && set.preset === 'david' && c.type === 'wedge') return set.name + ' ' + c.name;
     if (detail && c.type === 'iron') return set.iron + ' ' + c.name;
     if (detail && c.type === 'wood') return set.name + ' ' + c.name;
     return c.name;
@@ -343,7 +345,12 @@ window.startGame = async progress => {
   const newWind = () => { const k = WINDS[save.wind] ?? 2.2, d = WDIR[save.windDir], a = (d ? Math.atan2(d[1], d[0]) : Math.random() * 6.28) + (d ? (Math.random() - .5) * .4 : 0), s = k * (d ? .85 + Math.random() * .3 : .45 + Math.random() * .9); S.wind = field(Phys.v3(Math.cos(a) * s, 0, Math.sin(a) * s)); };
   const pinPos = i => W.pins[i].pos, dist2pin = () => flat(S.at, S.pin);
   const say = (a, b = '', ms = 2600) => { const c = $('call'); c.innerHTML = esc(a) + (b ? `<small>${esc(b)}</small>` : ''); c.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => c.classList.remove('on'), ms); };
-  const talk = (e, info) => { if (save.talk) try { window.Commentary?.say(e, onCourse() && round ? { course: round.id, holes: round.count, ...info } : info); } catch { } }; // nothing ever waits on the commentators
+  const talk = (e, info) => {
+    if (save.talk) try {
+      if (info?.club) info = { ...info, stockCarry: Phys.carryFor(info.club, golfer) };
+      window.Commentary?.say(e, onCourse() && round ? { course: round.id, holes: round.count, ...info } : info);
+    } catch { } // Nothing ever waits on the commentators.
+  };
   const windKind = () => { const w = S.wind, h = head(S.aim), a = w.x * h.x + w.z * h.z, c = w.x * -h.z + w.z * h.x; return Math.hypot(a, c) < 1.8 ? null : Math.abs(a) < Math.abs(c) ? 'cross' : a < 0 ? 'into' : 'helping'; };
   const top = (x, z) => W.surface ? W.surface(x, z) : site.course && site.type(x, z) === 'water' ? site.ground(x, z).h : site.height(x, z); rain.height = (x, z) => top(x, z); // the surface you see: height() is the sea bed under water
   const lieOf = (x, z) => site.ground(x, z).type; // what a ball there really sits on: a bridge counts, the water under it doesn't
@@ -1734,7 +1741,23 @@ window.startGame = async progress => {
   $('reloadGame').onclick = e => reloadGame(e.currentTarget);
   const reloadAction = () => `<button data-act="reload"${window.Boot?.stale ? ' class="go"' : ''}>${window.Boot?.stale ? 'Update the game' : 'Reload game'}</button>`;
   $('play').onclick = e => { const b = e.target.closest('button'); if (b) { Sound.start(); group = newGroup(); setup(); } }; $('title').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) openPanel(b.dataset.open); });
-  $('clubNow').onclick = () => { if (S.state !== 'address') return; open(`<h2>Choose a club</h2><p>${equipment.clubs === 'hayes' ? 'P790' : Players.clubSets[equipment.clubs].name} · ${Players.balls[equipment.ball].brand} ${Players.balls[equipment.ball].name}</p><div id="clubs">${CLUBS.filter(c => onCourse() ? inBag(c) : c.id !== 'PT').map(c => `<button data-club="${c.id}" class="${c === S.club ? 'on' : ''}"><b>${clubName(c, equipment, true)}</b><span>${c.id === 'PT' ? 'For the green' : U.yd(carry[c.id]) + ' carry'}</span></button>`).join('')}</div>`); };
+  $('clubNow').onclick = () => {
+    if (S.state !== 'address') return;
+    const set = Players.clubSets[equipment.clubs], ball = Players.balls[equipment.ball];
+    const buttons = CLUBS.filter(c => onCourse() ? inBag(c) : c.id !== 'PT').map(c => {
+      const name = clubName(c, equipment, true);
+      let label = name;
+      if (set.preset === 'david') {
+        if (c.id === 'D') label = set.driver + ' driver';
+        if (c.id === 'PW') label = set.iron + ' PW';
+        if (c.id === '56') label = set.name + ' 56°';
+        if (c.id === 'PT') label = set.putter;
+      }
+      const distance = c.id === 'PT' ? 'For the green' : U.yd(carry[c.id]) + ' carry';
+      return `<button data-club="${c.id}" class="${c === S.club ? 'on' : ''}" aria-label="${name}, ${distance}"><b>${label}</b><span>${distance}</span></button>`;
+    });
+    open(`<h2>Choose a club</h2><p>${set.label || set.name} · ${ball.brand} ${ball.name}</p><div id="clubs">${buttons.join('')}</div>`);
+  };
 
   /* ---------------------------------------------------------------- panels */
   const dlg = $('panel'), body = $('panelBody'); let locked = false;
@@ -2003,8 +2026,8 @@ window.startGame = async progress => {
   function gearPanel(p, fromProfile = false) {
     const pick = { ...p.equipment };
     const options = (list, label) => Object.entries(list).map(([id, v]) => [id, label(v)]);
-    const sets = options(Players.clubSets, v => v.driver ? 'P790 + Odyssey 7S' : v.name + ' ' + v.iron)
-      .filter(([id]) => id !== 'hayes' || p.preset === 'eddie');
+    const sets = options(Players.clubSets, v => v.label || v.name + ' ' + v.iron)
+      .filter(([id]) => !Players.clubSets[id].preset || Players.clubSets[id].preset === p.preset);
     const balls = options(Players.balls, v => v.brand + ' ' + v.name);
     const swatches = Object.entries(Players.bagStyles).map(([id, [label, color, trim, line]]) =>
       `<label><input type="radio" name="bagStyle" value="${id}" ${id === pick.bag ? 'checked' : ''}>
@@ -2077,8 +2100,9 @@ window.startGame = async progress => {
     const s = p.stats, cards = Scores.book(() => localStorage).read().cards.filter(c => !c.team && Scores.key(p.name) === Scores.key(c.who));
     const records = Scores.bests(cards).map(c => `<tr><td>${esc(c.name)}</td><td>${c.holes.length}</td><td>${Scores.score(c)}</td></tr>`).join('');
     const checks = Golf.clubsFor(p).map(c => {
-      const row = s.clubs[c.id];
-      return `<label><input type="checkbox" data-include="${c.id}" ${p.omit.includes(c.id) ? '' : 'checked'} ${Players.required(c.id, p) ? 'disabled' : ''}>${esc(clubName(c, p.equipment, true))}${row ? `<small>${U.yd(row.carry / row.n)} avg</small>` : c.id === 'PT' ? '' : `<small>${U.yd(Phys.carryFor(c.id, p))}</small>`}</label>`;
+      const row = s.clubs[c.id], stock = c.id === 'PT' ? '' : U.yd(Phys.carryFor(c.id, p));
+      const distances = row?.n ? stock + ' stock · ' + U.yd(row.carry / row.n) + ' avg' : stock;
+      return `<label><input type="checkbox" data-include="${c.id}" ${p.omit.includes(c.id) ? '' : 'checked'} ${Players.required(c.id, p) ? 'disabled' : ''}><span>${esc(clubName(c, p.equipment, true))}</span>${distances ? `<small>${distances}</small>` : ''}</label>`;
     }).join('');
     open(`<h2 class="groupNote">${esc(p.name)}</h2>
       <div class="playerStats"><div><b>${s.shots}</b>Course shots</div><div><b>${s.putts}</b>Putts</div><div><b>${s.longest ? U.yd(s.longest) : '–'}</b>Longest drive</div></div>
@@ -2372,7 +2396,7 @@ window.startGame = async progress => {
     if (m === 'target') { add(S.score, 'Points'); } if (m === 'ctp') { const v = S.shots.map(s => s.ctp).filter(x => x != null); add(v.length ? U.close(Math.min(...v)) : '–', 'Your best'); add(U.close(FIELD[0][1]), 'To beat'); } if (m === 'drive') { const b = Math.max(0, ...S.shots.map(s => s.drive || 0)); add(b ? U.n(b) + ' ' + U.u() : '–', 'Longest'); } if (m !== 'practice') add(Math.max(0, S.balls), 'Balls left'); show();
   }
   const ROWS = [['Ball speed', s => s.ballSpeed.toFixed(0) + ' mph'], ['Launch', s => s.launch.toFixed(1) + '°'], ['Spin', s => Math.round(s.spin / 10) * 10 + ' rpm'], ['Apex', s => s.apexYd == null ? '–' : U.n(s.apexYd) + ' ' + U.u()], ['Offline', s => s.side == null ? '–' : Math.abs(s.side) < .5 ? 'On line' : `${U.n(Math.abs(s.side))} ${s.side < 0 ? 'left' : 'right'}`], ['Club speed', s => s.clubSpeed.toFixed(0) + ' mph'], ['Smash factor', s => s.smash.toFixed(2)], ['Club path', s => lr(s.clubPath)], ['Face angle', s => lr(s.face)], ['Landing angle', s => s.land == null ? '–' : s.land.toFixed(0) + '°']], lr = a => Math.abs(a) < .05 ? '0.0°' : `${Math.abs(a).toFixed(1)}° ${a < 0 ? 'left' : 'right'}`;
-  function monitor(s, full) { if (full) { $('monitor').classList.remove('blank'); $('shotName').textContent = s.name; $('shotClub').textContent = s.club.name; $('mCarry').textContent = U.n(s.carryYd); $('mTotal').textContent = U.n(s.total); } $('mGrid').innerHTML = ROWS.map(([k, f]) => `<div><dt>${k}</dt><dd>${f(s)}</dd></div>`).join(''); }
+  function monitor(s, full) { if (full) { $('monitor').classList.remove('blank'); $('shotName').textContent = s.name; $('shotClub').textContent = clubName(s.club); $('mCarry').textContent = U.n(s.carryYd); $('mTotal').textContent = U.n(s.total); } $('mGrid').innerHTML = ROWS.map(([k, f]) => `<div><dt>${k}</dt><dd>${f(s)}</dd></div>`).join(''); }
   function clearMonitor() { $('monitor').classList.add('blank'); $('shotName').textContent = 'Ready'; $('shotClub').textContent = ''; $('mCarry').textContent = $('mTotal').textContent = '–'; $('mGrid').innerHTML = ''; }
   const mapC = $('map'), mx = mapC.getContext('2d'), MP = (x, z) => [150 + x * 2.05, 536 + z * 1.83];
   function drawMap() {

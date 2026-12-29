@@ -37,7 +37,7 @@ function fsuOutfit() {
     shoes: { c: '#ffffff', d: garnet }, glove: { c: '#fbf6e9' }
   };
 }
-const recovery = p => p?.preset === 'eddie' ? '60' : '54';
+const recovery = p => p?.preset === 'eddie' ? '60' : p?.preset === 'david' ? '56' : '54';
 const required = (id, p) => id === 'PT' || id === recovery(p);
 const valid = i => Number.isInteger(i) && i >= 0 && i < colors.length;
 function distinct(prefs) {
@@ -99,8 +99,10 @@ const clubSets = {
   titleist: { name: 'Titleist', iron: 'AP2', putter: 'Scotty Cameron Newport', stamp: 'Newport', accent: '#b5121b', feel: 'Balanced flight', miss: 1, lift: 0 },
   callaway: { name: 'Callaway', iron: 'Apex Ai200', putter: 'Odyssey Ai-ONE #1', stamp: 'Ai-ONE', accent: '#167c79', feel: 'Less speed lost on off-center hits', miss: .84, lift: 0 },
   taylormade: { name: 'TaylorMade', iron: 'P·790', putter: 'TP Soto', stamp: 'Soto', accent: '#257bbc', feel: 'Slightly higher iron shots', miss: 1, lift: .65 },
-  hayes: { name: 'TaylorMade', iron: 'P790', driver: 'SIM2 Max', putter: 'Odyssey Ai-ONE 7S', stamp: 'Ai-ONE 7S', accent: '#1679be',
-    feel: 'SIM2 Max driver, TaylorMade 3 and 7 woods, P790 irons and Odyssey Ai-ONE 7S putter', miss: 1, lift: .65 }
+  hayes: { preset: 'eddie', label: 'P790 + Odyssey 7S', name: 'TaylorMade', iron: 'P790', driver: 'SIM2 Max', putter: 'Odyssey Ai-ONE 7S', stamp: 'Ai-ONE 7S', accent: '#1679be',
+    feel: 'SIM2 Max driver, TaylorMade 3 and 7 woods, P790 irons and Odyssey Ai-ONE 7S putter', miss: 1, lift: .65 },
+  bigBertha: { preset: 'david', label: '1994 Big Bertha + PING', name: 'Callaway', iron: 'Big Bertha', driver: 'MAVRIK', putter: 'PING mallet', stamp: 'PING', accent: '#ec661c',
+    feel: 'MAVRIK driver, Callaway hybrid, 1994 Big Bertha irons (4–PW), Callaway 56° wedge and PING mallet putter', miss: .84, lift: 0 }
 };
 const headcovers = { match: 'Match bag', penguin: 'Penguin', wolfpack: 'NC State Wolfpack', fsu: 'FSU' };
 const bagStyles = {
@@ -134,6 +136,7 @@ function equipment(data) {
   };
 }
 const hayesGear = { clubs: 'hayes', bag: 'fsu', covers: 'fsu', ball: 'tp5x' };
+const davidGear = equipment({ clubs: 'bigBertha' });
 function tuning(gear, player) {
   const set = clubSets[gear.clubs], ball = balls[gear.ball];
   const flight = { miss: set.miss, lift: set.lift, launch: ball.launch, spin: ball.spin };
@@ -184,6 +187,16 @@ function roster(storage, scores, main) {
     if (data.practice && typeof data.practice === 'object') p.practice = data.practice;
     if (preset) p.preset = preset;
     p.omit = Array.isArray(data.omit) ? data.omit.filter(k => !required(k, p)) : [];
+    // Upgrade David's original shared bag once. Keep his actual shot records,
+    // preferred ball and cosmetic choices, and respect subsequent bag edits.
+    if (preset === 'david') {
+      if (!data.bigBerthaFitted) {
+        p.equipment.clubs = davidGear.clubs;
+        p.controls.reach = 1;
+        p.omit = [];
+      }
+      p.bigBerthaFitted = true;
+    }
     // Older saved bags can hide Matt's stock hybrid. Restore it once, keeping later edits.
     if (key === scores.key(scores.MATT)) {
       if (!data.hybridRestored) p.omit = p.omit.filter(id => id !== '21H');
@@ -217,6 +230,6 @@ function roster(storage, scores, main) {
   return { add, find, list, persist, matt, clothing, hit, forRound, byPreset };
 }
 const api = { controls, equipment, tuning, clubSets, bagStyles, headcovers, balls, appearance, looks, roster, colors, distinct, required, recovery, KEY, outfits, top,
-  EDDIE, hayesGear, FSU, fsuOutfit, DAVID, davidOutfit, JOHN, johnOutfit, namedFaces };
+  EDDIE, hayesGear, FSU, fsuOutfit, DAVID, davidGear, davidOutfit, JOHN, johnOutfit, namedFaces };
 if (typeof module !== 'undefined') module.exports = api; else root.Players = api;
 })(globalThis);

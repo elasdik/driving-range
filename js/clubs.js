@@ -1,4 +1,4 @@
-/* Matt's clubs, modelled in code: forged cavity-back irons, tour wedges, dark woods and a plumber's-neck blade putter.
+/* Golf clubs modelled in code, including cavity-back irons, wedges, woods, hybrids, blades and mallets.
    Every club is one mesh and all of them share one material: colour, and height / roughness / metalness, come from a small drawn atlas. */
 (() => {
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rad = Math.PI / 180, { clamp, lerp, smoothstep: smooth } = THREE.MathUtils, R = 21.4;
@@ -30,6 +30,7 @@ const extras = [
   variant('5W', '3W', '3 wood', 15, 1.08, 47, { w: 53, d: 89, h: 39 }),
   variant('5W', '7W', '7 wood', 21, 1.025, 49.5, { w: 49, d: 77 }),
   variant('24H', '5H', '5 hybrid', 25, .986, 51, { d: 54 }),
+  variant('5i', '4i', '4 iron', 22, .978, 51.6, { top: 47.8, tt: 5.9, sw: 18.8, off: 3.9 }),
   variant('50', '52', '52° wedge', 52, .898, 55.8, { top: 58, sw: 22 }),
   variant('54', '56', '56° wedge', 56, .892, 56, { sw: 24 }),
   variant('54', '60', '60° wedge', 60, .888, 56, { sw: 22, off: .6 })
@@ -39,13 +40,26 @@ const eddieBag = ['D', '3W', '7W', '5H', '6i', '7i', '8i', '9i', 'PW', '52', '56
   .map(id => ALL_CLUBS.find(c => c.id === id));
 const EDDIE_CLUBS = eddieBag.map(c => c.id === 'D' ? { ...c, model: 'sim2' } :
   c.id === 'PT' ? { ...c, model: '7s', name: 'Odyssey Ai-ONE 7S putter' } : c);
+const davidBag = ['D', '21H', '4i', '5i', '6i', '7i', '8i', '9i', 'PW', '56', 'PT']
+  .map(id => ALL_CLUBS.find(c => c.id === id));
+const DAVID_CLUBS = davidBag.map(c => {
+  if (c.id === 'D') return { ...c, model: 'mavrik' };
+  if (c.id === 'PT') return { ...c, model: 'ping', name: 'PING mallet putter' };
+  if (c.type !== 'iron') return c;
+  // Oversized cavity, thick topline, offset hosel and wide sole. Each iron
+  // needs its own cache key because the length, lie and loft vary through PW.
+  const m = c.m;
+  return { ...c, model: 'bertha-' + c.id, m: { ...m, toe: 45, top: m.top + 3.8,
+    low: m.low + 1.4, tt: m.tt + 2, sw: m.sw + 4.8, off: m.off + 2.1 } };
+});
 function clubsFor(player, gear = player?.equipment) {
-  if (player?.preset !== 'eddie') return CLUBS;
-  return gear?.clubs === 'hayes' ? EDDIE_CLUBS : eddieBag;
+  if (player?.preset === 'david') return gear?.clubs === 'bigBertha' ? DAVID_CLUBS : davidBag;
+  if (player?.preset === 'eddie') return gear?.clubs === 'hayes' ? EDDIE_CLUBS : eddieBag;
+  return CLUBS;
 }
 /* fit: where the end of the shaft line goes relative to the middle of the ball at address and impact (metres): back from it, in towards Matt,
    and lower when the ball is teed. The face then meets the ball in the middle with the leading edge a few millimetres behind it. */
-for (const c of [...ALL_CLUBS, ...EDDIE_CLUBS.filter(c => c.model)]) {
+for (const c of new Set([...ALL_CLUBS, ...EDDIE_CLUBS, ...DAVID_CLUBS])) {
   c.m.tip ??= 25.4; const l = c.loft * rad, m = c.m, wood = 'h' in m, mid = wood ? m.h * .5 : 0, y = c.type === 'driver' ? 33.4 : wood ? 25 : R; m.z = wood ? -m.back : c.type === 'putter' ? 0 : m.off - 6.3;
   c.fit = c.type === 'putter' ? { heel: m.heel / 1000, back: R / 1000 } : { heel: m.heel / 1000, back: ((R - (y - mid) * Math.sin(l)) / Math.cos(l) + (wood ? 2.5 : .8) - m.z) / 1000, drop: c.type === 'driver' ? .012 : 0 };
 }
@@ -128,6 +142,7 @@ class Forge {
 const NUM = Object.fromEntries(ALL_CLUBS.filter(c => c.type !== 'putter').map(c =>
   [c.id, c.type === 'iron' ? c.id[0] : String(c.loft)]));
 let kit = null; const atlas = () => kit ??= new Atlas(1024, {
+  mavrik: [0, 864, 304, 56], ping: [0, 928, 224, 64],
   iron: [0, 32, 512, 320], wedge: [512, 32, 512, 320], wood: [0, 352, 512, 256], mill: [512, 352, 512, 128], grip: [512, 480, 512, 96], pgrip: [512, 576, 512, 96], brush: [0, 608, 256, 256], raw: [256, 608, 256, 256],
   title: [512, 672, 256, 40], ap2: [768, 672, 144, 64], newport: [512, 712, 256, 40], titleB: [512, 752, 256, 48], titleR: [512, 800, 256, 40], sim2: [768, 752, 256, 48], odyssey: [768, 800, 256, 48], ...Object.fromEntries(Object.keys(NUM).map((k, i) => ['n' + k, [384 + i % 10 * 64, 864 + Math.floor(i / 10) * 64, 64, 64]])) },
 { chrome: ['#dfe2e4', .10, 1], satin: ['#b4b9bd', .30, 1], steel: ['#d3d7da', .16, 1], insert: ['#33373c', .42, .3], gloss: ['#08090b', .09, 0], black: ['#0b0c0d', .42, 0], sole: ['#25282c', .3, .85], rubber: ['#141517', .86, 0], white: ['#e8e8e4', .45, 0], red: ['#b5121b', .4, 0], graphite: ['#1b1f24', .2, .35], rawflat: ['#a5a3a0', .36, 1], paint: ['#0d0e10', .6, 0], navy: ['#132338', .34, .65], dark: ['#4d5256', .4, 1] },
@@ -164,6 +179,8 @@ a => {
   };
   a.brand(Players.clubSets.titleist);
   on('sim2', dark, pale, 'SIM2 MAX', 38, 230);
+  on('mavrik', dark, ['#ff843b', .45, .2, .6], 'MAVRIK', 46, 280);
+  on('ping', ['#25282c', .3, .85], pale, 'PING', 52, 194);
   on('odyssey', ['#132338', .34, .65], pale, 'ODYSSEY', 36, 224);
   for (const { id: k, type, m } of ALL_CLUBS) {
     if (type === 'putter') continue;
@@ -210,7 +227,14 @@ function iron(f, c) {
   // lettering
   const lay = (cell, a0, a1, b1, b0, d) => f.decal(cell, (u, v) => put(lerp(a0, a1, u), [d(lerp(b1, b0, v)), lerp(b1, b0, v)]), -1), a0 = 12, o = cut(a0);
   if (wedge) { const q = o[2][1], g = cut(-12)[2][1], y = g[1][1] + 3; f.decal('titleR', (u, v) => { const a = lerp(-14, 16, u), s = cut(a)[2][1], b = lerp(y + 2.6, y - 2.6, v) + u * 3, i = b > s[1][1] ? 0 : 1; return put(a, [lerp(s[i][0], s[i + 1][0], (s[i][1] - b) / (s[i][1] - s[i + 1][1])) + .15, b]); }, ref, 6, 2); }
-  else { const y = (o[4][1][0][1] + o[4][1][2][1]) / 2; lay('ap2', 5, 19, y + 3, y - 3, () => 3.52); f.decal('title', (u, v) => { const a = lerp(-1, 25, u), m = cut(a)[6][1], b = lerp(m[0][1] - .5, m[2][1] + .5, v), i = b > m[1][1] ? 0 : 1; return put(a, [lerp(m[i][0], m[i + 1][0], (m[i][1] - b) / (m[i][1] - m[i + 1][1])) + .14, b]); }, -1, 5, 4); }
+  else {
+    const y = (o[4][1][0][1] + o[4][1][2][1]) / 2;
+    // The larger cavity slopes up toward the toe. Center its longer badge
+    // clear of the topline when looking down the back of the club.
+    if (c.model) lay('ap2', 0, 31, y + 1, y - 5.5, () => 3.6);
+    else lay('ap2', 5, 19, y + 3, y - 3, () => 3.52);
+    f.decal('title', (u, v) => { const a = lerp(-1, 25, u), m = cut(a)[6][1], b = lerp(m[0][1] - .5, m[2][1] + .5, v), i = b > m[1][1] ? 0 : 1; return put(a, [lerp(m[i][0], m[i + 1][0], (m[i][1] - b) / (m[i][1] - m[i + 1][1])) + .14, b]); }, -1, 5, 4);
+  }
   const under = (a, w) => { const s = cut(a).at(-1)[1], x = lerp(1, 6, w), i = Math.min(5, x | 0), q = x - i; return [lerp(s[i][0], s[i + 1][0], q) + sl * .12, lerp(s[i][1], s[i + 1][1], q) - .12 * cl]; }; f.decal('n' + c.id, (u, v) => put(lerp(17, 28, u), under(lerp(17, 28, u), lerp(.08, .78, v))), ref, 5, 6);
 }
 
@@ -225,8 +249,8 @@ function wood(f, c) {
   const plane = (x, y) => -(y - mid) * Math.tan(l) - x * x / (big ? 520 : 480) - (y - mid) ** 2 / 560;
   const U = [0, .012, .035, .08, .15, .23, .32, .42, .52, .62, .71, .79, .86, .915, .955, .98, .994, 1], up = [...Array(23)].map((_, i) => i / 22 * 180), dn = [...Array(21)].map((_, i) => 180 + i / 20 * 180);
   f.patch(U.map(u => up.map(q => body(q, u))), 'gloss', ref); f.patch(U.map(u => dn.map(q => body(q, u))), 'sole', ref);
-  if (c.model === 'sim2') {
-    // A white leading edge, dark crown and blue perimeter behind the face.
+  if (c.model === 'sim2' || c.model === 'mavrik') {
+    // The shared accent cell follows the active set.
     const band = (from, to, start, end, cell) => {
       const rings = Array.from({ length: 6 }, (_, i) => Array.from({ length: 41 }, (_, j) => {
         const q = lerp(from, to, j / 40);
@@ -235,10 +259,17 @@ function wood(f, c) {
       }));
       f.patch(rings, cell, ref);
     };
-    band(8, 172, .004, .088, 'white');
-    band(-34, 20, .10, .82, 'red');
-    band(160, 214, .10, .82, 'red');
-    band(0, 360, .82, .93, 'red');
+    if (c.model === 'mavrik') {
+      band(180, 225, .17, .78, 'red');
+      band(315, 360, .17, .78, 'red');
+      band(162, 378, .77, .82, 'red');
+      band(174, 366, .84, .87, 'satin');
+    } else {
+      band(8, 172, .004, .088, 'white');
+      band(-34, 20, .10, .82, 'red');
+      band(160, 214, .10, .82, 'red');
+      band(0, 360, .82, .93, 'red');
+    }
   }
   // the face: rings shrinking to the middle, bulged both ways, with a bright rim
   const ring = up.concat(dn.slice(1)), fc = [-2, mid], cell = ([x, y]) => [.5 - x / 120, .5 - (y - mid) / 60], face = k => ring.map(q => { const [x, y] = body(q, 0), X = lerp(fc[0], x, k), Y = lerp(fc[1], y, k); return [X, Y, plane(X, Y) + (k < 1 ? .5 : 0)]; });
@@ -246,7 +277,7 @@ function wood(f, c) {
   // hosel, ferrule side adapter, sole lettering and a weight
   const t0 = big ? 8 : hy ? 4 : 6; f.turn(ax.at(0), ax.dir, [[t0 - 6, 10.5], [t0 + 4, 9.4], [t0 + 9, 8], [t0 + 14, 7.1], [t0 + 20, 6.7], [t0 + 30, 6.5]], 'gloss', 22); f.turn(ax.at(0), ax.dir, [[t0 + 30, 6.55], [t0 + 38, 6.45], [t0 + 38.5, 6.2], [t0 + 38.5, 5]], 'satin', 22);
   const under = (x, s) => { const u = s / d; let q0 = 200, q1 = 340; for (let i = 0; i < 16; i++) { const q = (q0 + q1) / 2; if (body(q, u)[0] < x) q0 = q; else q1 = q; } const p = body(q0, u); p[1] -= .2; return p; };
-  const lay = (cell, x0, x1, s0, s1) => f.decal(cell, (u, v) => under(lerp(x0, x1, u), lerp(s0, s1, v)), ref, 8, 4), k = big ? 1 : hy ? .62 : .75; lay(c.model === 'sim2' ? 'sim2' : 'titleB', 24 * k, -28 * k, d * .30 + 10 * k, d * .30); lay('n' + c.id, 8 * k, -8 * k, d * .30 + 28 * k, d * .30 + 13 * k);
+  const lay = (cell, x0, x1, s0, s1) => f.decal(cell, (u, v) => under(lerp(x0, x1, u), lerp(s0, s1, v)), ref, 8, 4), k = big ? 1 : hy ? .62 : .75; lay(c.model || 'titleB', 24 * k, -28 * k, d * .30 + 10 * k, d * .30); lay('n' + c.id, 8 * k, -8 * k, d * .30 + 28 * k, d * .30 + 13 * k);
   const g = under(big ? 0 : 1, d * (big ? .80 : .74)), g2 = under(big ? 0 : 1, d * (big ? .72 : .66)), n = V(0, g[2] - g2[2], -(g[1] - g2[1])).normalize(); if (n.y > 0) n.negate(); f.turn(g, n.toArray(), [[-1, big ? 7 : 5], [.5, big ? 7 : 5], [.9, big ? 6.5 : 4.5], [.9, 3], [-.1, 2.4, .5], [-.1, 0, .4]], 'satin', 20);
 }
 
@@ -282,6 +313,36 @@ function mallet(f, c) {
   f.turn([27, 20, -14], [.26, .89, .43], [[0, 7.8], [5, 7.1], [29, 5.8], [34, 5.8]], 'navy', 24);
   f.turn(ax.at(0), ax.dir, [[26, 5.8], [50, 6.4], [52.6, 6.1], [52.6, 4]], 'navy', 24);
   f.turn(ax.at(0), ax.dir, [[47, 6.5], [49, 6.5]], 'white', 24);
+}
+
+// David's rounded PING mallet. The flat face meets the ball at z=0. A beveled
+// steel rim wraps a deep graphite flange with twin weights and a sight line.
+function pingMallet(f, c) {
+  const ax = axis(c), ref = [0, 9, -28];
+  const rim = (y, inset) => {
+    const w = 54 - inset, front = -.5 - inset;
+    const arc = Array.from({length: 41}, (_, i) => {
+      const a = Math.PI * i / 40;
+      return [w * Math.cos(a), y, -19 - (60 - inset) * Math.sin(a)];
+    });
+    return [[-w+2,y,front], [w-2,y,front], [w,y,front-2], ...arc, [-w,y,front-2], [-w+2,y,front]];
+  };
+  const cap = y => rim(y, 0).map(() => [0, y, -28]);
+  f.patch([cap(1), rim(1, 4), rim(2, 1), rim(4, 0)], 'satin', ref);
+  f.patch([rim(4, 0), rim(19, 0)], 'sole', ref);
+  f.patch([rim(19, 0), rim(21, 1), rim(22, 3), rim(22, 5)], 'steel', ref);
+  f.patch([rim(22, 5), cap(22)], 'sole', ref);
+  f.decal('mill', (u,v) => [48 - 96*u, 19 - 15*v, 0], ref);
+  for (const side of [-1, 1]) {
+    const weight = [side * 33, 22, -43];
+    f.turn(weight, [0,1,0], [[-.5,8], [.5,8], [1,7], [1,3], [0,2], [0,0]], 'satin', 32);
+    f.turn(weight, [0,1,0], [[.15,2.3], [.15,0]], 'black', 6);
+    f.decal('white', (u,v) => [side * 19 + u, 22.1, -7 - 12*v], ref);
+  }
+  f.decal('white', (u,v) => [2*u-1, 22.1, -5 - 42*v], ref);
+  f.decal('ping', (u,v) => [17 - 34*u, 22.15, -54 - 10*v], ref);
+  f.turn([26, 18, -13], [.28,.88,.39], [[0,7], [5,6.6], [34,5.5]], 'satin', 24);
+  f.turn(ax.at(0), ax.dir, [[26,5.8], [48,6.2], [52.6,5.4], [52.6,4]], 'satin', 24);
 }
 
 /** Blade putter: stepped bumpers at heel and toe round a shallow cavity, one sight line on the flange, plumber's neck set forward half a shaft. */
@@ -329,7 +390,8 @@ function head(c) {
   if (heads[key]) return heads[key];
   const f = new Forge(atlas());
   f.m = turnTo(c);
-  const draw = c.model === '7s' ? mallet : 'h' in c.m ? wood : c.type === 'putter' ? putter : iron;
+  const draw = c.model === '7s' ? mallet : c.model === 'ping' ? pingMallet :
+    'h' in c.m ? wood : c.type === 'putter' ? putter : iron;
   draw(f, c);
   return heads[key] = f.geometry();
 }
@@ -337,5 +399,5 @@ function head(c) {
 function buildClub(c = CLUBS[6]) {
   const f = new Forge(atlas()); shaft(f, c); const g = new THREE.Group(), geo = THREE.BufferGeometryUtils.mergeGeometries([head(c), f.geometry()]), m = new THREE.Mesh(geo, atlas().mat); m.castShadow = m.receiveShadow = true; g.add(m); g.userData = { club: c, lie: c.lie * rad }; return g;
 }
-window.Golf = Object.assign(window.Golf || {}, { CLUBS, EDDIE_CLUBS, ALL_CLUBS, clubsFor, buildClub, Forge, Atlas, head, shaft, clubAtlas: atlas, titleistMark });
+window.Golf = Object.assign(window.Golf || {}, { CLUBS, EDDIE_CLUBS, DAVID_CLUBS, ALL_CLUBS, clubsFor, buildClub, Forge, Atlas, head, shaft, clubAtlas: atlas, titleistMark });
 })();

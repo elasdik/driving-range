@@ -102,7 +102,7 @@ const EV = {
     st.still = false; if (g && i.n >= 2 && st.six < 2) { const u = pick(here('six')); if (u) { st.six++; st.still = true; u.solemn = () => { st.six = 2; }; used.delete(u.key); return u; } }
     const u = any('h' + i.n, 'hole.' + i.n); if (st.course === 'pebble') return u; const v = g && i.n > 9 && P(.35) ? pick(here('again')) : P(.65) && i.par ? pick(here('par' + i.par), 'tee.par' + i.par) : null; return [...(u || []), ...(v || [])]; },
   setup(i) {
-    const range = isRange(i), m = sub(i), n = i.n || st.n, par = i.par || st.par, k = i.stroke, yd = i.yards, tee = i.lie === 'tee' || k === 1, full = BAG[i.club], lead = [], say = [];
+    const range = isRange(i), m = sub(i), n = i.n || st.n, par = i.par || st.par, k = i.stroke, yd = i.yards, tee = i.lie === 'tee' || k === 1, full = i.stockCarry ?? BAG[i.club], lead = [], say = [];
     const player = shotHistory();
     player.set = { yards: yd, lie: i.lie, stroke: k, club: i.club }; player.putts = 0;
     if (range) {
@@ -141,7 +141,7 @@ const EV = {
     if (!range && st.course === 'pebble' && n === 8 && s.stroke === 2 && s.yards > 110 && ['green', 'fringe'].includes(i.lie)) { const u = pick(here('across')); if (u) return u; }
     // Even a topped drive can finish on short grass and be rated "good" by the game.
     // The caddie also calls a full drive on a long hole a layup. Judge it by the planned landing spot.
-    const meant = Math.min(BAG[i.club] || Infinity, s.yards ?? Infinity, i.plannedYards ?? Infinity);
+    const meant = Math.min(i.stockCarry || BAG[i.club] || Infinity, s.yards ?? Infinity, i.plannedYards ?? Infinity);
     const duff = Number.isFinite(meant) && meant >= 60 && i.yards < meant * .7 && !['green', 'fringe'].includes(i.lie);
     if (duff && (tee || q === 'poor') && !i.partial && !i.fireworks && q !== 'great') {
       player.last = 'bad';
@@ -160,7 +160,7 @@ const EV = {
     const off = Math.abs(i.side || 0) > 14 && (range ? tee : true), way = i.side > 0 ? 'right' : 'left'; if (off && q !== 'good') { player[way] = (player[way] || 0) + 1; if (player[way] === 3) { const u = pick('again.' + way); if (u) return u; } }
     if (!P({ good: range ? .5 : .8, ok: range ? .3 : .55, poor: range ? .5 : .75 }[q] || .5)) return null;
     if (q === 'good') return first([!range && tee && i.lie === 'fairway' && 'res.fairway*3', !range && i.lie === 'green' && (tp > 9 ? 'res.green.far*2' : 'res.green*2'), range && 'res.' + (m || 'practice') + '.good', 'res.good']);
-    const want = !range && !tee || st.par === 3 && s.stroke === 1 ? (i.yards || 0) - (s.yards || i.yards || 0) : 0, miss = [off && 'res.' + way + '*2', s.yards <= BAG[i.club] * 1.1 && want < -14 && 'res.short*2', want > 14 && 'res.long*2'];
+    const want = !range && !tee || st.par === 3 && s.stroke === 1 ? (i.yards || 0) - (s.yards || i.yards || 0) : 0, miss = [off && 'res.' + way + '*2', s.yards <= (i.stockCarry ?? BAG[i.club]) * 1.1 && want < -14 && 'res.short*2', want > 14 && 'res.long*2'];
     if (q === 'poor') return first([m && 'res.' + m + '.poor*2', ...miss, 'res.poor']);
     return first([!range && i.lie === 'green' ? 'res.green' : '', !range && tee && i.lie === 'fairway' && 'res.fairway', ['rough', 'heavy'].includes(i.lie) && !range && 'res.rough*2', ...(i.lie === 'green' ? [] : miss), m && 'res.' + m + '.ok', 'res.ok']);
   },

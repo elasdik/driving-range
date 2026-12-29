@@ -53,14 +53,12 @@ async function enter(p) {
   await state(p,'address');
 }
 async function swing(p, tap=false) {
-  assert.ok(await p.evaluate(tap=>{
+  if (tap) await p.evaluate(()=>{
     const {S} = GAME;
-    if (tap) {
-      S.next = { x:S.pin.x+.22, z:S.pin.z, lie:'green' };
-      GAME.ready();
-    }
-    return GAME.auto();
-  },tap));
+    S.next = { x:S.pin.x+.22, z:S.pin.z, lie:'green' };
+    GAME.ready();
+  });
+  await p.waitForFunction(()=>GAME.auto());
   await state(p,'flight');
   await p.evaluate(()=>{ GAME.S.skip = true; });
   await state(p,'result');
@@ -125,8 +123,9 @@ async function run(browser,a,b) {
   await watch(b);
   await Promise.all([a,b].map(p=>p.waitForFunction(()=>GAME.seat===1 && GAME.S.state==='address')));
   const checkDavid = async p => assert.deepEqual(await p.evaluate(() =>
-    [GAME.matt.alt?.face.name,GAME.matt.glasses?.visible,Wardrobe.worn.shirt.c]),
-    ['male-david-face',true,'#98bbe3']);
+    [GAME.matt.alt?.face.name,GAME.matt.glasses?.visible,Wardrobe.worn.shirt.c,
+      Golf.clubAtlas().set.iron, Math.round(GAME.carry['4i']), Math.round(GAME.carry.D)]),
+    ['male-david-face',true,'#98bbe3','Big Bertha',190,240]);
   await Promise.all([a,b].map(checkDavid));
   const positions = p=>p.evaluate(()=>GAME.round.progress[1].balls);
   assert.deepEqual(await positions(a),await positions(b));
@@ -137,16 +136,27 @@ async function run(browser,a,b) {
   assert.equal(await b.evaluate(()=>GAME.seat),1);
   await checkDavid(b);
   assert.deepEqual(await positions(a),await positions(b));
-  await swing(b,true);
+  await b.click('#clubNow');
+  await b.click('[data-club="4i"]');
+  assert.equal(await b.evaluate(()=>GAME.matt.spec.model),'bertha-4i');
+  await swing(b);
   await watch(a);
-  await a.waitForFunction(()=>GAME.seat===0 && GAME.round.players[1].scores[0] === 1);
+  await a.waitForFunction(()=>GAME.seat===0 && GAME.S.state==='address');
+  assert.equal(await a.evaluate(()=>GAME.round.last.club),'4i');
   await checkJohn(a);
+  assert.equal(await a.evaluate(()=>GAME.carry['4i']),undefined);
   await swing(a,true);
   await watch(b);
+  await b.waitForFunction(()=>GAME.seat===1 && GAME.S.state==='address');
+  await checkDavid(b);
+  const strokes = (await positions(b))[1].stroke;
+  await swing(b,true);
+  assert.equal(await b.evaluate(()=>GAME.matt.spec.model),'ping');
+  await watch(a);
   await Promise.all([a,b].map(p=>p.waitForSelector('[data-act=nexthole]')));
   const score = p=>p.evaluate(()=>GAME.round.players.map(x=>[x.scores[0],x.putts[0]]));
   assert.deepEqual(await score(a),await score(b));
-  assert.deepEqual((await score(a))[1],[1,1]);
+  assert.deepEqual((await score(a))[1],[strokes+1,1]);
   await shot(a,'online-card');
   console.log('Rejoin, putts and shared scorecards passed');
   await Promise.all([a,b].map(async p=>{await p.click('[data-act=nexthole]');await enter(p);}));

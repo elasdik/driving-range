@@ -7,8 +7,9 @@ const file = path.join(__dirname, '../js/physics.js');
 const bake = process.argv[2] === 'bake';
 let src = fs.readFileSync(file, 'utf8');
 const eddie = Players.tuning(Players.hayesGear, { preset: 'eddie' });
+const david = Players.tuning(Players.davidGear, { preset: 'david' });
 
-for (const [table, carries, gear] of [['DELIVERY', P.CARRY], ['EDDIE_DELIVERY', P.EDDIE_CARRY, eddie]]) {
+for (const [table, carries, gear] of [['DELIVERY', P.CARRY], ['EDDIE_DELIVERY', P.EDDIE_CARRY, eddie], ['DAVID_DELIVERY', P.DAVID_CARRY, david]]) {
   console.log(table);
   for (const [id, want] of Object.entries(carries).sort((a, b) => b[1] - a[1])) {
     const delivery = P[table][id];
@@ -20,7 +21,7 @@ for (const [table, carries, gear] of [['DELIVERY', P.CARRY], ['EDDIE_DELIVERY', 
         else hi = delivery[0];
       }
       delivery[0] = Math.ceil(hi * 1000) / 1000;
-      // The same club ID can occur in both tables.
+      // The same club ID can occur in multiple tables.
       const at = src.indexOf(`const ${table} =`), end = src.indexOf('\n};', at);
       const block = src.slice(at, end), speed = new RegExp(`(\\n  '?${id}'?: \\[)[\\d.]+`);
       if (at < 0 || end < 0 || !speed.test(block)) throw Error(`Missing ${table} entry for ${id}`);

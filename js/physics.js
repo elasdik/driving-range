@@ -195,9 +195,10 @@ const DELIVERY = {
   '9i': [72.3, 1.25, 24.4, 7200, 37, -3.5, false],
   PW: [69.376, 1.19, 26.8, 7600, 41, -4, false],
   50: [68.954, 1.12, 29.8, 7800, 44.5, -4, false],
-  54: [63.218, 1.04, 33, 8000, 48, -4, false] };
+  54: [63.218, 1.04, 33, 8000, 48, -4, false]
+};
 
-// Same shot model and conditions for both golfers. Calibrate Eddie's stock
+// Same shot model and conditions for all golfers. Calibrate Eddie's stock
 // swings with his TP5x and P790 set so changing the ball still affects flight.
 const EDDIE_CARRY = { D: CARRY.D, '3W': 225, '7W': 215, '5H': 200, '6i': 180, '7i': 165, '8i': 145, '9i': 135, PW: 120, 52: 100, 56: 85, 60: 75 };
 const EDDIE_DELIVERY = {
@@ -214,8 +215,31 @@ const EDDIE_DELIVERY = {
   56: [73.667, 1.02, 34, 8200, 50, -4, false],
   60: [71.211, .98, 37, 8500, 54, -4, false]
 };
-const carryFor = (id, profile) => profile?.preset === 'eddie' ? EDDIE_CARRY[id] : CARRY[id] ?? EDDIE_CARRY[id];
-const deliveryFor = (id, gear) => gear?.preset === 'eddie' ? EDDIE_DELIVERY[id] : DELIVERY[id] ?? EDDIE_DELIVERY[id];
+// David carries one hybrid, 4 through pitching wedge and a single 56° wedge.
+// Club speeds are calibrated with his standard ball and normal swing setting.
+const DAVID_CARRY = { D: 240, '21H': 200, '4i': 190, '5i': 180, '6i': 170, '7i': 160, '8i': 150, '9i': 140, PW: 120, 56: 70 };
+const DAVID_DELIVERY = {
+  D: [104.833, ...DELIVERY.D.slice(1)],
+  '21H': [95.168, ...DELIVERY['21H'].slice(1)],
+  '4i': [92.081, 1.39, 16.4, 4550, 23, -2.8, false],
+  '5i': [89.712, ...DELIVERY['5i'].slice(1)],
+  '6i': [87.406, ...DELIVERY['6i'].slice(1)],
+  '7i': [85.702, ...DELIVERY['7i'].slice(1)],
+  '8i': [84.197, ...DELIVERY['8i'].slice(1)],
+  '9i': [83.357, ...DELIVERY['9i'].slice(1)],
+  PW: [78.873, ...DELIVERY.PW.slice(1)],
+  56: [64.597, ...EDDIE_DELIVERY[56].slice(1)]
+};
+function carryFor(id, profile) {
+  if (profile?.preset === 'david') return DAVID_CARRY[id];
+  if (profile?.preset === 'eddie') return EDDIE_CARRY[id];
+  return CARRY[id] ?? EDDIE_CARRY[id] ?? DAVID_CARRY[id];
+}
+function deliveryFor(id, gear) {
+  if (gear?.preset === 'david') return DAVID_DELIVERY[id];
+  if (gear?.preset === 'eddie') return EDDIE_DELIVERY[id];
+  return DELIVERY[id] ?? EDDIE_DELIVERY[id] ?? DAVID_DELIVERY[id];
+}
 
 /** Mouse samples are [time, x, y]. Measure a fixed length of the finish, regardless of event rate.
  *  Ignore the return trip if the player starts bringing the mouse back before impact. */
@@ -313,6 +337,6 @@ function need(id, site, from, aim, dist, opts = {}) {
 }
 /** A ball rolling so that it would travel dist metres on a flat green now; dir in degrees, 0 = -z, + = right. The caller makes the Ball and sets state = 'roll'. */
 function putt(dist, dir = 0) { const s = Math.sqrt(2 * TURF.green.roll * dist), v = v3(Math.sin(dir * rad) * s, 0, -Math.cos(dir * rad) * s); return { v, w: v3(v.z / R, 0, -v.x / R) }; }
-const api = { stance, playsLike, windField, GREEN_PACE, MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, EDDIE_CARRY, EDDIE_DELIVERY, carryFor, deliveryFor, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
+const api = { stance, playsLike, windField, GREEN_PACE, MPH, YD, R, AERO, AIR, TURF, LIE, CARRY, DELIVERY, EDDIE_CARRY, EDDIE_DELIVERY, DAVID_CARRY, DAVID_DELIVERY, carryFor, deliveryFor, Ball, mouseFinish, launch, vectors, simulate, setConditions, stimp, powerFor, need, putt, v3 };
 if (typeof module !== 'undefined') module.exports = api; else root.Phys = api;
 })(globalThis);

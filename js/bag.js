@@ -10,8 +10,8 @@ const COVER = { D: ['1', 1], '5W': ['5', .82], '21H': ['21°', .70], '24H': ['24
 const sockets = { '3W': '5W', '7W': '21H', '5H': '24H', 52: '5i', 56: '50', 60: '54' };
 const socket = id => sockets[id] || id;
 let clubs = Golf.CLUBS;
-const number = id => clubs === Golf.CLUBS ? COVER[id][0] :
-  ({ D: '1', '5W': '3', '21H': '7', '24H': '5H' })[id];
+const number = id => clubs.some(c => c.id === '3W') ?
+  ({ D: '1', '5W': '3', '21H': '7', '24H': '5H' })[id] : COVER[id][0];
 let selected = { clubs: 'titleist', bag: 'tour', covers: 'match', ball: 'prov1' }, owner = 'Matt Lojko';
 // Interlocking Block S, with the white keyline stitched around each letter.
 function blockS(a, x, y, height) {
@@ -233,6 +233,9 @@ function wings(f, id, L) {
 // where each club stands in the top of the bag, and which way its toe points (degrees, 0 = front, 90 = the side)
 const SLOT = { D: [-.086, -.040, -150], '5W': [-.084, .050, 150], '21H': [-.030, -.086, -120], '24H': [-.026, .086, 115], PT: [-.030, .004, 90], '5i': [.022, -.066, -80], '6i': [.018, -.012, -96], '7i': [.022, .060, 82], '8i': [.054, -.078, -60], '9i': [.056, -.020, -84], PW: [.056, .048, 88], 50: [.090, -.046, -70], 54: [.090, .030, 76] };
 
+// The 4 iron occupies the open space between the hybrid and long irons.
+SLOT['4i'] = [-.027, .072, 114];
+
 function build(clubs) {
   const at = atlas(), f = new Golf.Forge(at), root = new THREE.Group(), parts = { on: {}, off: {}, club: {} }, take = (o, id, forge, fn) => { const a = forge.I.length; fn(); o[id] = [a, forge.I.length - a]; };
   f.warp = bend; shell(f); f.warp = null;
@@ -287,12 +290,12 @@ function room(site, x, z, y) {
   return !(site.trees || []).some(([a, b, h, k]) => Math.hypot(a - x, b - z) < (k === 2 ? Math.max(1, h * .55) : 1.2)) && !(site.buildings || []).some(b => inside(b.p, x, z, 1.2));
 }
 let bag = null, spot = null;
-// Construct the alternate layout only when the player is first selected.
+// Each stable club array has its own rack of heads and covers. Build on demand.
 function model(cache) {
-  const layout = clubs === Golf.CLUBS ? 'standard' : 'eddie';
-  return cache[layout] ??= build(clubs);
+  if (!cache.has(clubs)) cache.set(clubs, build(clubs));
+  return cache.get(clubs);
 }
-const courseBags = {}, displayBags = {};
+const courseBags = new Map(), displayBags = new Map();
 /** Sets the bag down for the shot: behind Matt's back, clear of his swing and of the ball's way, or off the green when he putts. It rides in Matt's group, so it comes and goes with him.
     o: { matt, site, at (the ball), aim (degrees), club, putt, narrow (upright phone), title } */
 function follow(o) {
@@ -351,7 +354,7 @@ function ballMap(id) {
 }
 function equip(gear, player) {
   const next = Golf.clubsFor(player, gear), name = player.name;
-  const layoutChanged = (next === Golf.CLUBS) !== (clubs === Golf.CLUBS);
+  const layoutChanged = next !== clubs;
   clubs = next;
   const repaint = selected.clubs !== gear.clubs || selected.bag !== gear.bag;
   const newOwner = owner !== name, newCovers = layoutChanged || selected.covers !== gear.covers;
@@ -386,9 +389,11 @@ function gallery() {
     selected.bag === 'titleistBlack' ? ['Bag', 'Titleist stand bag', 'Black · White script and piping'] :
       ['Bag', set.name + ' stand bag', Players.bagStyles[selected.bag][0] + ' · ' + (themed ? style : 'Matching') + ' headcovers'],
     ['Covers', (themed ? style : set.name) + ' headcovers', clubs === Golf.CLUBS ?
-      'Driver, 5 wood, hybrids and putter' : 'Driver, 3 wood, 7 wood, 5 hybrid and putter'],
-    ['Irons', set.name + ' ' + set.iron, set.feel, '7i'],
-    ['Putter', set.putter, clubs.at(-1).model === '7s' ? 'Twin-rail mallet · Short slant neck' : 'Blade putter', 'PT'],
+      'Driver, 5 wood, hybrids and putter' : clubs.some(c => c.id === '4i') ?
+        'Driver, hybrid and putter' : 'Driver, 3 wood, 7 wood, 5 hybrid and putter'],
+    ['Irons', set.name + ' ' + set.iron + (set.preset === 'david' ? ' (1994)' : ''), set.feel, '7i'],
+    ['Putter', set.putter, clubs.at(-1).model === '7s' ? 'Twin-rail mallet · Short slant neck' :
+      clubs.at(-1).model === 'ping' ? 'Rounded mallet · Milled face' : 'Blade putter', 'PT'],
     ['Ball', ball.brand + ' ' + ball.name, ball.feel]
   ];
 }
@@ -405,7 +410,7 @@ function inspect(canvas, renderer, environment, ballMaterial) {
   const draw = () => {
     frame = 0;
     const close = index === 1, ball = index === 4, club = index === 2 || index === 3;
-    const mallet = index === 3 && clubs.at(-1).model === '7s';
+    const mallet = index === 3 && ['7s','ping'].includes(clubs.at(-1).model);
     const target = ball ? V() : mallet ? V(.004, .022, -.038) : club ? V(.004, .026, -.01) : close ? V(.34, 1.04, 0) : V(.17, .62, 0);
     const d = ball ? .108 : mallet ? .23 : club ? .185 : close ? 1.03 : 2.73, dy = ball ? .006 : mallet ? .135 : club ? (index === 2 ? .042 : .082) : close ? .34 : .45;
     const x = Math.sin(angle), z = Math.cos(angle);
