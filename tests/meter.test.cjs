@@ -11,7 +11,7 @@ async function check(browser, phone) {
   p.on('pageerror', e => { errors.push(e.message); console.error(e); });
   await p.addInitScript(() => {
     if (!localStorage.getItem('lojko-range-v1')) localStorage.setItem('lojko-range-v1',
-      JSON.stringify({ v: 3, asked: true, swings: 3, quality: 'low', talk: false, volume: 0, wind: 'calm' }));
+      JSON.stringify({ v: 3, asked: true, assist: 'normal', swings: 3, quality: 'low', talk: false, volume: 0, wind: 'calm' }));
     const raf = requestAnimationFrame.bind(window);
     window.requestAnimationFrame = cb => cb.name !== 'loop' ? raf(cb) : raf(t => {
       if (window.manualClock) requestAnimationFrame(cb);

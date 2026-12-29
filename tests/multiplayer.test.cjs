@@ -91,12 +91,14 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     await p.waitForSelector('#playerCount');
     await photo('players');
     await tap('[data-act=start]'); await tap('[data-assist=normal]'); await skip();
+    assert.equal(await ev(() => GAME.save.assist), 'normal', 'first golfer gets the chosen difficulty');
     const tee = await current();
     assert.equal(await ev(() => Bag.group.penguin), true);
     assert.deepEqual(tee.slice(0, 4), [0, 0, 0, 'tee']);
     assert.match(await p.textContent('#turnBadge'), /Alex & Sam/);
     await photo('tee');
     const first = await shot();
+    assert.equal(await ev(() => GAME.save.assist), 'pro', 'second golfer has their own default');
     assert.equal(await ev(() => Bag.group.penguin), false);
     assert.deepEqual(await current(), [1, ...tee.slice(1)]);
     assert.match(await p.textContent('#turnBadge'), /Jo <b>/);

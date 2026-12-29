@@ -15,6 +15,17 @@ test('old profiles retain stats, standard clubs and appearance without accepting
   assert.equal(Players.controls({ mouseSensitivity: 'invalid' }).mouseSensitivity, 100);
 });
 
+test('new golfers default to Unforgiving independently of saved difficulty choices', () => {
+  assert.equal(Players.controls().assist, 'pro');
+  assert.equal(Players.controls({ assist: 'invalid' }).assist, 'pro');
+  const stored = [{ name: 'Alex', controls: { assist: 'normal' } }, { name: 'Jo', controls: { assist: 'easy' } }];
+  const roster = Players.roster(() => ({ getItem: () => JSON.stringify(stored) }), Scores, { assist: 'easy' });
+  assert.equal(roster.matt.controls.assist, 'easy');
+  for (const name of [Players.EDDIE, Players.DAVID, Players.JOHN, 'New golfer'])
+    assert.equal(roster.add(name).controls.assist, 'pro', name);
+  for (const p of stored) assert.equal(roster.find(p.name).controls.assist, p.controls.assist);
+});
+
 test('swing meter speed defaults to normal and stays on a usable slider step', () => {
   assert.equal(Players.controls().meterSpeed, 100);
   for (const [meterSpeed, expected] of [[0, 25], [50, 50], [71, 70], [125, 100], [null, 100], ['bad', 100]])

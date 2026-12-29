@@ -6,6 +6,8 @@
 
 Use **Reload game** at the top right of the main menu to check for updates and reopen the game. You can also reload from **Settings** or the menu during play. Saved player settings stay on this device.
 
+**Difficulty.** New golfers start on **Unforgiving**. Timing is tight, the meter has no yellow power tick and you judge the wind yourself. Choose **Realistic** or **Forgiving** at the first prompt or under **Settings → Forgiveness**. Each golfer keeps their saved choice.
+
 **Play a course.** Choose from the alphabetical dropdown or type part of a course name or location in **Search courses**. Clear the search to see all courses again. Augusta National in Georgia offers nine or 18 holes from the Masters or Members tees. Choose Spring to see the azaleas on 12 and 13. Pebble Beach offers a full 18-hole round or the front nine from five sets of tees. The forward tee locations on 12, 15 and 17 are approximate. You can play nine or 18 holes at Bryan Park Champions and Bryan Park Players (Browns Summit), Crooked Tree, Forest Oaks, Gillespie, Greensboro National (Summerfield), Meadowlands (Wallburg) and Pine Knolls (Kernersville). Beachwood Golf Club in North Myrtle Beach, South Carolina, offers nine or 18 holes from five sets of tees. Blowing Rock Country Club, Country Hills (Gibsonville), Olde Homeplace (Wallburg), Raleigh Country Club and both Tanglewood Park courses (Championship and Reynolds in Clemmons) also offer nine or 18 holes. Astor Creek in Port St. Lucie, Florida, has five sets of tees and 18 named holes. Each layout keeps its own saved round. Tap the hole number at the top to jump to any hole without losing your scores. Choose your tees, wind, weather and ground conditions before you start.
 
 **TPC Sawgrass** offers all 18 holes of THE PLAYERS Stadium Course in Ponte Vedra Beach, Florida. Try the island green on 17 from any of six tee sets.
@@ -64,7 +66,7 @@ Eddie plays a TaylorMade TP5x. His SIM2 Max driver uses the standard 230-yard ca
 
 **Graphics and cameras.** Every course uses the same improved distance rendering, turf, shadows and numbered flags. Open **Settings → Graphics → Ultra** for the longest tree draw distance, denser grass and sharper water reflections. On desktop, Ultra can render at twice the screen width and height up to 8.4 megapixels. Desktop High and Ultra on any device add finer detail to the golfer and soft shadows where the arms and hands meet the body. The watch and bracelet follow the wrists. Sleeves crease as each elbow bends, and the ends of the hair settle after the swing. The same movements play back in slow motion. All hairstyles share the same textures. On devices with depth effects, the main menu and the swing camera in replays soften distant scenery behind the player. The full course stays in focus while aiming and during flyovers. Phones use a smaller rendering budget. Automatic is the default. Automatic and Ultra reduce detail under load and can recover resolution between shots. Changing graphics reloads the game. Pick **Morning dew** or **Golden hour** under Time of day. **Ball Follow** tracks shots from impact through the bounce and roll by default. Press **B** or open **Settings → Ball camera** to switch between following the ball and staying with the golfer. Each golfer keeps their choice. Turn on **TV cameras** to add close-ups near the cup. **Tournament crowds** adds spectators near the green and is off by default.
 
-**Distance and slope.** The yellow number at the top is the horizontal distance from the ball to the pin. **Plays like with slope** estimates the equivalent flat distance before wind and lie adjustments. For shots through the air it adds a yard per yard uphill or subtracts a yard per yard downhill. On putts it uses the green speed and elevation change. The yellow power mark already accounts for the slope.
+**Distance and slope.** The yellow number at the top is the horizontal distance from the ball to the pin. **Plays like with slope** estimates the equivalent flat distance before wind and lie adjustments. For shots through the air it adds a yard per yard uphill or subtracts a yard per yard downhill. On putts it uses the green speed and elevation change. When shown, the yellow power tick already accounts for the slope.
 
 **Lie of Golf Ball.** Select the bottom-right panel before a course shot for the full breakdown. Ball speed and spin estimates compare the selected shot at the 100% mark with the same swing on a level fairway. Each faster or slower row compares one condition with the usual lie on that surface. In rough, playing into the grain, lush or thick grass and a deep lie slow the ball. Playing with the grain, dry or thin grass and a ball sitting up help. In bunkers, firm sand and a clean lie help. Soft or wet sand and a plugged lie cost speed. Turning your aim changes how you play across the grain. The other conditions stay with the spot.
 
@@ -83,10 +85,10 @@ On a phone the swing meter, club, Flyover and Swing button stay in one row at th
 | Forgiving mode | Choose Forgiving at the first prompt or in Settings for a slower meter, a wider timing window and help lining up putts |
 | Mouse swing sensitivity | Angle the last part of the flick left for a draw or hook and right for a fade or slice. A sharper angle adds more curve. Adjust it in Settings from 0% (off) to 200% (double). The default is 100%. Putts, touch and the meter keep their own controls. |
 | Club / aim | Up and down / left and right arrows. Dragging sideways on the view aims too. The game suggests both on the course |
-| Short shots | Full, Pitch or Chip under the meter. The yellow tick is the power you need |
+| Short shots | Full, Pitch or Chip under the meter. On Realistic and Forgiving, the yellow tick shows the power you need |
 | Rangefinder | Press R or select Rangefinder. On a phone, open Shot → Rangefinder. Aim at a tree, bunker, flag or any visible spot, then click or tap to measure from the ball. Drag to pan and use the wheel or − and + to zoom. Water readings include the near and far banks along that line when available. Press R or Escape or tap Back to shot to return. |
 | Flyover | Press F or tap Flyover before swinging. Follow the fairway from your ball to the flag, or take a low flight over a putt. On the range it follows the selected target or the flag closest to your aim. Tap the view, press F again or press Escape to return early. |
-| Putting | The meter is in feet, and the tick allows for the slope along your line |
+| Putting | The meter shows distance in feet or metres. On Realistic and Forgiving, the tick allows for the slope along your line |
 | Draw, fade | Q / E |
 | Camera, ball camera | C / B, right-drag to look around |
 
@@ -144,7 +146,7 @@ Run `node tests/david.test.cjs` to check David’s and John’s portraits, saved
 
 Run `node tests/resorts.test.cjs` to check mobile search, tee selection, hole changes and shots across Pinehurst and Banff Springs.
 
-Run `node tests/meter.test.cjs` to check the power and return speeds, strike timing, putting and saved preferences with Space and touch controls.
+Run `node tests/defaults.test.cjs` to check the first-play difficulty prompt, saved settings and calendar. Run `node tests/meter.test.cjs` to check the power and return speeds, strike timing, putting and saved preferences with Space and touch controls.
 
 After changing game files, run `node tools/sw_manifest.cjs` to refresh the offline cache manifest before publishing.
 

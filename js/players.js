@@ -156,13 +156,14 @@ function tuning(gear, player) {
 }
 // Only these choices follow a golfer. Course conditions and device settings
 // stay shared when the next player takes over.
+const DEFAULT_ASSIST = 'pro';
 function controls(input) {
   const sensitivity = input?.mouseSensitivity, speed = input?.meterSpeed;
   return {
     mouseSensitivity: Number.isFinite(sensitivity) ? Math.min(200, Math.max(0, sensitivity)) : 100,
     meterSpeed: Number.isFinite(speed) ? Math.min(100, Math.max(25, Math.round(speed / 5) * 5)) : 100,
     reach: [.9, 1, 1.1].includes(input?.reach) ? input.reach : 1,
-    assist: ['easy', 'normal', 'pro'].includes(input?.assist) ? input.assist : 'normal',
+    assist: ['easy', 'normal', 'pro'].includes(input?.assist) ? input.assist : DEFAULT_ASSIST,
     units: input?.units === 'm' ? 'm' : 'yd',
     follow: input?.follow !== false
   };
@@ -177,12 +178,14 @@ function roster(storage, scores, main) {
     if (!name || find(name)) return find(name);
     // Upgrade pre-existing names in place. Subsequent edits, including
     // a change of outfit, ball or club set, belong to the saved profile.
-    const key = scores.key(name);
+    const key = scores.key(name), isMatt = key === scores.key(scores.MATT);
+    // Matt uses the main save. New golfers start with their own difficulty.
+    let prefs = data.controls || (isMatt ? main : { ...main, assist: DEFAULT_ASSIST, follow: true });
     const preset = namedFaces.find(id => id !== 'matt' && scores.key(looks.face[id]) === key);
     if (preset === 'eddie' && data.preset !== preset) {
       data = { ...data, outfit: fsuOutfit(), equipment: hayesGear, omit: [],
-        appearance: { face: 'eddie', build: 'athletic', hair: 'sweptback', color: 'brown', eyewear: 'mirror' },
-        controls: { ...(data.controls || main), reach: 1, follow: data.controls?.follow ?? true } };
+        appearance: { face: 'eddie', build: 'athletic', hair: 'sweptback', color: 'brown', eyewear: 'mirror' } };
+      prefs = { ...prefs, reach: 1 };
     } else if (preset === 'david' && data.preset !== preset) {
       data = { ...data, outfit: davidOutfit(),
         appearance: { face: 'david', hair: 'crew', color: 'black', eyewear: 'frames' } };
@@ -193,7 +196,7 @@ function roster(storage, scores, main) {
     const color = valid(data.color) ? data.color : list.length % colors.length;
     const outfit = Object.hasOwn(data, 'outfit') ? data.outfit : { shirt: { c: shirts[color], l: 'none' } };
     const p = { name: preset ? looks.face[preset] : name, color, outfit, appearance: appearance(data.appearance), equipment: equipment(data.equipment),
-      controls: controls(data.controls || { ...main, follow: true }),
+      controls: controls(prefs),
       stats: { shots: 0, putts: 0, longest: 0, clubs: {}, ...data.stats } };
     if (data.practice && typeof data.practice === 'object') p.practice = data.practice;
     if (preset) p.preset = preset;
@@ -209,7 +212,7 @@ function roster(storage, scores, main) {
       p.bigBerthaFitted = true;
     }
     // Older saved bags can hide Matt's stock hybrid. Restore it once, keeping later edits.
-    if (key === scores.key(scores.MATT)) {
+    if (isMatt) {
       if (!data.hybridRestored) p.omit = p.omit.filter(id => id !== '21H');
       p.hybridRestored = true;
     }

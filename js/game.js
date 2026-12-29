@@ -36,7 +36,11 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const ERR = { easy: .5, normal: 1, pro: 1.5 };
 /** how forgiving the swing is. Meter: W = seconds either side of the strip before a press is a full miss, dead = the share of W that counts as perfect, pow = how gently the miss grows past it,
  *  snap = power this close to the tick counts as on it, fill = seconds to fill the bar. Drag: line = how much sideways drift steers, slow = [ms up to which the flick is full speed, ms per whole speed lost after it] */
-const ASSIST = [['easy', 'Forgiving', 'A wide timing window, a slower meter, and the caddie lines up your putts.'], ['normal', 'Realistic', 'Mishits cost you, but the yellow tick allows for wind and slope.'], ['pro', 'Unforgiving', 'Tight timing, no yellow tick, no help with the line.']];
+const ASSIST = [
+  ['pro', 'Unforgiving', 'Tight timing and no yellow power tick. Judge the wind and read your own putts.'],
+  ['normal', 'Realistic', 'Mishits cost you, but the yellow tick allows for wind and slope.'],
+  ['easy', 'Forgiving', 'A wide timing window, a slower meter, and the caddie lines up your putts.']
+];
 const WIN = { easy: { W: .20, dead: .20, pow: 1.5, snap: .05, fill: 1.35, line: 1.8, slow: [635, 1000] }, normal: { W: .16, dead: .125, pow: 1.3, snap: .03, fill: 1.15, line: 2.4, slow: [440, 900] }, pro: { W: .13, dead: 0, pow: 1, snap: 0, fill: 1.02, line: 2.4, slow: [210, 620] } };
 
 const MODES = {
@@ -691,7 +695,7 @@ window.startGame = async progress => {
       return open(`<h2>Replace the saved group round?</h2><p class="groupNote">${saved.players.map(p => esc(p.name)).join(', ')} have a round in progress at ${esc(saved.name)}. A new group round replaces it.</p>
         <footer><button class="go" data-act="resumeGroup">Continue on hole ${saved.n}</button><button data-act="replaceGroup">Start new group</button><button data-act="backSetup">Back</button></footer>`);
     }
-    ask(() => startRound(true));
+    ask(() => startRound(true), group.count > 1 ? group.names[0] : group.solo);
   }
   function openingBall() {
     const [x, z] = site.hole.tees[round.tee];
@@ -1338,7 +1342,7 @@ window.startGame = async progress => {
     const path = -shape * 3.4 + line * 4.5 * k + gauss() * .45 * n, face = -shape * 1.5 + err * 5.5 * k + line * 2.2 * k + gauss() * .42 * n;
     return { power: Math.min(S.power, 1.08) * lerp(.72, 1, speed), pace: save.reach, gear: ballFlight, face, path, toe: clamp(err * .55 * k + gauss() * .16 * n, -1, 1), high: clamp(gauss() * .20 * n - a * a * .65 * k * Math.sign(gauss()), -1, 1), height: S.height, aim: S.aim, lie: S.lie, stance: groundLie(), rng: Math.random, pure: a < .10 && over < .03 && speed > .9 };
   }
-  const win = () => WIN[save.assist] || WIN.normal;
+  const win = () => WIN[save.assist] || WIN[DEF.assist];
   const baseFill = () => putting() ? Math.max(1.35, win().fill) : win().fill;
   /** meter: seconds off the strip (+ = late) -> -1..1, with a dead zone that counts as perfect */
   const timing = s => { const w = win(), r = clamp(s / w.W, -1, 1); return Math.sign(r) * Math.pow(Math.max(0, Math.abs(r) - w.dead) / (1 - w.dead), w.pow); };
@@ -1906,7 +1910,7 @@ window.startGame = async progress => {
         ballM.material.color.set(Players.colors[p.color][1]);
         syncCommentator();
         begin(mode);
-      });
+      }, p.name);
     };
   }
   const percentRow = (id, label, note, value, min, max) => `
@@ -1928,10 +1932,10 @@ window.startGame = async progress => {
   const panels = {
     practice, feedback, online: network.online, activity: network.activity,
     settings() { open(`<h2>Settings</h2><button class="netSetting" data-open="activity">Activity sharing <b>${network.sharing() ? 'On' : 'Off'} ›</b></button><div class="set">${conditionRows()}<hr><b class="settingsOwner">Playing as ${esc(golfer.name)}</b>${controlRows(save)}${sel('s_quality', 'Graphics', 'Ultra adds detail and adapts to frame rate. Changing this reloads the game.', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], save.quality)}${sel('s_greenSpeed', 'Green speed', 'Base speed in feet. Rain and soft ground slow putts.', [[0, 'Course default'], [8, 'Slow · 8'], [10, 'Medium · 10'], [11, 'Fast · 11'], [12, 'Tournament · 12']], save.greenSpeed)}${sel('s_broadcast', 'TV cameras', 'Allow Ball Follow to cut to a close-up near the cup', [[false, 'Off'], [true, 'On']], save.broadcast)}${sel('s_gallery', 'Tournament crowds', 'Spectators and reactions near the green', [[true, 'On'], [false, 'Off']], save.gallery)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div><footer><button class="go" data-act="close">Done</button>${reloadAction()}</footer>`); },
-    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again on the yellow tick to set power, and a third time as the red marker reaches HIT. The white part of the strip is perfect, the pale part either side is still a good shot. Early goes left, late goes right. Lower <b>Swing meter speed</b> in Settings for more time on both presses. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> a strip at the bottom says what your hands did: timing or tempo, line, and power against the tick.</p><p><b>On the course.</b> The game picks a sensible club and aim for every shot, allowing for the wind, and you can change both. The yellow tick shows how hard to swing to reach the target. Close to the green, choose a full swing, a pitch or a chip.</p>
-      <p><b>Plays like with slope.</b> The yellow distance is from your ball to the pin. The number beside it estimates how far the shot plays on level ground. The yellow power mark already accounts for slope.</p>
+    help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again to set power, and a third time as the red marker reaches HIT. Aim for the center of the white strip. Early goes left, late goes right. Lower <b>Swing meter speed</b> in Settings for more time on both presses. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> the strip at the bottom shows your timing or tempo, line and power.</p><p><b>On the course.</b> You can change the suggested club and aim. On Unforgiving, the default, judge the wind and power yourself. Realistic and Forgiving account for wind and show a yellow power tick when the target is in reach. Close to the green, choose a full swing, a pitch or a chip.</p>
+      <p><b>Plays like with slope.</b> The yellow distance is from your ball to the pin. The number beside it estimates how far the shot plays on level ground. When shown, the yellow power tick accounts for slope.</p>
       <p><b>Lie of Golf Ball.</b> Select the bottom-right panel to see how the lie affects speed and spin. In the rough, turning your aim changes whether you play into the grain or with it. In a bunker, check the sand and whether the ball is plugged.</p>
-      <p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and the tick allows for the slope along the line you are aiming. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} aims along the line that rolls in; on Forgiving the caddie lines every putt up for you.</p><p><b>Rangefinder.</b> ${touch ? (small ? 'Open Shot and tap Rangefinder.' : 'Tap Rangefinder.') + ' Tap a target' : 'Press R, then click a target'} to measure from the ball. Drag to pan and ${touch ? 'use + or −' : 'scroll'} to zoom. Measure again or ${touch ? 'tap Back to shot' : 'press R or Esc to return'}.</p><p><b>Flyover.</b> ${touch ? 'Tap Flyover' : 'Press F or click Flyover'} before a swing to fly from your ball to the flag. On the green, the camera follows the putt to the cup. Tap the view${touch ? '' : ' or press F again'} to return early. Your shot stays set.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, birdies earn fireworks. Make an eagle and watch a bald eagle fly over the course as fireworks light up the American flag.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Rangefinder</dd><dt>F</dt><dd>Fly over the hole or return to your shot</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>B</dt><dd>Ball Follow or stay with the golfer</dd><dt>P</dt><dd>Replay last shot</dd><dt>Esc</dt><dd>Menu or exit replay</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University or Titleist. Florida State University, the Carolina Panthers, Callaway, TaylorMade, Odyssey, Mizuno, Wilson, PING and Cobra are also unaffiliated.<br>Swing motion from CMU. Adapted golf recordings by CGEffex and klankbeeld (CC BY 4.0), Bluesy1905 (CC BY 3.0), Scottrex05, inbeeld and lmbubec (CC0). <a href="https://github.com/elasdik/driving-range#motion-and-sound-credits" target="_blank" rel="noopener noreferrer">Sources and licenses</a></p>${done}`); },
+      <p><b>Putting.</b> The meter is marked in ${save.units === 'm' ? 'metres' : 'feet'} and shows a slope-adjusted tick on Realistic and Forgiving. Beads run down the slopes, so aim to the high side and let the ball fall towards the hole. ${touch ? 'Caddie’s line' : 'Caddie’s line, or the L key,'} sets a suggested line. On Forgiving, the caddie lines up every putt for you.</p><p><b>Rangefinder.</b> ${touch ? (small ? 'Open Shot and tap Rangefinder.' : 'Tap Rangefinder.') + ' Tap a target' : 'Press R, then click a target'} to measure from the ball. Drag to pan and ${touch ? 'use + or −' : 'scroll'} to zoom. Measure again or ${touch ? 'tap Back to shot' : 'press R or Esc to return'}.</p><p><b>Flyover.</b> ${touch ? 'Tap Flyover' : 'Press F or click Flyover'} before a swing to fly from your ball to the flag. On the green, the camera follows the putt to the cup. Tap the view${touch ? '' : ' or press F again'} to return early. Your shot stays set.</p><p><b>Any hole, any time.</b> ${touch ? 'Tap' : 'Click'} the hole number at the top to jump to another one. Your scores so far are kept.</p>${touch ? '<p><b>Full screen.</b> On an iPhone, tap Share, then Add to Home Screen. Opened from there, the game has no browser bars.</p>' : ''}<p><b>Penalties.</b> In the ocean costs one stroke, then you drop near where it went out. Out of bounds costs one stroke and you play again from the same spot. ${MAX} strokes is the most you can take on a hole.</p><p><b>Earn fireworks.</b> On the range, fly a club its full distance on a straight line: 150 yards with a 6 iron, 170 with a 5 iron, 230 with the driver. Stopping within six feet of the flag or holing out does it too. On the course, birdies earn fireworks. Make an eagle and watch a bald eagle fly over the course as fireworks light up the American flag.</p>${touch ? '' : '<dl class="keys"><dt>↑ ↓</dt><dd>Change club</dd><dt>← →</dt><dd>Aim (or drag the mouse sideways)</dd><dt>R</dt><dd>Rangefinder</dd><dt>F</dt><dd>Fly over the hole or return to your shot</dd><dt>Q E</dt><dd>Draw or fade</dd><dt>L</dt><dd>Caddie’s line on the green</dd><dt>C</dt><dd>Camera before the shot (right-drag to look around)</dd><dt>B</dt><dd>Ball Follow or stay with the golfer</dd><dt>P</dt><dd>Replay last shot</dd><dt>Esc</dt><dd>Menu or exit replay</dd></dl>'}<p class="fine">${esc(credits)}${credits.includes(B) ? '' : ' ' + B} Not affiliated with NC State University or Titleist. Florida State University, the Carolina Panthers, Callaway, TaylorMade, Odyssey, Mizuno, Wilson, PING and Cobra are also unaffiliated.<br>Swing motion from CMU. Adapted golf recordings by CGEffex and klankbeeld (CC BY 4.0), Bluesy1905 (CC BY 3.0), Scottrex05, inbeeld and lmbubec (CC0). <a href="https://github.com/elasdik/driving-range#motion-and-sound-credits" target="_blank" rel="noopener noreferrer">Sources and licenses</a></p>${done}`); },
     bag() { gearPanel(golfer); },
     holes() { const back = dialogOpen && locked, cut = !round.players && S.stroke && !S.over && round.scores[S.hole.n - 1] == null; open(`<h2>Choose a hole</h2><p>${esc(info.short || info.name)}. Play them in any order.${round.players ? ' Everyone moves together. Unfinished holes keep each player’s ball.' : ''}${cut ? ` Leaving hole ${S.hole.n} now drops ${S.stroke === 1 ? 'the stroke' : `the ${S.stroke} strokes`} you’ve played on it.` : ''}</p><div id="holes">${info.holes.map((h, i) => `<button data-hole="${h.n}" class="${h.n === S.hole.n ? 'on' : ''}"${h.n === S.hole.n ? ' aria-current="true"' : ''}><b>${h.n}${h.name ? ' · ' + esc(h.name) : ''}</b>${round.players ? groupHoleMark(h.n) : round.scores[i] == null ? '' : `<em>${round.scores[i]}</em>`}<span>Par ${h.par}, ${U.n(h.yards[round.tee])} ${U.u()}</span></button>`).join('')}</div>${back ? '<footer><button data-act="card">Back</button></footer>' : done}`, back); },
     card() {
@@ -2147,8 +2151,19 @@ window.startGame = async progress => {
     profilePage(p); $('profileError').hidden = roster.persist();
   });
   const openPanel = k => k === 'wear' ? wardrobe() : k === 'help' ? courseKit().catch(() => { }).then(() => panels.help()) : panels[k](); // the credits come with the course files
-  /** once per player, before the first game: how much help he wants. Its own flag, so a save made before the question existed is asked too */
-  function ask(next) { if (save.asked) return next(); ask.next = next; open(`<h2>How do you want to play?</h2><div id="assist">${ASSIST.map(([k, n, t]) => `<button data-assist="${k}" class="${k === 'easy' ? 'go' : ''}"><b>${n}</b>${k === 'easy' ? '<em>Best to start with</em>' : ''}<span>${t}</span></button>`).join('')}</div><p class="fine">You can change this any time in Settings, under Forgiveness.</p>`, true); }
+  // Ask once on this device. The first golfer can differ from the home golfer.
+  function ask(next, name = golfer.name) {
+    if (save.asked) return next();
+    const player = roster.add(name, { color: 0 });
+    if (player !== golfer) equip(player);
+    ask.next = next;
+    const options = ASSIST.map(([k, n, t]) => {
+      const primary = k === DEF.assist;
+      return `<button data-assist="${k}" class="${primary ? 'go' : ''}"><b>${n}</b>${primary ? '<em>Default</em>' : ''}<span>${t}</span></button>`;
+    }).join('');
+    open(`<h2>How do you want to play?</h2><div id="assist">${options}</div><p class="fine">You can change this any time in Settings, under Forgiveness.</p>`, true);
+    $('assist').querySelector('.go').focus();
+  }
   const busy = () => !!playback || dialogOpen || meter || ['load', 'fly', 'scope', 'back', 'down', 'title'].includes(S.state); // no dialogs now
   $('turnBadge').onclick = () => { if (!busy()) panels.card(); };
   $('ballMap').onclick = () => {
@@ -2179,7 +2194,17 @@ window.startGame = async progress => {
   }
   function menu() { if (busy()) return; if (match) return onlineMenu(); const c = onCourse(); open(`<h2>${c ? `Hole ${S.hole.n}` : MODES[S.mode].name}</h2><footer><button class="go" data-act="close">Resume</button>${canReplay() ? '<button data-act="replay">Replay last shot</button>' : ''}${c ? '<button data-open="holes">Choose a hole</button><button data-open="card">Scorecard</button><button data-open="bag">My bag</button><button data-act="rehole">Start this hole again</button>' : '<button data-act="again">Restart</button><button data-open="bag">My bag</button>'}<button data-open="settings">Settings</button><button data-open="help">How to play</button><button data-open="feedback">Feedback</button>${reloadAction()}<button data-act="title">${c ? 'Save and quit' : 'Main menu'}</button></footer>`); }
   body.addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return; Sound.click(); if (b.dataset.act === 'replay') { dlg.addEventListener('close', startReplay, { once: true }); close(); return; } if (b.dataset.assist) { save.assist = b.dataset.assist; save.asked = true; store(); close(); const n = ask.next; ask.next = null; n?.(); return; } if (b.dataset.club) { const c = clubOf(b.dataset.club); close(); pickClub(c); } if (b.dataset.open) openPanel(b.dataset.open);
+    const b = e.target.closest('button'); if (!b) return; Sound.click(); if (b.dataset.act === 'replay') { dlg.addEventListener('close', startReplay, { once: true }); close(); return; }
+    if (b.dataset.assist) {
+      saveControl('assist', b.dataset.assist);
+      save.asked = true;
+      store();
+      close();
+      const next = ask.next;
+      ask.next = null;
+      return next();
+    }
+    if (b.dataset.club) { const c = clubOf(b.dataset.club); close(); pickClub(c); } if (b.dataset.open) openPanel(b.dataset.open);
     if (b.dataset.outfit != null) {
       const i = +b.dataset.outfit;
       return wardrobe({ outfit: groupLooks()[i], appearance: roster.find(group.names[i])?.appearance }, true, i).catch(() => { b.textContent = 'Try again'; });
@@ -2210,7 +2235,7 @@ window.startGame = async progress => {
     }
     if (a === 'start') return startSelected();
     if (a === 'backSetup') return setup();
-    if (a === 'replaceGroup') return ask(() => startRound(true));
+    if (a === 'replaceGroup') return ask(() => startRound(true), group.names[0]);
     if (a === 'newround') {
       save.tees[round.id] = round.tee;
       if (round.players || Course.list.find(c => c.id === round.id).holes.length > 9) save.nine = round.count === 9;
@@ -2251,6 +2276,7 @@ window.startGame = async progress => {
         if (k === 'reach') conditions();
       }
       $('controlError').hidden = roster.persist();
+      if (k === 'assist') { save.asked = true; store(); }
       return;
     }
     saveControl(k, value);
