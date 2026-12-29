@@ -12,9 +12,9 @@ const LOGOS = { none: 'None', mono: 'Monogram', state: 'NC State', pack: 'Wolfpa
 const TEAM = ['none', 'state', 'pack', 'block', 'wolf', 'packGolf', 'panthers', 'carolina', 'title', 'fsu'];
 const KINDS = {
   hat: { name: 'Hat', styles: { none: 'No hat', cap: 'Cap', visor: 'Visor', bucket: 'Bucket hat', beanie: 'Beanie' }, logos: [...TEAM, 'admirals'], two: { cap: 'Brim', visor: 'Brim', beanie: 'Fold' } },
-  shirt: { name: 'Shirt', styles: { polo: 'Polo', zip: 'Quarter zip', tee: 'T-shirt' }, logos: ['none', 'mono', ...TEAM.slice(1)], two: { polo: 'Collar', zip: 'Collar and cuffs', tee: 'Neck' } },
+  shirt: { name: 'Shirt', styles: { polo: 'Polo', zip: 'Quarter zip', tee: 'T-shirt' }, prints: ['stripe', 'azalea'], logos: ['none', 'mono', ...TEAM.slice(1)], two: { polo: 'Collar', zip: 'Collar and cuffs', tee: 'Neck' } },
   jacket: { name: 'Jacket', styles: { none: 'No jacket', puff: 'Puffy jacket', vest: 'Puffy vest', wind: 'Windbreaker' }, logos: TEAM, two: { puff: 'Trim', vest: 'Trim', wind: 'Collar and cuffs' } },
-  legs: { name: 'Bottoms', styles: { shorts: 'Shorts', pants: 'Pants', jog: 'Joggers' }, two: { jog: 'Cuffs' } },
+  legs: { name: 'Bottoms', styles: { shorts: 'Shorts', pants: 'Pants', jog: 'Joggers' }, prints: ['argyle', 'hibiscus', 'stars', 'zebra', 'plaid', 'flamingo'], two: { jog: 'Cuffs' } },
   shoes: { name: 'Shoes', styles: {}, two: { '': 'Accents' } },
   glove: { name: 'Glove', styles: {} } };
 const CLASSIC = { hat: { k: 'none', c: RED, d: RED, l: 'block' }, shirt: { k: 'polo', c: WHITE, d: WHITE, l: 'mono' }, jacket: { k: 'none', c: INK, d: INK, l: 'none' }, legs: { k: 'shorts', c: NAVY, d: NAVY }, shoes: { c: WHITE, d: INK }, glove: { c: WHITE } };
@@ -55,12 +55,55 @@ const LOOKS = [
     legs: { k: 'shorts', c: '#252930' }, shoes: { c: BLACK, d: SILVER }, glove: { c: BLACK } }, 'panthers'],
   ['Panthers sideline', {
     hat: { k: 'beanie', c: BLACK, d: BLUE, l: 'panthers' }, shirt: { k: 'zip', c: SILVER, d: BLACK, l: 'carolina' },
-    jacket: { k: 'vest', c: BLUE, d: BLACK, l: 'panthers' }, legs: { k: 'jog', c: BLACK, d: BLUE }, shoes: { c: WHITE, d: BLUE } }, 'panthers']
+    jacket: { k: 'vest', c: BLUE, d: BLACK, l: 'panthers' }, legs: { k: 'jog', c: BLACK, d: BLUE }, shoes: { c: WHITE, d: BLUE } }, 'panthers'],
+  ['Electric argyle', {
+    hat: { k: 'cap', c: INK, d: '#ff2786', l: 'title' }, shirt: { k: 'polo', c: INK, l: 'title' },
+    legs: { k: 'pants', c: '#22153c', print: 'argyle' }, shoes: { c: WHITE, d: '#ff2786' } }, 'daly'],
+  ['Island time', {
+    hat: { k: 'visor', c: WHITE, l: 'title' }, shirt: { k: 'polo', c: '#00bcb6', d: WHITE, l: 'none' },
+    legs: { k: 'pants', c: NAVY, print: 'hibiscus' }, shoes: { c: WHITE, d: '#00bcb6' } }, 'daly'],
+  ['Stars & stripes', {
+    hat: { k: 'cap', c: RED, d: NAVY, l: 'title' }, shirt: { k: 'polo', c: WHITE, d: NAVY, l: 'title' },
+    legs: { k: 'pants', c: '#123271', print: 'stars' }, shoes: { c: WHITE, d: RED } }, 'daly'],
+  ['Pink zebra', {
+    hat: { k: 'cap', c: INK, l: 'title' }, shirt: { k: 'polo', c: '#ff1687', d: INK, l: 'none' },
+    legs: { k: 'pants', c: WHITE, print: 'zebra' }, shoes: { c: INK, d: '#ff1687' } }, 'daly'],
+  ['Citrus plaid', {
+    hat: { k: 'cap', c: WHITE, d: '#ff8019', l: 'title' }, shirt: { k: 'polo', c: '#ffe52c', l: 'title' },
+    legs: { k: 'pants', c: '#ff8316', print: 'plaid' }, shoes: { c: WHITE, d: '#ff8316' } }, 'daly'],
+  ['Flamingo bay', {
+    hat: { k: 'bucket', c: WHITE, l: 'none' }, shirt: { k: 'polo', c: '#ff656f', l: 'none' },
+    legs: { k: 'pants', c: '#48e4df', print: 'flamingo' }, shoes: { c: WHITE, d: '#ff656f' } }, 'daly'],
+  ['Sunday red', {
+    hat: { k: 'cap', c: INK, l: 'title' }, shirt: { k: 'polo', c: '#cc1126', l: 'none' },
+    legs: { k: 'pants', c: INK }, shoes: { c: INK, d: '#414247' } }, 'tour'],
+  ['Orange crush', {
+    hat: { k: 'cap', c: '#ff6512', l: 'none' }, shirt: { k: 'polo', c: '#ff6512', l: 'none' },
+    legs: { k: 'pants', c: '#ff6512' }, shoes: { c: WHITE, d: '#ff6512' } }, 'tour'],
+  ['Harbor stripes', {
+    hat: { k: 'visor', c: WHITE, l: 'title' }, shirt: { k: 'polo', c: '#669fce', d: WHITE, l: 'none', print: 'stripe' },
+    legs: { k: 'pants', c: NAVY }, shoes: { c: WHITE, d: NAVY } }, 'tour'],
+  ['Azalea Sunday', {
+    hat: { k: 'cap', c: WHITE, l: 'title' }, shirt: { k: 'polo', c: '#f1a4b6', l: 'none', print: 'azalea' },
+    legs: { k: 'pants', c: WHITE }, shoes: { c: WHITE, d: '#a36a47' } }, 'tour'],
+  ['Pine quarter zip', {
+    hat: { k: 'cap', c: '#0c4430', l: 'title' }, shirt: { k: 'zip', c: '#155441', d: '#f6f1d9', l: 'none' },
+    legs: { k: 'pants', c: '#d6c79d' }, shoes: { c: '#fff9ea', d: '#815234' } }, 'tour'],
+  ['Links layers', {
+    hat: { k: 'beanie', c: NAVY, d: '#3d546f', l: 'none' }, shirt: { k: 'zip', c: '#a1c8e5', l: 'none' },
+    jacket: { k: 'vest', c: NAVY, d: '#8199b0', l: 'title' }, legs: { k: 'pants', c: '#a7acb3' }, shoes: { c: WHITE, d: NAVY } }, 'tour']
 ];
 const HEX = /^#[0-9a-f]{6}$/i;
 /** a whole outfit from whatever was saved: unknown pieces, colours and logos fall back to his classic ones */
 function whole(o) {
-  const out = {}; for (const k in CLASSIC) { const a = CLASSIC[k], b = o && typeof o[k] === 'object' && o[k] || {}, K = KINDS[k], r = out[k] = { ...a }; if (Object.hasOwn(K.styles, b.k)) r.k = b.k; for (const c of 'cd') if (a[c] && HEX.test(b[c])) r[c] = b[c].toLowerCase(); else if (c === 'd' && a.d && HEX.test(b.c) && k !== 'shoes') r.d = r.c; if (K.logos?.includes(b.l)) r.l = b.l; }
+  const out = {};
+  for (const k in CLASSIC) {
+    const a = CLASSIC[k], b = o && typeof o[k] === 'object' && o[k] || {}, K = KINDS[k], r = out[k] = { ...a };
+    if (Object.hasOwn(K.styles, b.k)) r.k = b.k;
+    for (const c of 'cd') if (a[c] && HEX.test(b[c])) r[c] = b[c].toLowerCase(); else if (c === 'd' && a.d && HEX.test(b.c) && k !== 'shoes') r.d = r.c;
+    if (K.logos?.includes(b.l)) r.l = b.l;
+    if (K.prints?.includes(b.print)) r.print = b.print;
+  }
   return out;
 }
 const same = (a, b) => JSON.stringify(whole(a)) === JSON.stringify(whole(b)), classic = o => same(o, null);
@@ -94,6 +137,152 @@ function threads(m, kind, metres, k = 1) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n#ifdef USE_NORMALMAP_TANGENTSPACE\nnormal = normalize( normal + tbn * vec3( thread.xy * threadS.z, 0. ) );\n#endif');
   };
   m.customProgramCacheKey = () => 'mattCloth1'; return m;
+}
+
+/* Fabric prints. One repeating tile per design, shared by the mirror, course and swatches.
+   Clear areas let the golfer choose the ground colour. Sizes are in metres on the cut cloth. */
+function repeatMotif(g, x, y, draw) {
+  for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) {
+    g.save(); g.translate(x + dx, y + dy); draw(g); g.restore();
+  }
+}
+function flower(g, petals, center) {
+  g.fillStyle = petals;
+  for (let i = 0; i < 5; i++) {
+    g.fill(new Path2D('M0 0 Q-37 -25 -21 -44 Q-9 -57 0 -50 Q13 -61 23 -43 Q30 -26 0 0'));
+    g.rotate(Math.PI * .4);
+  }
+  g.fillStyle = center; g.beginPath(); g.arc(0, 0, 12, 0, 2 * Math.PI); g.fill();
+}
+const PRINTS = {
+  argyle: { name: 'Argyle', size: .215, draw(g) {
+    const diamond = new Path2D('M0 -64 L64 0 0 64 -64 0Z');
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) {
+      const ink = [['#ff1b87', '#00d9fc'], [null, '#ffe226'], ['#8ade16', '#ff1b87'], ['#00d9fc', null]][r][c];
+      if (ink) repeatMotif(g, c * 128 + (r % 2) * 64, r * 64, () => { g.fillStyle = ink; g.fill(diamond); });
+    }
+    for (const [color, width] of [[INK, 5], [WHITE, 2]]) {
+      g.strokeStyle = color; g.lineWidth = width;
+      for (let x = -256; x <= 512; x += 128) {
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 256, 256); g.moveTo(x, 0); g.lineTo(x - 256, 256); g.stroke();
+      }
+    }
+  } },
+  hibiscus: { name: 'Hibiscus', size: .25, draw(g) {
+    for (const [x, y, a] of [[105, 113, 1.2], [212, 8, -1.3], [42, 212, .2], [166, 80, -.46]]) {
+      repeatMotif(g, x, y, () => {
+        g.rotate(a);
+        for (let i = 0; i < 6; i++) {
+          g.fillStyle = i % 2 ? '#01a491' : '#58dbb2';
+          g.fill(new Path2D('M0 0 Q-29 -38 7 -75 Q22 -39 0 0'));
+          g.rotate(.53);
+        }
+      });
+    }
+    for (const [x, y, scale, color] of [[32, 48, .98, '#ff315b'], [159, 182, 1.12, '#ff7a23'], [160, 45, .62, '#ff508c'], [37, 165, .68, '#ffe8ac']]) {
+      repeatMotif(g, x, y, () => {
+        g.scale(scale, scale); g.rotate(x); flower(g, color, '#ba1344');
+        g.strokeStyle = '#ffdb36'; g.lineWidth = 6; g.stroke(new Path2D('M0 0 Q24 3 28 -16'));
+        g.fillStyle = '#fff8a7'; g.beginPath(); g.arc(28, -16, 7, 0, 2 * Math.PI); g.fill();
+      });
+    }
+  } },
+  stars: { name: 'Stars', size: .265, draw(g) {
+    // A diagonal ribbon crosses the edge at exactly the height of the next repeat.
+    for (let i = -1; i <= 1; i++) {
+      g.save(); g.translate(0, i * 256); g.transform(1, -1, 0, 1, 0, 0);
+      g.fillStyle = WHITE; g.fillRect(0, 0, 256, 136);
+      g.fillStyle = '#eb173a'; g.fillRect(0, 6, 256, 42); g.fillRect(0, 88, 256, 42);
+      g.restore();
+    }
+    const star = new Path2D('M0 -36 L8 -11 34 -11 13 4 21 29 0 14 -21 29 -13 4 -34 -11 -8 -11Z');
+    g.fillStyle = WHITE;
+    for (let i = 0; i < 4; i++) repeatMotif(g, i * 64, 196 - i * 64, () => g.fill(star));
+  } },
+  zebra: { name: 'Zebra', size: .255, draw(g) {
+    g.fillStyle = '#0f0d1c';
+    g.fill(new Path2D('M0 0 C63 0 74 42 167 18 Q210 0 256 0 V16 C196 16 184 74 117 55 Q82 44 77 56 C39 20 31 16 0 16Z'));
+    g.fill(new Path2D('M0 34 C44 34 108 107 165 74 C131 129 80 48 0 77Z M256 44 C171 44 173 146 77 100 C167 173 199 69 256 77Z'));
+    g.fill(new Path2D('M0 100 C63 100 84 171 173 132 C91 203 60 119 0 131Z M256 100 Q210 99 178 151 Q229 131 256 131Z'));
+    g.fill(new Path2D('M0 149 C37 149 80 213 174 162 Q113 215 79 200 Q35 180 0 185Z M256 149 C208 149 189 194 137 211 Q172 215 192 201 Q230 185 256 185Z'));
+    g.fill(new Path2D('M0 211 C78 211 79 265 205 210 Q229 204 256 211 V239 C159 228 173 274 93 247 Q44 227 0 239Z'));
+  } },
+  plaid: { name: 'Plaid', size: .154, draw(g) {
+    for (let i = 0; i < 2; i++) {
+      for (const [x, w, ink] of [[0, 96, '#ffd927ad'], [98, 47, '#c32921ac'], [12, 17, '#14233cdd'], [69, 17, '#14233cdd'], [42, 9, WHITE], [192, 9, WHITE], [212, 4, NAVY], [176, 4, NAVY]]) {
+        g.fillStyle = ink; g.fillRect(x, 0, w, 256);
+      }
+      g.transform(0, 1, 1, 0, 0, 0);
+    }
+  } },
+  flamingo: { name: 'Flamingos', size: .265, draw(g) {
+    for (const [x, y, flip] of [[63, 66, 1], [191, 194, -1]]) {
+      repeatMotif(g, x, y, () => {
+        g.scale(flip, 1);
+        g.lineCap = 'round'; g.strokeStyle = NAVY; g.lineWidth = 5;
+        g.stroke(new Path2D('M-11 8 L-8 76 M1 9 L-32 40 L10 50'));
+        g.strokeStyle = '#ef1160'; g.lineWidth = 15;
+        g.stroke(new Path2D('M11 2 C44 -20 -22 -52 26 -76 Q44 -82 48 -66'));
+        g.fillStyle = '#fc226d'; g.fill(new Path2D('M23 -5 C3 -55 -42 -10 -59 10 Q-4 33 19 10Z'));
+        g.fillStyle = '#ff98a6'; g.fill(new Path2D('M8 -9 Q-6 -34 -46 2 Q-6 13 8 -9Z'));
+        g.fillStyle = '#ff4c71'; g.beginPath(); g.arc(40, -72, 15, 0, Math.PI * 2); g.fill();
+        g.fillStyle = NAVY; g.beginPath(); g.arc(44, -77, 3.5, 0, Math.PI * 2); g.fill();
+        g.fill(new Path2D('M47 -72 Q75 -69 63 -43 L45 -58Z'));
+        g.strokeStyle = WHITE; g.lineWidth = 6; g.stroke(new Path2D('M-35 78 H21 M-20 92 H5 M65 4 H95 M79 18 H108'));
+      });
+    }
+  } },
+  stripe: { name: 'Stripes', size: .043, draw(g) {
+    g.fillStyle = WHITE; g.fillRect(0, 21, 256, 40); g.fillRect(0, 78, 256, 10);
+    g.fillStyle = NAVY; g.fillRect(0, 106, 256, 17);
+  } },
+  azalea: { name: 'Azaleas', size: .085, draw(g) {
+    for (const [x, y] of [[64, 64], [192, 192]]) {
+      g.save(); g.translate(x, y); g.rotate(x);
+      g.fillStyle = '#873347'; g.fill(new Path2D('M8 0 Q20 45 72 27 Q43 -2 8 0 M8 0 Q-43 -14 -57 -47 Q-12 -47 8 0'));
+      g.scale(.73, .73); flower(g, '#fff8e8', '#bd335d'); g.restore();
+    }
+  } }
+};
+function printTile(id) {
+  const p = PRINTS[id];
+  return p.tile ??= canvas(256, 256, p.draw);
+}
+function printTexture(id) {
+  const p = PRINTS[id];
+  if (!p.texture) {
+    const t = p.texture = new THREE.CanvasTexture(printTile(id));
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  }
+  return p.texture;
+}
+// Print before applying folds and lighting. Garment UVs move with the swing.
+// Horizontal bands follow the unposed shirt height so they meet at the side seams.
+function printable(m, metres) {
+  const previous = m.onBeforeCompile, key = m.customProgramCacheKey();
+  const ink = { value: null }, scale = { value: new THREE.Vector2() }, bands = { value: false };
+  m.customProgramCacheKey = () => key + '-print';
+  m.onBeforeCompile = function (s) {
+    previous.call(this, s);
+    Object.assign(s.uniforms, { printInk: ink, printScale: scale, printBands: bands });
+    s.vertexShader = 'varying float shirtHeight;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nshirtHeight = position.y;');
+    s.fragmentShader = `uniform sampler2D printInk;
+      uniform vec2 printScale;
+      uniform bool printBands;
+      varying float shirtHeight;
+    ` + s.fragmentShader.replace('#include <logdepthbuf_fragment>', `#include <logdepthbuf_fragment>
+      if (printScale.x > 0.) {
+        vec2 clothUV = printBands ? vec2(0.5, shirtHeight) : vMapUv;
+        vec4 ink = texture2D(printInk, clothUV * printScale);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ink.rgb, ink.a);
+      }`);
+  };
+  return id => {
+    ink.value = id ? printTexture(id) : null;
+    bands.value = id === 'stripe';
+    if (id) scale.value.set(...(bands.value ? [1, 1] : metres)).divideScalar(PRINTS[id].size);
+    else scale.value.set(0, 0);
+  };
 }
 
 /* ------------------------------------------------------------------ garments from js/data/wardrobe.js */
@@ -133,6 +322,7 @@ function garment(matt, id) {
   if (['tee', 'zip', 'wind'].includes(id)) matt.fabric(main);
   if (['pants', 'jog'].includes(id)) matt.legFolds(main);
   matt.bodyLight(main);
+  if (['tee', 'zip', 'pants', 'jog'].includes(id)) out.print = printable(main, d.m);
   out.main = add(geometry(p, nn, P.uv, P.J, P.W, tris(q), D.bones, matt), main, '');
   // trims: every point knows its part: 0 second colour, 1 main colour, 2 lining, 3 zip tape, 4 zip
   const T = [d.trim, ...(vest ? [D.armhole] : [])].map(t => { const p = i16(t.p), f = u16(t.f), uv3 = i16(t.uv); return { p, f: vest && t === d.trim ? f.filter((_, i) => Math.abs(p[f[i - i % 4] * 3]) < .3) : f, uv: Float32Array.from({ length: p.length / 3 * 2 }, (_, i) => uv3[(i >> 1) * 3 + i % 2]), part: u8(t.part), J: u8(t.j), W: Float32Array.from(u8(t.w)) }; });
@@ -348,6 +538,8 @@ function own(matt) {
     Golf.tailored(o.legs, true);
     matt.legFolds(o.legs);
     for (const m of [o.A, o.B, o.M, o.legs]) matt.bodyLight(m);
+    o.printShirt = printable(o.A, [1.9, 1.9]);
+    o.printShorts = printable(o.legs, [2.2, 2.2]);
     // the collar is its own piece of the pattern
     const col = [], rest = []; for (let k = 0; k < I.length; k += 3) { const u = (U.getX(I[k]) + U.getX(I[k + 1]) + U.getX(I[k + 2])) / 3, v = (U.getY(I[k]) + U.getY(I[k + 1]) + U.getY(I[k + 2])) / 3; (u > .715 && u < .80 && v > .28 && v < .49 ? col : rest).push(I[k], I[k + 1], I[k + 2]); } o.index = g.index; o.split = new THREE.BufferAttribute(Uint16Array.from([...rest, ...col]), 1); o.nRest = rest.length; o.nCol = col.length;
     o.C = o.shoes.clone(); o.C.userData.u = { main: { value: COL(WHITE) }, second: { value: COL(INK) } }; const u = o.C.userData.u; o.C.onBeforeCompile = s => { Object.assign(s.uniforms, { shoeA: u.main, shoeB: u.second }); s.fragmentShader = s.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\nuniform vec3 shoeA, shoeB;').replace('#include <map_fragment>', 'vec3 sc = texture2D( map, vMapUv ).rgb; float sl = dot( sc, vec3( .333 ) ), sock = step( .925, vMapUv.x ) * step( vMapUv.y, .155 ); diffuseColor.rgb *= sock > .5 ? sc * mix( vec3( 1. ), shoeA * 1.2, step( dot( shoeA, vec3( .333 ) ), .12 ) ) : mix( ( shoeB + .006 ) * clamp( sl / .032, .25, 2.2 ), ( shoeA + .004 ) * sl / .72, smoothstep( .10, .34, sl ) );'); }; o.C.customProgramCacheKey = () => 'mattShoe1'; return o;
@@ -381,6 +573,8 @@ async function putOn(matt, outfit, prep) {
   await Promise.all(used.flatMap(g => g.ready));
   if (my !== wear.n) return;
   // colours
+  (shirt ? shirt.print : w.printShirt)(o.shirt.print);
+  (legs ? legs.print : w.printShorts)(o.legs.print);
   top?.paint(o.jacket.c, o.jacket.d); shirt?.paint(o.shirt.c, o.shirt.d); legs?.paint(o.legs.c, o.legs.d); if (h) { h.A.color.set(o.hat.c); h.B.color.set(o.hat.k === 'bucket' ? o.hat.c : o.hat.d); }
   // new meshes: marks, and shaders built before anything is swapped, so the picture never stops
   const fresh = [], mark = (host, id, cloth, at) => {
@@ -396,7 +590,8 @@ async function putOn(matt, outfit, prep) {
   }, chest = { ...w.spot, x: w.spot.x }, size = { packGolf: .062, panthers: .069, carolina: .097, fsu: .092, state: .078, pack: .086, block: .042, wolf: .068, title: .082, mono: .043 };
   if (h && o.hat.l !== 'none') { const c = o.hat[h.front.spot.cloth || 'c'], d = mark(h.front, o.hat.l, c, { x: 0, y: h.front.at.y, w: h.front.spot.w[o.hat.l], z: 0 }); d.hat = true; }
   if (top && o.jacket.l !== 'none') mark(top.main, o.jacket.l, o.jacket.c, { ...chest, y: chest.y + .004, w: size[o.jacket.l] });
-  if (!top && o.shirt.l !== 'none' && !(o.shirt.k === 'polo' && o.shirt.l === 'mono' && lum(o.shirt.c) > .5)) {
+  const plain = !shirt && !top && !o.shirt.print && o.shirt.l === 'mono' && lum(o.shirt.c) > .5;
+  if (!top && o.shirt.l !== 'none' && !plain) {
     const host = shirt ? shirt.main : M.shirt, big = o.shirt.k === 'tee' && o.shirt.l !== 'mono';
     const tee = { packGolf: .168, panthers: .19, carolina: .264, fsu: .222, state: .235, pack: .25, block: .13, wolf: .165, title: .22 };
     host.full ??= M.shirt.geometry.index.array;
@@ -408,9 +603,9 @@ async function putOn(matt, outfit, prep) {
   wear.marks = fresh; fresh.forEach(m => { m.visible = true; });
   for (const k in cache) if (cache[k].meshes) for (const m of cache[k].meshes) m.visible = used.includes(cache[k]) && !(full && cache[k] === shirt); for (const k of ['cap', 'visor', 'bucket', 'beanie']) if (cache['hat' + k]) cache['hat' + k].g.visible = cache['hat' + k] === h; comb(matt, h);
   // his own shirt, shorts, shoes and glove
-  const polo = !shirt && !full, plain = o.shirt.l === 'mono' && lum(o.shirt.c) > .5 && !top ? w.shirt : null, base = w.tint; M.shirt.visible = polo; M.shorts.visible = !legs;
+  const polo = !shirt && !full, base = w.tint; M.shirt.visible = polo; M.shorts.visible = !legs;
   if (polo) { const a = o.shirt.c, b = o.shirt.d; w.A.color.copy(base).multiply(COL(a)); w.B.color.copy(base).multiply(COL(b)); const g = M.shirt.geometry; g.clearGroups(); M.shirt.whole = null; g.setIndex(w.index); if (a === WHITE && b === WHITE && plain) M.shirt.material = w.shirt; else { const main = plain ? w.M : w.A; main.color.copy(base).multiply(COL(a)); g.setIndex(w.split); g.addGroup(0, w.nRest, 0); g.addGroup(w.nRest, w.nCol, 1); M.shirt.material = [main, w.B]; } }
-  if (!legs) { const k = o.legs.c === NAVY; M.shorts.material = k ? w.shorts : w.legs; if (!k) w.legs.color.set(o.legs.c); }
+  if (!legs) { const k = o.legs.c === NAVY && !o.legs.print; M.shorts.material = k ? w.shorts : w.legs; if (!k) w.legs.color.set(o.legs.c); }
   const sh = o.shoes.c === WHITE && o.shoes.d === INK; M.shoes.material = sh ? w.shoes : w.C; w.C.userData.u.main.value.set(o.shoes.c); w.C.userData.u.second.value.set(o.shoes.d); w.glove.color.copy(w.gl).multiply(COL(o.glove.c));
   // nothing covered is drawn, so nothing can come through
   const end = Math.max(full ? top.end : 0, shirt ? shirt.end : 0), hemY = Math.min(top ? top.hem : 9, shirt ? shirt.hem : 9), under = hemY < 9 ? hemY + (top ? .080 : .052) : 9, aw = weightOf(matt, M.skin, /^(shoulder01|upperarm|lowerarm|wrist|finger)/), lw = weightOf(matt, M.skin, /^(pelvis|upperleg|lowerleg|foot|toe)/), hw = weightOf(matt, M.skin, /^(neck03|head|jaw)/), cut = end || legs;
@@ -430,11 +625,18 @@ const css = `#panel.mirror{width:100vw;height:100dvh;max-width:none;max-height:n
 .wear .glass small{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(16,35,27,.78);color:#fff;border-radius:6px;padding:4px 12px;font-size:14px;white-space:nowrap;pointer-events:none;transition:opacity .4s}.wear .glass.turned small{opacity:0}
 .wear .rail{background:var(--paper);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px;padding:22px 22px 0;overflow:hidden}.wear nav{display:flex;flex-wrap:wrap;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -22px;padding:3px 22px}.wear nav button{flex:1 0 auto;padding:0 12px}
 #panelBody .wear button[aria-pressed=true]{background:var(--ball)}.wear .ways.covers{grid-template-columns:1fr}.wear .ways.covers button{min-height:44px}
-.wear .teamFilters{display:grid;grid-template-columns:.72fr 1fr 1fr;gap:5px}
-.wear .teamFilters button{display:flex;gap:6px;align-items:center;justify-content:center;padding:0 4px;font-size:16px}
-.wear .teamFilters canvas{width:24px;height:24px}
-@media(max-width:370px),(max-height:520px){.wear .teamFilters button{font-size:14px;gap:3px}.wear .teamFilters canvas{width:20px;height:20px}}
-.wear .opts{overflow:auto;overscroll-behavior:contain;display:grid;gap:16px;align-content:start;margin:0 -22px;padding:3px 22px 14px}.wear h3{font:600 16px/1.2 Barlow,sans-serif;margin:0 0 8px}.wear .ways{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}.wear .ways button{padding:0 10px;line-height:1.15}.wear .looks{grid-template-columns:1fr 1fr}.wear .looks button{min-height:56px;text-align:left;display:grid;align-content:center;gap:6px}.wear .looks i{display:flex;height:8px;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px rgba(16,35,27,.25)}.wear .looks i b{flex:1}
+.wear .rail{container-type:inline-size}
+.wear .teamFilters{display:grid;grid-template-columns:repeat(5,auto);gap:4px}
+.wear .teamFilters button{display:flex;gap:4px;align-items:center;justify-content:center;padding:0 4px;font-size:15px;line-height:1.1}
+.wear .teamFilters canvas{width:20px;height:20px}
+.wear .opts{overflow:auto;overscroll-behavior:contain;display:grid;gap:16px;align-content:start;margin:0 -22px;padding:3px 22px 14px}.wear h3{font:600 16px/1.2 Barlow,sans-serif;margin:0 0 8px}.wear .ways{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}.wear .ways button{padding:0 10px;line-height:1.15}
+.wear .looks{grid-template-columns:1fr 1fr}
+.wear .looks button,.wear .prints button{display:flex;align-items:center;text-align:left;gap:9px;padding:6px 9px}
+.wear .looks canvas{width:65px;height:auto;flex:none}
+.wear .prints button{font-size:15px;gap:7px;padding:5px 7px}
+.wear .prints canvas{width:32px;height:32px;flex:none;border-radius:4px;box-shadow:0 0 0 1px rgba(16,35,27,.23)}
+@container(max-width:355px){.wear .teamFilters canvas{display:none}.wear .teamFilters button{font-size:14px;padding:0 3px}.wear .looks button{padding:6px;gap:6px;font-size:15px}.wear .looks canvas{width:50px}}
+@container(max-width:295px){.wear .looks button{min-height:54px;font-size:14px;gap:4px;padding:4px}.wear .looks canvas{width:43px}.wear .teamFilters{gap:3px}}
 .wear .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}#panelBody .wear .cols button,.wear .cols label{min-height:44px;padding:0;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(16,35,27,.28);position:relative;overflow:hidden}#panelBody .wear .cols button{background:var(--c)}#panelBody .wear .cols [aria-pressed=true]{box-shadow:inset 0 0 0 1px rgba(16,35,27,.28),0 0 0 2px var(--paper),0 0 0 5px var(--green);overflow:visible}
 .wear .cols label{grid-column:span 2;display:grid;place-content:center;font-weight:600;font-size:15px;background:conic-gradient(from 90deg,#f2c9c4,#f4ecc2,#cfe8cb,#c6e4ec,#cfcdf0,#efc9e4,#f2c9c4);cursor:pointer}.wear .cols label:focus-within{outline:3px solid var(--green);outline-offset:2px}.wear .cols input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;padding:0;border:0}
 #panelBody .wear footer{margin:0 -22px;padding:12px 22px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);position:static}
@@ -518,6 +720,54 @@ function appearance(g) {
   draw();
   return () => { revision++; hide(); };
 }
+// A small outfit laid out flat, using the same prints as the 3D clothes.
+function swatch(g, part, path, size) {
+  g.fillStyle = part.c; g.fill(path);
+  if (part.print) {
+    const fabric = g.createPattern(printTile(part.print), 'repeat');
+    fabric.setTransform(new DOMMatrix().scale(size / 256));
+    g.fillStyle = fabric; g.fill(path);
+  }
+}
+const miniatures = [];
+function miniature(i) {
+  return miniatures[i] ??= canvas(216, 168, g => {
+    const { hat, shirt, jacket, legs, shoes } = whole(LOOKS[i][1]);
+    g.scale(3, 3); g.lineWidth = .85; g.lineJoin = 'round'; g.strokeStyle = 'rgba(12,32,38,.36)';
+    function piece(d, part, size = 10) {
+      const path = new Path2D(d);
+      swatch(g, part, path, size); g.stroke(path);
+    }
+    if (hat.k === 'beanie') {
+      piece('M11 12 Q10 1 20 1 Q30 1 29 12Z', hat);
+      piece('M10 10 H30 V14 H10Z', { c: hat.d });
+    } else if (hat.k !== 'none') {
+      if (hat.k !== 'visor') piece('M10 12 Q10 2 20 2 Q30 2 30 12Z', hat);
+      piece(hat.k === 'bucket' ? 'M10 10 H30 L34 14 H6Z' : 'M10 9 H30 L35 13 H10Z', { c: hat.d });
+    }
+    const top = jacket.k === 'none' ? shirt : jacket, arms = jacket.k === 'vest' ? shirt : top;
+    const long = arms.k === 'zip' || arms !== shirt;
+    piece(long ? 'M12 19 L5 23 1 46 8 47 13 32 H27 L32 47 39 46 35 23 28 19Z'
+      : 'M12 19 L5 23 1 33 8 36 13 29 H27 L32 36 39 33 35 23 28 19Z', arms);
+    piece('M10 20 L16 17 H24 L30 20 V51 H10Z', top);
+    if (top.k !== 'tee') piece('M14 17 L17 16 20 22 23 16 26 17 25 24 20 22 15 24Z', { c: top.d });
+    g.beginPath(); g.moveTo(20, 22); g.lineTo(20, top === jacket ? 51 : 29); g.stroke();
+    if (top === jacket && jacket.k !== 'wind') for (let y = 26; y < 49; y += 6) g.strokeRect(10, y, 20, .1);
+    piece(legs.k === 'shorts' ? 'M44 3 H68 L70 29 H58 L56 18 54 29 H42Z'
+      : 'M44 3 H68 L69 45 H59 L56 18 53 45 H43Z', legs, 19);
+    g.strokeRect(44, 3, 24, 3);
+    for (const x of [41, 57]) {
+      g.save(); g.translate(x, 48);
+      piece('M1 0 H7 Q9 2 14 3 V6 H1Z', shoes);
+      g.fillStyle = shoes.d; g.fillRect(1, 4, 13, 1.5); g.restore();
+    }
+  });
+}
+function prints(ids, p, btn) {
+  return `<div><h3>Pattern</h3><div class="ways prints">${['solid', ...ids].map(id =>
+    btn('print', id, PRINTS[id]?.name || 'Solid', id === (p.print || 'solid'))).join('')}</div></div>`;
+}
+
 function show(g) {
   let filter = 'all';
   let tab = 'looks', o = whole(g.save.outfit), busy = 0; const TABS = [['looks', 'Outfits'], ['covers', 'Headcovers'], ...Object.keys(KINDS).map(k => [k, KINDS[k].name])];
@@ -550,23 +800,39 @@ function show(g) {
         <p class="fine">Covers your woods, hybrids and putter. Choose Match bag to use the design from your bag.</p>
         <p role="status" class="fine"></p>`;
     } else if (!K) {
-      const filters = [['all', 'All'], ['packGolf', 'NC State'], ['panthers', 'Panthers']].map(([id, name]) =>
-        btn('team', id, (id === 'all' ? '' : '<canvas aria-hidden="true" width="96" height="96"></canvas>') + name, filter === id));
+      const filters = [['all', 'All'], ['daly', 'Daly style'], ['tour', 'Tour'], ['packGolf', 'NC State'], ['panthers', 'Panthers']].map(([id, name]) =>
+        btn('team', id, (id === 'packGolf' || id === 'panthers' ? '<canvas aria-hidden="true" width="96" height="96"></canvas>' : '') + name, filter === id));
       const looks = LOOKS.map(([n, l, team], i) => {
         if (filter !== 'all' && team !== filter) return '';
-        const f = whole(l), bar = [f.hat.k === 'none' ? null : f.hat.c, f.jacket.k === 'none' ? f.shirt.c : f.jacket.c, f.legs.c, f.shoes.c].filter(Boolean);
-        return btn('look', i, `${n}<i>${bar.map(c => `<b style="background:${c}"></b>`).join('')}</i>`, same(l, o));
+        return btn('look', i, n, same(l, o));
       });
       opts.innerHTML = `<div role="group" aria-label="Filter outfits" class="teamFilters">${filters.join('')}</div>
         <div class="ways looks">${looks.join('')}</div><p class="fine">Pick an outfit, then change any piece. Your outfit is kept on this device.</p>`;
       for (const icon of opts.querySelectorAll('[data-team] canvas'))
         Bag.teamBadge(icon.getContext('2d'), icon.parentElement.dataset.team, 48, 48, 94);
+      for (const b of opts.querySelectorAll('[data-look]')) b.prepend(miniature(b.dataset.look));
+    } else {
+      const names = Object.entries(K.styles), bare = p.k === 'none', second = K.two?.[p.k ?? ''];
+      const styles = names.length ? `<div class="ways">${names.map(([k, n]) => btn('style', k, n, k === p.k)).join('')}</div>` : '';
+      const logos = K.logos ? `<div><h3>Logo</h3><div class="ways">${K.logos.map(k => btn('logo', k, LOGOS[k], k === p.l)).join('')}</div>
+        ${tab === 'shirt' && o.jacket.k !== 'none' && o.jacket.k !== 'vest' ? '<p class="fine">Under the jacket for now. Take the jacket off to see it.</p>' : ''}</div>` : '';
+      opts.innerHTML = styles + (bare ? '' : (K.prints ? prints(K.prints, p, btn) : '') +
+        colours('c', p.print ? 'Base color' : 'Color', p.c) + logos + (second ? colours('d', second, p.d) : ''));
+      for (const b of opts.querySelectorAll('[data-print]')) {
+        const print = b.dataset.print === 'solid' ? null : b.dataset.print;
+        b.prepend(canvas(96, 96, g => swatch(g, { c: p.c, print }, new Path2D('M0 0 H96 V96 H0Z'), print === 'stripe' ? 30 : 92)));
+      }
     }
-    else { const names = Object.entries(K.styles), bare = p.k === 'none', second = K.two?.[p.k ?? '']; opts.innerHTML = (names.length ? `<div class="ways">${names.map(([k, n]) => btn('style', k, n, k === p.k)).join('')}</div>` : '') + (bare ? '' : colours('c', 'Color', p.c) + (K.logos ? `<div><h3>Logo</h3><div class="ways">${K.logos.map(k => btn('logo', k, LOGOS[k], k === p.l)).join('')}</div>${tab === 'shirt' && o.jacket.k !== 'none' && o.jacket.k !== 'vest' ? '<p class="fine">Under the jacket for now. Take the jacket off to see it.</p>' : ''}</div>` : '') + (second ? colours('d', second, p.d) : '')); }
     opts.scrollTop = draw.last === tab ? keep : 0; draw.last = tab;
   }
   async function put() { const my = ++busy; g.save.outfit = classic(o) ? null : o; g.store(); box.classList.add('busy'); try { await fetchFor(o); if (my === busy) await wear(g.matt, o, g.prep); } catch (e) { console.warn(e); if (my === busy) opts.insertAdjacentHTML('afterbegin', '<p>Those clothes didn’t load. Check your connection and pick them again.</p>'); } if (my === busy) box.classList.remove('busy'); }
-  const set = (k, v) => { const p = o[tab]; if (k === 'c' && (p.d === p.c)) p.d = v; p[k] = v; draw(); put(); }; // the second colour follows the first until it is chosen itself
+  const set = (k, v) => {
+    const p = o[tab];
+    if (k === 'c' && p.d === p.c) p.d = v; // the second colour follows the first until it is chosen itself
+    if (k === 'print' && v === 'solid') delete p.print;
+    else p[k] = v;
+    draw(); put();
+  };
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.tab) { tab = d.tab; draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } else if (d.cover) {
       if (g.setCover(d.cover)) {
         for (const button of opts.querySelectorAll('[data-cover]')) button.setAttribute('aria-pressed', button === b);
@@ -575,7 +841,7 @@ function show(g) {
     } else if (d.team) {
       filter = d.team; draw(); opts.scrollTop = 0;
       opts.querySelector('[data-team][aria-pressed=true]').focus({ preventScroll:true });
-    } else if (d.look) { o = whole(LOOKS[d.look][1]); draw(); put(); } else if ('reset' in d) { filter = 'all'; o = whole(null); draw(); put(); } else if (d.style) set('k', d.style); else if (d.logo) set('l', d.logo); else if (d.col) set(b.closest('[data-key]').dataset.key, d.col); });
+    } else if (d.look) { o = whole(LOOKS[d.look][1]); draw(); put(); } else if ('reset' in d) { filter = 'all'; o = whole(null); draw(); put(); } else if (d.style) set('k', d.style); else if (d.print) set('print', d.print); else if (d.logo) set('l', d.logo); else if (d.col) set(b.closest('[data-key]').dataset.key, d.col); });
   box.addEventListener('input', e => { if (e.target.type !== 'color') return; e.stopPropagation(); const key = e.target.closest('[data-key]').dataset.key, p = o[tab], v = e.target.value; if (key === 'c' && p.d === p.c) p.d = v; p[key] = v; clearTimeout(show.t); show.t = setTimeout(put, 60); }); box.addEventListener('change', e => { if (e.target.type === 'color') { e.stopPropagation(); draw(); } });
   draw(); fetchFor(LOOKS[3][1]).catch(() => { }); // the clothes come in while he looks at the ready-made outfits
   return () => { showCover(false); hide(); };

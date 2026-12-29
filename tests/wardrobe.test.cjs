@@ -1,5 +1,5 @@
 // The wardrobe: every piece, colour and logo, saved and restored, on a PC and a phone, and a shot in winter clothes.
-// PLAYWRIGHT=<module> node tests/wardrobe.test.cjs [url] [part...]   parts: pieces saved play phone small (all when left out). SOFT=1 draws on the processor, SHOTS=<folder> keeps pictures
+// PLAYWRIGHT=<module> node tests/wardrobe.test.cjs [url] [part...]   parts: pieces saved prints profiles play phone small covers (all when left out). SOFT=1 draws on the processor, SHOTS=<folder> keeps pictures
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
 const args = process.argv.slice(2), url = args.find(a => /:/.test(a)) || pathToFileURL(path.resolve(__dirname, '../index.html')).href, only = args.filter(a => !/:/.test(a)), KEY = 'lojko-range-v1';
 (async () => {
@@ -71,6 +71,68 @@ const args = process.argv.slice(2), url = args.find(a => /:/.test(a)) || pathToF
       await v.pick('[data-look="1"]'); await v.tab('hat'); await v.pick('.cols [data-col="#8db7dc"]'); const o = await v.saved(), w = await v.worn(); await v.p.click('.wear [data-act=profileBack]'); await v.p.click('#panel [data-act=close]'); await v.p.waitForFunction(() => !document.querySelector('#panel.mirror, .dressing'), null, { timeout: 5000 }); await v.shot('title'); await v.start(); assert.deepEqual(await v.saved(), o); assert.deepEqual((await v.worn()).on.sort(), w.on.sort(), 'dressed again after a reload'); assert.equal(heavy(v.asked).length, 1); await v.open(); await v.p.click('.wear [data-reset]'); await v.idle(); assert.deepEqual((await v.worn()), { on: [], polo: true, shorts: true }); await v.start(); assert.deepEqual(wardrobe(v.asked), [], 'and classic again costs nothing'); assert.deepEqual(v.errors, []); await v.close();
       const u = await visit({ outfit: { hat: { k: 'crown', c: 'red' }, shirt: 5, legs: { k: 'pants', c: '#123' } } }); await u.start(); assert.ok((await u.worn()).on.some(x => x.startsWith('wear-pants'))); assert.deepEqual(u.errors, []); await u.close(); const t = await visit({ outfit: 'x' }); await t.start(); assert.deepEqual((await t.worn()).on, []); assert.deepEqual(t.errors, []); await t.close(); console.log('saved ok,', n, 'ready-made outfits');
     },
+    async prints() {
+      const v = await visit({}), p = v.p;
+      await v.start(); await v.open();
+      const select = name => v.pick(`[data-look]:has-text("${name}")`);
+      const active = () => p.getAttribute('[data-print][aria-pressed=true]', 'data-print');
+      const fabrics = () => p.evaluate(() => [Wardrobe.worn.shirt.print || '', Wardrobe.worn.legs.print || '']);
+      assert.equal(await p.evaluate(() => Wardrobe.classic({ shirt: { print: 'stars' }, legs: { print: '__proto__' } })), true);
+      await v.pick('[data-team=daly]');
+      assert.equal(await p.locator('[data-look] canvas').count(), 6);
+      const patterns = ['argyle', 'hibiscus', 'stars', 'zebra', 'plaid', 'flamingo'];
+      for (const [i, name] of ['Electric argyle', 'Island time', 'Stars & stripes', 'Pink zebra', 'Citrus plaid', 'Flamingo bay'].entries()) {
+        await select(name); assert.deepEqual(await fabrics(), ['', patterns[i]]);
+        assert.equal((await v.saved()).legs.print, patterns[i]);
+        await v.shot(patterns[i]);
+      }
+      await v.pick('[data-team=tour]');
+      assert.equal(await p.locator('[data-look]').count(), 6);
+      await select('Harbor stripes'); assert.deepEqual(await fabrics(), ['stripe', '']); await v.shot('stripes');
+      await select('Azalea Sunday'); assert.deepEqual(await fabrics(), ['azalea', '']); await v.shot('azalea');
+      await select('Sunday red'); assert.deepEqual(await fabrics(), ['', '']);
+      await v.tab('legs'); await v.pick('[data-print=stars]'); await v.pick('[data-style=shorts]');
+      await v.pick('.cols [data-col="#15233f"]'); assert.equal(await active(), 'stars'); await v.shot('shorts-stars');
+      await v.tab('shirt'); await v.pick('[data-print=stripe]'); await v.pick('[data-style=zip]');
+      assert.equal(await active(), 'stripe'); await v.shot('zip-stripe');
+      await v.pick('[data-print=solid]'); assert.equal(Object.hasOwn((await v.saved()).shirt, 'print'), false);
+      await v.tab('legs'); await v.pick('[data-print=solid]'); assert.deepEqual(await fabrics(), ['', '']);
+      await v.tab('looks'); await v.pick('[data-team=daly]'); await select('Electric argyle');
+      await v.start(); assert.deepEqual(await fabrics(), ['', 'argyle']);
+      await p.click('[data-open=practice]'); await p.click('[data-mode=practice]');
+      await p.waitForFunction(() => GAME.S.state === 'address'); await v.shot('printed-address');
+      await p.evaluate(() => GAME.auto());
+      await p.waitForFunction(() => GAME.S.state === 'result', null, { timeout: 60000 });
+      assert.deepEqual(await fabrics(), ['', 'argyle']);
+      assert.ok((await v.worn()).on.includes('wear-pants'));
+      assert.deepEqual(v.errors, []); await v.close();
+      console.log('Daly and Tour collections, print controls, reload and swing passed');
+    },
+    async profiles() {
+      const v = await visit({ quality: 'low' }, { viewport: { width: 320, height: 513 }, hasTouch: true, isMobile: true });
+      const p = v.p, clothes = [
+        ['Matt Lojko', 'daly', 'Stars & stripes'], ['Eddie Hayes', 'tour', 'Harbor stripes'],
+        ['David Lojko', 'daly', 'Island time'], ['John Lojko', 'tour', 'Links layers']
+      ];
+      for (const reload of [false, true]) {
+        await v.start();
+        for (const [name, group, look] of clothes) {
+          await p.tap('#title [data-open=players]'); await p.tap(`#profiles button:has-text("${name}")`);
+          await p.tap('[data-act=profileDress]'); await p.tap(`[data-team=${group}]`);
+          if (!reload) await v.pick(`[data-look]:has-text("${look}")`);
+          assert.equal(await p.textContent('[data-look][aria-pressed=true]'), look);
+          await v.shot('phone-' + name.split(' ')[0] + (reload ? '-restored' : ''));
+          for (const tab of ['looks', 'shirt', 'legs']) {
+            await v.tab(tab);
+            assert.ok(await p.locator('.wear .opts').evaluate(o => o.scrollWidth <= o.clientWidth + 1 &&
+              [...o.querySelectorAll('button')].every(b => b.clientHeight >= 44 && b.scrollWidth <= b.clientWidth + 1)), name + ' ' + tab);
+          }
+          await p.tap('.wear [data-act=profileBack]'); await p.tap('#panel [data-act=close]');
+        }
+      }
+      assert.deepEqual(v.errors, []); await v.close();
+      console.log('All four player wardrobes restored separately on a small phone');
+    },
     async play() { // winter clothes on the range and on a course; nothing covered is drawn
       const v = await visit({}); await v.start(); const look = await v.p.evaluate(async () => { await loadScript('js/wardrobe.js'); return Wardrobe.LOOKS.find(l => l[0] === 'Winter')[1]; }); await v.p.evaluate(([k, o]) => { const s = JSON.parse(localStorage.getItem(k)); s.outfit = o; localStorage.setItem(k, JSON.stringify(s)); }, [KEY, look]); await v.start(); const w = await v.worn(); assert.ok(['hat-beanie', 'wear-puff', 'wear-pants'].every(n => w.on.includes(n)), w.on.join()); assert.ok(!w.polo && !w.shorts && !w.on.some(n => n.startsWith('wear-zip')), 'the shirt under the jacket is not drawn');
       const skin = await v.p.evaluate(() => { const m = GAME.matt, g = m.mesh.skin.geometry, y = g.attributes.position; return [...g.index.array].filter(i => y.getY(i) < .9 && Math.abs(y.getX(i)) < .35).length; }); assert.equal(skin, 0, 'no leg skin under trousers');
@@ -87,5 +149,5 @@ const args = process.argv.slice(2), url = args.find(a => /:/.test(a)) || pathToF
         const g = await v.p.locator('.glass').boundingBox(), before = await v.p.evaluate(() => GAME.matt.group.rotation.y); await v.p.mouse.move(g.x + g.width * .3, g.y + 60); await v.p.mouse.down(); await v.p.mouse.move(g.x + g.width * .7, g.y + 60, { steps: 5 }); await v.p.mouse.up(); await v.p.waitForFunction(b => Math.abs(GAME.matt.group.rotation.y - b) > .5, before); assert.deepEqual(v.errors, []); await v.close();
       } console.log('phone ok', JSON.stringify(all));
     } };
-  try { for (const k of only.length ? only : ['pieces', 'saved', 'play', 'phone', 'small', 'covers']) await parts[k](); } finally { await b.close(); }
+  try { for (const k of only.length ? only : ['pieces', 'saved', 'prints', 'profiles', 'play', 'phone', 'small', 'covers']) await parts[k](); } finally { await b.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
