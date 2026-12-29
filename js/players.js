@@ -28,6 +28,7 @@ function davidOutfit() {
   };
 }
 const FSU = { garnet: '#782f40', gold: '#ceb888' };
+const PANTHERS = { blue: '#0085ca', silver: '#bfc5ca', black: '#10151c' };
 function fsuOutfit() {
   const { garnet, gold } = FSU;
   return {
@@ -99,12 +100,20 @@ const clubSets = {
   titleist: { name: 'Titleist', iron: 'AP2', putter: 'Scotty Cameron Newport', stamp: 'Newport', accent: '#b5121b', feel: 'Balanced flight', miss: 1, lift: 0 },
   callaway: { name: 'Callaway', iron: 'Apex Ai200', putter: 'Odyssey Ai-ONE #1', stamp: 'Ai-ONE', accent: '#167c79', feel: 'Less speed lost on off-center hits', miss: .84, lift: 0 },
   taylormade: { name: 'TaylorMade', iron: 'P·790', putter: 'TP Soto', stamp: 'Soto', accent: '#257bbc', feel: 'Slightly higher iron shots', miss: 1, lift: .65 },
+  mizuno: { name: 'Mizuno', iron: 'Pro 241', short: 'Pro 241', putter: 'Mizuno M.CRAFT I', stamp: 'M.CRAFT I', accent: '#195bb8',
+    feel: 'Compact muscle back, best on center strikes', miss: 1.08, lift: 0 },
+  wilson: { name: 'Wilson', iron: 'Staff Model CB', short: 'Staff CB', putter: 'Wilson Staff BL22', stamp: 'BL22', accent: '#cd1829',
+    feel: 'Satin cavity back with a little extra forgiveness', miss: .93, lift: 0 },
+  ping: { name: 'PING', iron: 'G430', short: 'G430', putter: 'PING Anser', stamp: 'Anser', accent: '#d3e235',
+    feel: 'Wide sole, most forgiving on off-center hits', miss: .78, lift: 0 },
+  cobra: { name: 'Cobra', iron: 'KING Tour Black', short: 'KING Tour', putter: 'Cobra Sport-45', stamp: 'Sport-45', accent: '#ff9f23',
+    feel: 'Black cavity back with a balanced flight', miss: .97, lift: 0 },
   hayes: { preset: 'eddie', label: 'P790 + Odyssey 7S', name: 'TaylorMade', iron: 'P790', driver: 'SIM2 Max', putter: 'Odyssey Ai-ONE 7S', stamp: 'Ai-ONE 7S', accent: '#1679be',
     feel: 'SIM2 Max driver, TaylorMade 3 and 7 woods, P790 irons and Odyssey Ai-ONE 7S putter', miss: 1, lift: .65 },
   bigBertha: { preset: 'david', label: '1994 Big Bertha + PING', name: 'Callaway', iron: 'Big Bertha', driver: 'MAVRIK', putter: 'PING mallet', stamp: 'PING', accent: '#ec661c',
     feel: 'MAVRIK driver, Callaway hybrid, 1994 Big Bertha irons (4–PW), Callaway 56° wedge and PING mallet putter', miss: .84, lift: 0 }
 };
-const headcovers = { match: 'Match bag', penguin: 'Penguin', wolfpack: 'NC State Wolfpack', fsu: 'FSU' };
+const headcovers = { match: 'Match bag', penguin: 'Penguin', wolfpack: 'NC State Wolfpack', packGolf: 'NC State Golf', panthers: 'Carolina Panthers', fsu: 'FSU' };
 const bagStyles = {
   tour: ['Tour white', '#e4e3de', '#16171a', '#b5121b'],
   titleistBlack: ['Titleist Black', '#141517', '#08090b', '#f4f4f2'],
@@ -117,7 +126,9 @@ const bagStyles = {
   sand: ['Sand', '#d3b890', '#48392e', '#992e22'],
   plum: ['Plum', '#613c77', '#2d1f3a', '#eda9d4'],
   carbon: ['Carbon', '#50585f', '#171c20', '#c9f049'],
-  fsu: ['FSU garnet & gold', FSU.garnet, '#351420', FSU.gold]
+  fsu: ['FSU garnet & gold', FSU.garnet, '#351420', FSU.gold],
+  packGolf: ['NC State', '#cc0018', '#141518', '#fffaf5'],
+  panthers: ['Panthers', PANTHERS.black, '#032e48', PANTHERS.blue]
 };
 const balls = {
   prov1: { brand: 'Titleist', name: 'Pro V1', feel: 'Mid flight', launch: 0, spin: 1, ink: '#19232a' },
@@ -230,6 +241,6 @@ function roster(storage, scores, main) {
   return { add, find, list, persist, matt, clothing, hit, forRound, byPreset };
 }
 const api = { controls, equipment, tuning, clubSets, bagStyles, headcovers, balls, appearance, looks, roster, colors, distinct, required, recovery, KEY, outfits, top,
-  EDDIE, hayesGear, FSU, fsuOutfit, DAVID, davidGear, davidOutfit, JOHN, johnOutfit, namedFaces };
+  EDDIE, hayesGear, FSU, fsuOutfit, PANTHERS, DAVID, davidGear, davidOutfit, JOHN, johnOutfit, namedFaces };
 if (typeof module !== 'undefined') module.exports = api; else root.Players = api;
 })(globalThis);

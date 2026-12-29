@@ -52,17 +52,37 @@ const DAVID_CLUBS = davidBag.map(c => {
   return { ...c, model: 'bertha-' + c.id, m: { ...m, toe: 45, top: m.top + 3.8,
     low: m.low + 1.4, tt: m.tt + 2, sw: m.sw + 4.8, off: m.off + 2.1 } };
 });
+// Fit the same range of numbered irons to each player's own bag. Keep stable
+// identities for the character and the two bag meshes, including after a replay.
+const ironShapes = {
+  mizuno: m => ({ ...m, toe: 39.5, top: m.top - 1, tt: m.tt - 1.1, sw: m.sw - 2.4, off: m.off - .8 }),
+  wilson: m => ({ ...m, toe: 40.8, top: m.top + .6, tt: m.tt - .5, sw: m.sw - .7, off: m.off - .5 }),
+  ping: m => ({ ...m, toe: 44, top: m.top + 2.9, low: m.low + 1, tt: m.tt + 1.7, sw: m.sw + 4, off: m.off + 1.7 }),
+  cobra: m => ({ ...m, toe: 41, top: m.top + 1, tt: m.tt + .2, sw: m.sw + 1, off: m.off - .2 })
+};
+const fittedSets = new Map();
 function clubsFor(player, gear = player?.equipment) {
-  if (player?.preset === 'david') return gear?.clubs === 'bigBertha' ? DAVID_CLUBS : davidBag;
-  if (player?.preset === 'eddie') return gear?.clubs === 'hayes' ? EDDIE_CLUBS : eddieBag;
-  return CLUBS;
+  const key = gear?.clubs, preset = player?.preset;
+  if (preset === 'david' && key === 'bigBertha') return DAVID_CLUBS;
+  if (preset === 'eddie' && key === 'hayes') return EDDIE_CLUBS;
+  const base = preset === 'david' ? davidBag : preset === 'eddie' ? eddieBag : CLUBS;
+  if (!Object.hasOwn(ironShapes, key)) return base;
+  if (!fittedSets.has(key)) {
+    const irons = new Map(ALL_CLUBS.filter(c => c.type === 'iron').map(c =>
+      [c.id, fit({ ...c, model: key + '-' + c.id, style: key, m: ironShapes[key](c.m) })]));
+    fittedSets.set(key, new Map([CLUBS, davidBag, eddieBag].map(bag =>
+      [bag, bag.map(c => irons.get(c.id) || c)])));
+  }
+  return fittedSets.get(key).get(base);
 }
 /* fit: where the end of the shaft line goes relative to the middle of the ball at address and impact (metres): back from it, in towards Matt,
    and lower when the ball is teed. The face then meets the ball in the middle with the leading edge a few millimetres behind it. */
-for (const c of new Set([...ALL_CLUBS, ...EDDIE_CLUBS, ...DAVID_CLUBS])) {
+function fit(c) {
   c.m.tip ??= 25.4; const l = c.loft * rad, m = c.m, wood = 'h' in m, mid = wood ? m.h * .5 : 0, y = c.type === 'driver' ? 33.4 : wood ? 25 : R; m.z = wood ? -m.back : c.type === 'putter' ? 0 : m.off - 6.3;
   c.fit = c.type === 'putter' ? { heel: m.heel / 1000, back: R / 1000 } : { heel: m.heel / 1000, back: ((R - (y - mid) * Math.sin(l)) / Math.cos(l) + (wood ? 2.5 : .8) - m.z) / 1000, drop: c.type === 'driver' ? .012 : 0 };
+  return c;
 }
+for (const c of new Set([...ALL_CLUBS, ...EDDIE_CLUBS, ...DAVID_CLUBS])) fit(c);
 
 /* ------------------------------------------------------------------ atlas */
 // Shared hand lettering for the wardrobe, bag and swatch. Paint in the current
@@ -141,7 +161,40 @@ class Forge {
 /* the clubs' own atlas. Face cells: irons and wedges 100 x 62.5 mm, woods 120 x 60, putter 120 x 30 */
 const NUM = Object.fromEntries(ALL_CLUBS.filter(c => c.type !== 'putter').map(c =>
   [c.id, c.type === 'iron' ? c.id[0] : String(c.loft)]));
+// A full-width back plate occupies the standard badge's atlas space when
+// one of the alternate iron heads is in use. All dimensions are game artwork.
+function ironPlate(a, set) {
+  const [x, y, w, h] = a.cells.plate;
+  const { mizuno, wilson, ping } = Players.clubSets;
+  const bright = set === mizuno || set === wilson;
+  const letters = bright ? '#121c2c' : '#fcfcff', face = bright ? '#e0e4e8' : '#1b2026';
+  a.pen(face, bright ? .34 : .43, bright ? .63 : .38).fill(x, y, w, h);
+  a.grain(a.cells.plate, .025, .06, .035, 16);
+  const type = (text, u, v, px, width, color = letters, font = '900') =>
+    a.pen(color, .44, .1, .32).text(text, x + u, y + v, px, width, 0, font);
+  const accent = () => a.pen(set.accent, .44, .12, .65);
+  if (set === mizuno) {
+    type('MIZUNO', 94, 38, 39, 152, '#122950', 'italic 900');
+    accent().line(4, [x+19,y+61], [x+165,y+61], [x+171,y+55]);
+    type('241', 212, 38, 33, 62);
+  } else if (set === wilson) {
+    accent().both(g => g.fill(new Path2D(`M${x+11} ${y+8}h58v35q0 14 -29 26q-29 -12 -29 -26Z`)));
+    type('W', 40, 36, 40, 46, '#fff', 'italic 900');
+    type('STAFF', 138, 38, 39, 104, letters, 'italic 900');
+    type('CB', 223, 39, 31, 40, '#a30f1e');
+  } else if (set === ping) {
+    for (const u of [0, 216])
+      accent().line(7, [x+u+8,y+56], [x+u+26,y+18], [x+u+34,y+18]);
+    type('PING', 85, 38, 41, 89);
+    type('G430', 179, 39, 35, 78, set.accent, 'italic 900');
+  } else {
+    type('KING', 83, 37, 48, 123, '#fff', 'italic 900');
+    type('TOUR', 200, 37, 34, 84);
+    accent().line(5, [x+21,y+62], [x+196,y+62], [x+232,y+53]);
+  }
+}
 let kit = null; const atlas = () => kit ??= new Atlas(1024, {
+  plate: [768, 672, 256, 76],
   mavrik: [0, 864, 304, 56], ping: [0, 928, 224, 64],
   iron: [0, 32, 512, 320], wedge: [512, 32, 512, 320], wood: [0, 352, 512, 256], mill: [512, 352, 512, 128], grip: [512, 480, 512, 96], pgrip: [512, 576, 512, 96], brush: [0, 608, 256, 256], raw: [256, 608, 256, 256],
   title: [512, 672, 256, 40], ap2: [768, 672, 144, 64], newport: [512, 712, 256, 40], titleB: [512, 752, 256, 48], titleR: [512, 800, 256, 40], sim2: [768, 752, 256, 48], odyssey: [768, 800, 256, 48], ...Object.fromEntries(Object.keys(NUM).map((k, i) => ['n' + k, [384 + i % 10 * 64, 864 + Math.floor(i / 10) * 64, 64, 64]])) },
@@ -170,8 +223,11 @@ a => {
     a.pen(set.accent, .6).fill(x + 494, y, 5, 96);
     const [px, py] = a.cells.pgrip;
     a.pen(set.accent, .55).fill(px, py, 12, 96).fill(px + 500, py, 6, 96);
-    on('title', ['#dfe2e4', .10, 1], cut, brand, 31, 230);
-    on('ap2', ['#33373c', .42, .3], ['#e9ebec', .3, .9, .7], set.iron.toUpperCase(), 46, 130);
+    const black = set === Players.clubSets.cobra;
+    on('title', black ? dark : ['#dfe2e4', .10, 1], black ? pale : cut, brand, 31, 230);
+    a.pen(set === Players.clubSets.wilson ? '#939ba2' : set === Players.clubSets.ping || black ? '#15191c' : '#33373c', .42, .3).fill(...a.cells.insert);
+    if (set.short) ironPlate(a, set);
+    else on('ap2', ['#33373c', .42, .3], ['#e9ebec', .3, .9, .7], set.iron.toUpperCase(), 46, 130);
     on('newport', ['#b4b9bd', .30, 1], cut, set.stamp.toUpperCase(), 31, 230);
     on('titleB', dark, pale, brand, 38, 236);
     on('titleR', rawP, cut, brand, 31, 230);
@@ -195,7 +251,8 @@ const axis = c => { const l = c.lie * rad, { heel, z, tip } = c.m; return { at: 
 
 /** Iron or wedge: cross-sections run from the toe to the heel, then each point of the last one sweeps up into the round hosel. */
 function iron(f, c) {
-  const { m } = c, wedge = c.type === 'wedge', l = c.loft * rad, sl = Math.sin(l), cl = Math.cos(l), aH = -25, aT = m.toe, bt = m.top * (wedge ? .56 : .52), p = wedge ? 2.15 : 2.35, skin = wedge ? 'raw' : 'brush', ax = axis(c);
+  const blade = c.style === 'mizuno', black = c.style === 'cobra';
+  const { m } = c, wedge = c.type === 'wedge', l = c.loft * rad, sl = Math.sin(l), cl = Math.cos(l), aH = -25, aT = m.toe, bt = m.top * (wedge ? .56 : .52), p = wedge ? 2.15 : 2.35, skin = wedge ? 'raw' : black ? 'sole' : 'brush', ax = axis(c);
   const up = a => lerp(m.low, m.top + 3.2, (a - aH) / (26 - aH)) + (wedge ? 2.2 * Math.sin(clamp((a - aH) / 50, 0, 1) * Math.PI) : 0), round = (u, q) => Math.pow(Math.max(0, 1 - Math.pow(clamp(u, 0, 1), q)), 1 / q);
   const T = a => bt + (up(a) - bt) * round((a - (wedge ? 6 : 13)) / (aT - (wedge ? 6 : 13)), p), rock = a => .0021 * (a + 2) ** 2, B = a => { const r = rock(a); return bt - (bt - r) * round((a - 4) / (aT - 4), 2.5); };
   /** profile at a mm towards the toe, as [cell, points [depth behind the face, height up it, shade]] */
@@ -207,8 +264,14 @@ function iron(f, c) {
     const o = [['face', [[.35, b0 + 1.6 * e], [0, b0 + 2.2 * e], [0, b0 + H * .5], [0, t - 1.1 * e], [.25, t - .6 * e]].map(q => [...q, 1])],
       [skin, [[.25, t - .6 * e], [.9, t - .15 * e], [tt * .35, t], [tt * .72, t - .1 * e], tb]]];
     if (wedge) { const y1 = b0 + .52 * Y, y2 = b0 + .44 * Y, d1 = lerp(6.6, 7.6, k), d2 = lerp(10.2, 7.6, k); o.push([skin, [tb, [lerp(tb[0], d1, .5), (tb[1] + y1) / 2], [d1, y1]]], [skin, [[d1, y1], [lerp(d1, d2, .35), lerp(y1, y2, .75)], [d2, y2, .95]]], [skin, [[d2, y2], [lerp(d2, te[0], .45) + 1.1 * (1 - k), lerp(y2, te[1], .5)], [te[0] - .1, te[1] + .7 * e]]]); }
+    else if (blade) {
+      // A single satin plane meets a polished ridge above the heavier sole.
+      const high = [lerp(6.3, 7.6, k), b0 + .49 * Y], ridge = [lerp(10.8, 7.6, k), b0 + .38 * Y];
+      o.push([skin, [tb, high]], ['chrome', [high, ridge]],
+        [skin, [ridge, [lerp(ridge[0], te[0], .5) + .7 * e, lerp(ridge[1], te[1], .5)], [te[0] - .1, te[1] + .7 * e]]]);
+    }
     else o.push([skin, [tb, [back(ct), ct]]], [skin, [[back(ct), ct, .9], [lerp(back(ct), fl(ct), .9), ct - .5 * e, .55], [fl(ct), ct - .8 * e, .45]]], ['insert', [[fl(ct), ct - .8 * e, .55], [fl((ct + cb) / 2), (ct + cb) / 2, 1], [fl(cb), cb + .8 * e, .6]]], [skin, [[fl(cb), cb + .8 * e, .45], [lerp(back(cb), fl(cb), .9), cb + .4 * e, .55], [dB - .5 * g, cb, 1], [dB, cb - .4 * e, 1]]],
-      ['chrome', [[dB, cb - .4 * e], [dB + .9 * g, lerp(cb, lo, .5)], [dB + 1.2 * g, lo]]], [skin, [[dB + 1.2 * g, lo], [dB + .5 * g, lo - .5 * e, 1 - .3 * g], [lerp(dB, te[0], .55) + 1.0 * (1 - k), lerp(lo, te[1], .5)], [te[0] - .1, te[1] + .7 * e]]]);
+      [black ? 'dark' : 'chrome', [[dB, cb - .4 * e], [dB + .9 * g, lerp(cb, lo, .5)], [dB + 1.2 * g, lo]]], [skin, [[dB + 1.2 * g, lo], [dB + .5 * g, lo - .5 * e, 1 - .3 * g], [lerp(dB, te[0], .55) + 1.0 * (1 - k), lerp(lo, te[1], .5)], [te[0] - .1, te[1] + .7 * e]]]);
     o.push([skin, [[te[0] - .1, te[1] + .7 * e], S(sw - .2, 1.5), S(sw * .82, .55), S(sw * .62, .08), S(sw * .4, 0), S(sw * .2, .35), S(sw * .07, 1), [.35, b0 + 1.6 * e]]]); return o;
   };
   const put = (a, [d, b, s = 1]) => [-a, b * cl - d * sl, -(b * sl + d * cl), s], ref = [0, 18, -14];
@@ -227,11 +290,24 @@ function iron(f, c) {
   // lettering
   const lay = (cell, a0, a1, b1, b0, d) => f.decal(cell, (u, v) => put(lerp(a0, a1, u), [d(lerp(b1, b0, v)), lerp(b1, b0, v)]), -1), a0 = 12, o = cut(a0);
   if (wedge) { const q = o[2][1], g = cut(-12)[2][1], y = g[1][1] + 3; f.decal('titleR', (u, v) => { const a = lerp(-14, 16, u), s = cut(a)[2][1], b = lerp(y + 2.6, y - 2.6, v) + u * 3, i = b > s[1][1] ? 0 : 1; return put(a, [lerp(s[i][0], s[i + 1][0], (s[i][1] - b) / (s[i][1] - s[i + 1][1])) + .15, b]); }, ref, 6, 2); }
+  else if (blade) {
+    f.decal('plate', (u, v) => {
+      const a = lerp(-14, 28, u), [upper, lower] = cut(a)[2][1], t = lerp(.22, .84, v);
+      return put(a, [lerp(upper[0], lower[0], t) + .24, lerp(upper[1], lower[1], t)]);
+    }, -1, 14, 3);
+  }
   else {
     const y = (o[4][1][0][1] + o[4][1][2][1]) / 2;
     // The larger cavity slopes up toward the toe. Center its longer badge
     // clear of the topline when looking down the back of the club.
-    if (c.model) lay('ap2', 0, 31, y + 1, y - 5.5, () => 3.6);
+    if (c.style) {
+      // Follow the sloping cavity through the entire set, including the PW.
+      f.decal('plate', (u, v) => {
+        const a = lerp(-13, aT - 11, u), cavity = cut(a)[4][1];
+        return put(a, [3.65, lerp(cavity[0][1], cavity[2][1], lerp(.23, .91, v))]);
+      }, -1, 14, 3);
+    }
+    else if (c.model) lay('ap2', 0, 31, y + 1, y - 5.5, () => 3.6);
     else lay('ap2', 5, 19, y + 3, y - 3, () => 3.52);
     f.decal('title', (u, v) => { const a = lerp(-1, 25, u), m = cut(a)[6][1], b = lerp(m[0][1] - .5, m[2][1] + .5, v), i = b > m[1][1] ? 0 : 1; return put(a, [lerp(m[i][0], m[i + 1][0], (m[i][1] - b) / (m[i][1] - m[i + 1][1])) + .14, b]); }, -1, 5, 4);
   }

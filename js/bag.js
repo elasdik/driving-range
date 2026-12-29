@@ -13,6 +13,51 @@ let clubs = Golf.CLUBS;
 const number = id => clubs.some(c => c.id === '3W') ?
   ({ D: '1', '5W': '3', '21H': '7', '24H': '5H' })[id] : COVER[id][0];
 let selected = { clubs: 'titleist', bag: 'tour', covers: 'match', ball: 'prov1' }, owner = 'Matt Lojko';
+// The same original embroidery goes on the clothing, stand bags and covers.
+// The second pass on the bag atlas records thread height rather than color.
+const teamBag = id => id === 'packGolf' || id === 'panthers';
+const coverStyle = () => selected.covers === 'match' && teamBag(selected.bag) ? selected.bag : selected.covers;
+function teamBadge(g, id, x, y, size, relief = false) {
+  g.save();
+  g.translate(x, y); g.scale(size / 100, size / 100);
+  const ink = (color, height) => relief ? `rgb(${height},155,0)` : color;
+  const shape = (d, color) => { g.fillStyle = color; g.fill(new Path2D(d)); };
+  const black = ink('#0b1119', 144), white = ink('#ffffff', 230), silver = ink(Players.PANTHERS.silver, 178);
+  if (id === 'packGolf') {
+    const red = ink('#cc0018', 190);
+    // Shield with a white keyline, crossed irons and a ball.
+    const shield = 'M0 -49L45 -38V-6Q45 29 0 49Q-45 29 -45 -6V-38Z';
+    for (const [scale, color] of [[1, black], [.94, white], [.88, red], [.79, black]]) {
+      g.save(); g.scale(scale, scale); shape(shield, color); g.restore();
+    }
+    shape('M-44 -28H44V1H-44Z', white);
+    shape('M-42 -26H42V-1H-42Z', red);
+    g.fillStyle = white; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '900 21px Arial, sans-serif'; g.fillText('NC STATE', 0, -12, 78);
+    for (const side of [-1, 1]) {
+      g.save(); g.scale(side, 1);
+      shape('M-22 6L-19 4L13 26L18 23Q22 22 20 27L15 32L10 28Z', white);
+      g.restore();
+    }
+    g.fillStyle = white; g.beginPath(); g.arc(0, 8, 5, 0, Math.PI * 2); g.fill();
+  } else {
+    const blue = ink(Players.PANTHERS.blue, 185);
+    // Front-facing cat with swept ears, cheek stripes and two white fangs.
+    const outline = 'M0 -37L21 -34Q45 -53 47 -40Q50 -31 42 -18L49 2L39 0L45 16L26 24L19 39L0 47L-19 39L-26 24L-45 16L-39 0L-49 2L-42 -18Q-50 -31 -47 -40Q-45 -53 -21 -34Z';
+    for (const [scale, color] of [[1, white], [.94, blue], [.84, black]]) {
+      g.save(); g.scale(scale, scale); shape(outline, color); g.restore();
+    }
+    for (const side of [-1, 1]) {
+      g.save(); g.scale(side, 1);
+      shape('M24 -25L37 -34L33 -18Z M7 -23L24 -26L32 -15L18 -20L4 -10Z M32 -6L18 4L37 1L18 13L11 9Z', blue);
+      shape('M6 -5L27 -13L16 -3L9 -2Z M8 20L16 18L10 32Z', white);
+      shape('M2 12L11 8L21 15L12 14L0 17Z M1 33L8 31L0 37Z', silver);
+      g.restore();
+    }
+    shape('M-8 4L0 2L8 4L0 11Z', blue);
+  }
+  g.restore();
+}
 // Interlocking Block S, with the white keyline stitched around each letter.
 function blockS(a, x, y, height) {
   const s = 'M18 1H82L99 18V36H76V23H24V43H83L99 59V101L82 118H18L1 101V83H24V96H76V76H17L1 60V18Z';
@@ -38,8 +83,8 @@ function blockS(a, x, y, height) {
 function coverArt(a, style, id) {
   const cell = a.cells['c' + id], [x, y, w, h] = cell;
   const wolf = style === 'wolfpack', dark = '#10141a', light = '#faf9f1';
-  const fsu = style === 'fsu';
-  const accent = fsu ? Players.FSU.gold : wolf ? '#c90019' : '#f9aa20';
+  const fsu = style === 'fsu', panthers = style === 'panthers';
+  const accent = fsu ? Players.FSU.gold : panthers ? Players.PANTHERS.blue : wolf || style === 'packGolf' ? '#cc0018' : '#f9aa20';
   const base = fsu ? Players.FSU.garnet : wolf ? accent : dark;
   a.pen(base, .73).fill(...cell);
   const oval = (color, cx, cy, rx, ry, angle = 0) => a.pen(color, .7, 0, .62).both(g => {
@@ -54,7 +99,10 @@ function coverArt(a, style, id) {
     const cx = x + i, cy = y + h * .5 - (id === 'PT' ? 0 : 11);
     // The putter has a wide, shallow face, unlike the round wood covers.
     if (id === 'PT') a.both(g => { g.save(); g.translate(cx, cy); g.scale(.38, 1); g.translate(-cx, -cy); });
-    if (fsu) {
+    if (teamBag(style)) {
+      a.both(g => teamBadge(g, style, cx, cy - (id === 'PT' ? 0 : 3), id === 'PT' ? 82 : 88, g === a.B));
+      if (id !== 'PT') a.pen(light, .55, 0, .85).text(panthers ? 'PANTHERS' : 'WOLFPACK', cx, cy + 46, 14, 84, 0, '900');
+    } else if (fsu) {
       a.pen('#401421', .59, 0, .4).text('FSU', cx + 1, cy + 2, 56, 98, 0, '900');
       a.pen(accent, .52, 0, .85).text('FSU', cx, cy, 56, 98, 0, '900');
       for (const dy of [-30, 30]) a.pen(accent, .56, 0, .7).fill(cx - 42, cy + dy, 84, 3);
@@ -96,12 +144,20 @@ a => {
   };
   a.paint = () => {
     const [, W, K, RED] = Players.bagStyles[selected.bag], set = Players.clubSets[selected.clubs];
-    const signature = selected.bag === 'titleistBlack';
+    const signature = selected.bag === 'titleistBlack', team = teamBag(selected.bag);
     const label = new THREE.Color(W).getHSL({}).l > .32 ? '#101113' : '#faf9f5';
     // The signature bag keeps its own lettering, even with a mixed set of clubs.
     const mark = (x, y, width, height, px, turn = 0) => {
       if (signature) a.both(g => Golf.titleistMark(g, x, y, width, height, turn));
       else if (selected.bag === 'fsu') a.pen(Players.FSU.gold, .55, 0, .8).text('FSU', x, y, height * 1.15, width, turn, '900');
+      else if (team) {
+        const panthers = selected.bag === 'panthers';
+        a.text(panthers ? 'PANTHERS' : 'NC STATE', x, y, px, width, turn, '900');
+        if (turn) {
+          const stripe = panthers ? Players.PANTHERS.blue : K;
+          for (const dx of [-1, 1]) a.pen(stripe, .5, 0, .8).fill(x + dx * 38 - 3, y - width * .46, 6, width * .92);
+        }
+      }
       else a.text(set.name.toUpperCase(), x, y, px, width, turn);
     };
     a.pen(RED, .5).fill(...a.cells.red);
@@ -115,15 +171,20 @@ a => {
     { const [x, y, w, h] = C.side; cloth(C.side, W); a.pen(K, .7).fill(x, y + h - 74, w, 74); a.pen(RED, .5, 0, .75).fill(x, y + h - 80, w, 6); a.pen(signature ? '#fff' : label, .55, 0, .68); mark(x + w * .56, y + (h - 80) / 2 + 4, h - 120, 110, 66, -Math.PI / 2); zip([x + 22, y + h - 92], [x + 22, y + 34], [x + 40, y + 16], [x + w - 16, y + 16]); stitch('#9a9a95', [x + 7, y + 4], [x + 7, y + h - 4]); stitch('#9a9a95', [x + w - 7, y + 4], [x + w - 7, y + h - 4]); }
     { const [x, y, w, h] = C.ball; cloth(C.ball, K); zip([x + 26, y + h - 40], [x + 26, y + 40], [x + 44, y + 24], [x + w - 44, y + 24], [x + w - 26, y + 40], [x + w - 26, y + h - 40]); a.pen(signature ? '#fff' : '#f7f7f2', .5, 0, .7); mark(x + w / 2, y + h * .52, 176, 46, 40); a.pen(RED, .5, 0, .7).fill(x + 50, y + h * .68, w - 100, 5); }
     { const [x, y, w, h] = C.front; cloth(C.front, K); zip([x + 22, y + 26], [x + w - 22, y + 26]); a.pen(RED, .5, 0, .7).fill(x, y + h - 20, w, 8); stitch('#77777a', [x + 10, y + 12], [x + w - 10, y + 12]); }
+    if (team) {
+      const [x, y, w] = C.front;
+      a.both(g => teamBadge(g, selected.bag, x + w / 2, y + 83, 100, g === a.B));
+    }
     a.nameplate();
     const [fx, fy, fw, fh] = C.flipper;
     a.pen('#202731', .84).fill(fx, fy, fw, fh);
     for (const dx of [3, 31, 60]) stitch('#777e86', [fx + dx, fy], [fx + dx, fy + fh]);
     a.grain(C.flipper, .21, .05, .08);
     a.covers = () => {
-      const theme = selected.covers, custom = theme !== 'match';
-      const band = theme === 'fsu' ? Players.FSU.garnet : theme === 'penguin' ? '#f9aa20' : theme === 'wolfpack' ? '#cc0018' : RED;
-      const trim = theme === 'fsu' ? Players.FSU.gold : custom ? '#f8f8f6' : W;
+      const theme = coverStyle(), custom = theme !== 'match';
+      const band = { fsu: Players.FSU.garnet, penguin: '#f9aa20', wolfpack: '#cc0018',
+        packGolf: '#cc0018', panthers: Players.PANTHERS.blue }[theme] || RED;
+      const trim = theme === 'fsu' ? Players.FSU.gold : theme === 'panthers' ? Players.PANTHERS.silver : custom ? '#f8f8f6' : W;
       { const [x, y, w, h] = C.knit; a.pen('#0f1012', .95, 0, .2).fill(x, y, w, h); for (let i = 0; i < 16; i++) for (let j = 0; j < 22; j++) { const X = x + i * 8 + 4, Y = y + j * 6, c = j % 22 < 4 ? trim : j % 22 < 6 ? band : '#1c1d20'; a.pen(c, .95, 0, .75).line(2.4, [X - 3, Y], [X, Y + 4], [X + 3, Y]); } }
       if (custom) {
         for (const id of [...Object.keys(COVER), 'PT']) coverArt(a, theme, id);
@@ -384,11 +445,13 @@ function equip(gear, player) {
 }
 function gallery() {
   const set = Players.clubSets[selected.clubs], ball = Players.balls[selected.ball];
-  const themed = selected.covers !== 'match', style = Players.headcovers[selected.covers];
+  const theme = coverStyle(), themed = theme !== 'match', style = Players.headcovers[theme];
+  const bagBrand = teamBag(selected.bag) ? Players.headcovers[selected.bag] : set.name;
   return [
     selected.bag === 'titleistBlack' ? ['Bag', 'Titleist stand bag', 'Black · White script and piping'] :
-      ['Bag', set.name + ' stand bag', Players.bagStyles[selected.bag][0] + ' · ' + (themed ? style : 'Matching') + ' headcovers'],
-    ['Covers', (themed ? style : set.name) + ' headcovers', clubs === Golf.CLUBS ?
+      ['Bag', bagBrand + ' stand bag', (teamBag(selected.bag) ? set.name + ' ' + set.iron : Players.bagStyles[selected.bag][0])
+        + ' · ' + (selected.covers === 'match' ? 'Matching' : style) + ' headcovers'],
+    ['Covers', (themed ? style : set.name) + ' headcovers', clubs.some(c => c.id === '5W') ?
       'Driver, 5 wood, hybrids and putter' : clubs.some(c => c.id === '4i') ?
         'Driver, hybrid and putter' : 'Driver, 3 wood, 7 wood, 5 hybrid and putter'],
     ['Irons', set.name + ' ' + set.iron + (set.preset === 'david' ? ' (1994)' : ''), set.feel, '7i'],
@@ -479,5 +542,5 @@ function sample() {
   geo.setDrawRange(0, selected.covers === 'penguin' ? geo.index.count : sample.shell);
   return sample.mesh;
 }
-window.Bag = { build, sample, follow, get display() { return display(); }, inspect, equip, ballMap, get group() { return bag; }, get spot() { return spot; } };
+window.Bag = { build, sample, follow, teamBadge, teamBag, get display() { return display(); }, inspect, equip, ballMap, get group() { return bag; }, get spot() { return spot; } };
 })();

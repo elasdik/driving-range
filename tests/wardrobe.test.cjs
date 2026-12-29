@@ -20,7 +20,7 @@ const args = process.argv.slice(2), url = args.find(a => /:/.test(a)) || pathToF
         assert.equal(await active(), 'match');
         const count = () => p.evaluate(() => Bag.sample().geometry.drawRange.count);
         const shell = await count();
-        for (const style of ['penguin', 'wolfpack']) {
+        for (const style of ['penguin', 'panthers', 'packGolf', 'wolfpack']) {
           await v.pick('[data-cover=' + style + ']');
           assert.equal(await active(), style);
           assert.equal(await p.evaluate(() => Bag.sample().parent === GAME.stage && !GAME.matt.group.visible), true);

@@ -4,9 +4,12 @@
 (() => {
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rad = Math.PI / 180, { clamp, lerp, smoothstep: smooth } = THREE.MathUtils, COL = c => new THREE.Color(c), DATA = 'js/data/wardrobe.js', D2 = THREE.DoubleSide;
 const RED = '#cc0000', INK = '#141518', WHITE = '#ffffff', NAVY = '#15233f';
+const { blue: BLUE, silver: SILVER, black: BLACK } = Players.PANTHERS;
 
 /* ------------------------------------------------------------------ what there is */
-const LOGOS = { none: 'None', mono: 'Monogram', state: 'NC State', pack: 'Wolfpack', block: 'Block S', wolf: 'Wolf', title: 'Titleist', fsu: 'FSU', admirals: 'Admirals' }, TEAM = ['none', 'state', 'pack', 'block', 'wolf', 'title', 'fsu'];
+const LOGOS = { none: 'None', mono: 'Monogram', state: 'NC State', pack: 'Wolfpack', block: 'Block S', wolf: 'Wolf',
+  packGolf: 'NC State Golf', panthers: 'Panther', carolina: 'Panthers', title: 'Titleist', fsu: 'FSU', admirals: 'Admirals' };
+const TEAM = ['none', 'state', 'pack', 'block', 'wolf', 'packGolf', 'panthers', 'carolina', 'title', 'fsu'];
 const KINDS = {
   hat: { name: 'Hat', styles: { none: 'No hat', cap: 'Cap', visor: 'Visor', bucket: 'Bucket hat', beanie: 'Beanie' }, logos: [...TEAM, 'admirals'], two: { cap: 'Brim', visor: 'Brim', beanie: 'Fold' } },
   shirt: { name: 'Shirt', styles: { polo: 'Polo', zip: 'Quarter zip', tee: 'T-shirt' }, logos: ['none', 'mono', ...TEAM.slice(1)], two: { polo: 'Collar', zip: 'Collar and cuffs', tee: 'Neck' } },
@@ -15,20 +18,45 @@ const KINDS = {
   shoes: { name: 'Shoes', styles: {}, two: { '': 'Accents' } },
   glove: { name: 'Glove', styles: {} } };
 const CLASSIC = { hat: { k: 'none', c: RED, d: RED, l: 'block' }, shirt: { k: 'polo', c: WHITE, d: WHITE, l: 'mono' }, jacket: { k: 'none', c: INK, d: INK, l: 'none' }, legs: { k: 'shorts', c: NAVY, d: NAVY }, shoes: { c: WHITE, d: INK }, glove: { c: WHITE } };
-const SWATCH = [['Black', INK], ['White', WHITE], ['NC State red', RED], ['Navy', NAVY], ['Gray', '#8b8f94'], ['Khaki', '#b59f78'], ['Light blue', '#8db7dc'], ['Royal blue', '#1f4aa0'], ['Dark green', '#1d4a35'], ['FSU garnet', Players.FSU.garnet], ['FSU gold', Players.FSU.gold]];
+const SWATCH = [['Black', INK], ['White', WHITE], ['NC State red', RED], ['Panthers blue', BLUE], ['Panthers silver', SILVER], ['Navy', NAVY], ['Gray', '#8b8f94'], ['Khaki', '#b59f78'], ['Light blue', '#8db7dc'], ['Royal blue', '#1f4aa0'], ['Dark green', '#1d4a35'], ['FSU garnet', Players.FSU.garnet], ['FSU gold', Players.FSU.gold]];
 const LOOKS = [
   ['Classic', {}],
-  ['NC State game day', { hat: { k: 'cap', c: RED, d: RED, l: 'block' }, shirt: { k: 'polo', c: RED, d: RED, l: 'state' }, legs: { k: 'pants', c: INK, d: INK }, shoes: { c: WHITE, d: RED } }],
+  ['NC State game day', { hat: { k: 'cap', c: RED, d: RED, l: 'block' }, shirt: { k: 'polo', c: RED, d: RED, l: 'state' }, legs: { k: 'pants', c: INK, d: INK }, shoes: { c: WHITE, d: RED } }, 'packGolf'],
   ['Titleist tour', { hat: { k: 'cap', c: WHITE, d: WHITE, l: 'title' }, shirt: { k: 'polo', c: WHITE, d: INK, l: 'title' }, legs: { k: 'pants', c: INK, d: INK }, shoes: { c: WHITE, d: INK } }],
   ['Winter', { hat: { k: 'beanie', c: INK, d: INK, l: 'none' }, shirt: { k: 'zip', c: '#8b8f94', d: '#8b8f94', l: 'none' }, jacket: { k: 'puff', c: INK, d: INK, l: 'none' }, legs: { k: 'pants', c: INK, d: INK }, shoes: { c: INK, d: '#8b8f94' } }],
   ['Blue pants', { hat: { k: 'cap', c: NAVY, d: NAVY, l: 'title' }, shirt: { k: 'polo', c: WHITE, d: WHITE, l: 'mono' }, legs: { k: 'pants', c: '#24457c', d: '#24457c' }, shoes: { c: WHITE, d: NAVY } }],
-  ['Wolfpack fan', { hat: { k: 'beanie', c: RED, d: WHITE, l: 'none' }, shirt: { k: 'zip', c: WHITE, d: WHITE, l: 'none' }, jacket: { k: 'vest', c: RED, d: INK, l: 'block' }, legs: { k: 'jog', c: '#8b8f94', d: '#8b8f94' }, shoes: { c: RED, d: WHITE } }],
+  ['Wolfpack fan', { hat: { k: 'beanie', c: RED, d: WHITE, l: 'none' }, shirt: { k: 'zip', c: WHITE, d: WHITE, l: 'none' }, jacket: { k: 'vest', c: RED, d: INK, l: 'block' }, legs: { k: 'jog', c: '#8b8f94', d: '#8b8f94' }, shoes: { c: RED, d: WHITE } }, 'packGolf'],
   ['FSU game day', Players.fsuOutfit()],
   ['David’s sky blue', Players.davidOutfit()],
   ['John’s white polo', Players.johnOutfit()],
   ['Eddie at the coast', { hat: { k: 'cap', c: '#293342', d: INK, l: 'admirals' },
     shirt: { k: 'polo', c: WHITE, d: WHITE, l: 'none' },
-    legs: { k: 'shorts', c: NAVY }, shoes: { c: WHITE, d: WHITE } }]];
+    legs: { k: 'shorts', c: NAVY }, shoes: { c: WHITE, d: WHITE } }],
+  ['NC State Golf', {
+    hat: { k: 'cap', c: WHITE, d: RED, l: 'packGolf' }, shirt: { k: 'polo', c: INK, d: RED, l: 'packGolf' },
+    legs: { k: 'shorts', c: '#dadbdc' }, shoes: { c: WHITE, d: RED } }, 'packGolf'],
+  ['Wolfpack quarter zip', {
+    hat: { k: 'visor', c: INK, d: RED, l: 'pack' }, shirt: { k: 'zip', c: WHITE, d: RED, l: 'wolf' },
+    legs: { k: 'pants', c: '#55575c' }, shoes: { c: INK, d: WHITE }, glove: { c: INK } }, 'packGolf'],
+  ['NC State windbreaker', {
+    hat: { k: 'bucket', c: INK, l: 'block' }, shirt: { k: 'polo', c: WHITE, l: 'packGolf' },
+    jacket: { k: 'wind', c: RED, d: INK, l: 'packGolf' }, legs: { k: 'jog', c: INK, d: RED }, shoes: { c: INK, d: RED } }, 'packGolf'],
+  ['Wolfpack tee', {
+    hat: { k: 'cap', c: RED, d: INK, l: 'state' }, shirt: { k: 'tee', c: WHITE, d: INK, l: 'packGolf' },
+    legs: { k: 'shorts', c: RED }, shoes: { c: WHITE, d: INK } }, 'packGolf'],
+  ['Panthers home', {
+    hat: { k: 'cap', c: BLACK, d: BLUE, l: 'panthers' }, shirt: { k: 'polo', c: BLACK, d: BLUE, l: 'panthers' },
+    legs: { k: 'pants', c: SILVER }, shoes: { c: BLACK, d: BLUE }, glove: { c: SILVER } }, 'panthers'],
+  ['Panthers away', {
+    hat: { k: 'visor', c: WHITE, d: BLACK, l: 'carolina' }, shirt: { k: 'polo', c: WHITE, d: BLUE, l: 'panthers' },
+    legs: { k: 'shorts', c: BLACK }, shoes: { c: WHITE, d: BLUE } }, 'panthers'],
+  ['Panthers blue', {
+    hat: { k: 'cap', c: SILVER, d: BLACK, l: 'panthers' }, shirt: { k: 'tee', c: BLUE, d: BLACK, l: 'carolina' },
+    legs: { k: 'shorts', c: '#252930' }, shoes: { c: BLACK, d: SILVER }, glove: { c: BLACK } }, 'panthers'],
+  ['Panthers sideline', {
+    hat: { k: 'beanie', c: BLACK, d: BLUE, l: 'panthers' }, shirt: { k: 'zip', c: SILVER, d: BLACK, l: 'carolina' },
+    jacket: { k: 'vest', c: BLUE, d: BLACK, l: 'panthers' }, legs: { k: 'jog', c: BLACK, d: BLUE }, shoes: { c: WHITE, d: BLUE } }, 'panthers']
+];
 const HEX = /^#[0-9a-f]{6}$/i;
 /** a whole outfit from whatever was saved: unknown pieces, colours and logos fall back to his classic ones */
 function whole(o) {
@@ -97,7 +125,9 @@ function garment(matt, id) {
   if (cache[id]) return cache[id]; const D = window.WARDROBE_DATA, vest = id === 'vest', from = vest ? 'puff' : id, d = D.pieces[from], c = D.cuts[d.cut], [t, k, look] = LOOK[from], max = Golf.texMax;
   let P = { q: Uint32Array.from(u16(c.q)), src: u16(c.src), uv: Float32Array.from(u16(c.uv), x => x / 65535), arm: c.arm && u8(c.arm) }; { const j = u8(c.j), w = u8(c.w), n = P.src.length; P.J = new Uint8Array(n * 4); P.W = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) { const k = P.src[i >> 2] * 4 + i % 4; P.J[i] = j[k]; P.W[i] = w[k]; } } P.ns = P.src.reduce((a, b) => Math.max(a, b), 0) + 1; for (let i = 0; i < d.lvl; i++) P = finer(P);
   const low = i16(d.p); if (vest) { const at = u16(D.vest.i), v = i16(D.vest.p); at.forEach((s, i) => { for (let x = 0; x < 3; x++) low[s * 3 + x] = v[i * 3 + x]; }); } const N = normals(low, P.q, P.src, P.ns), n = P.src.length, p = new Float32Array(n * 3), nn = new Float32Array(n * 3); for (let v = 0; v < n; v++) for (let x = 0; x < 3; x++) { p[v * 3 + x] = low[P.src[v] * 3 + x]; nn[v * 3 + x] = N[P.src[v] * 3 + x]; }
-  const q = vest ? P.q.filter((_, i) => !P.arm[i >> 2]) : P.q, nmap = cache['n' + from] ??= Golf.tex(d.n, false, false, max), shade = cache['s' + from] ??= Golf.tex(d.s, true, false, max), out = { id, neck: d.neck, meshes: [], ready: [nmap.ready, shade.ready], hem: Infinity, end: { puff: .99, wind: .99, zip: .865, tee: .39, vest: 0 }[id] };
+  // The base arms already end under the polo. Keep all of them under the
+  // similarly short tee sleeves, including the triangles spanning the elbow.
+  const q = vest ? P.q.filter((_, i) => !P.arm[i >> 2]) : P.q, nmap = cache['n' + from] ??= Golf.tex(d.n, false, false, max), shade = cache['s' + from] ??= Golf.tex(d.s, true, false, max), out = { id, neck: d.neck, meshes: [], ready: [nmap.ready, shade.ready], hem: Infinity, end: { puff: .99, wind: .99, zip: .865, tee: 0, vest: 0 }[id] };
   for (let v = 1; v < low.length; v += 3) out.hem = Math.min(out.hem, low[v]);
   const main = threads(new THREE.MeshPhysicalMaterial({ map: shade, normalMap: nmap, side: D2, ...look }), t, d.m, k), add = (g, m, name) => { const o = new THREE.SkinnedMesh(g, m); o.name = 'wear-' + id + name; o.morphNames = []; o.bind(matt.mesh.skin.skeleton, new THREE.Matrix4()); o.frustumCulled = false; o.castShadow = o.receiveShadow = true; o.visible = false; o.full = g.index.array; matt.group.add(o); out.meshes.push(o); return o; };
   if (['tee', 'zip', 'wind'].includes(id)) matt.fabric(main);
@@ -129,6 +159,20 @@ const WOLF = { // head seen from the side, facing right: points on a 100 x 80 bo
 const poly = (g, pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
 /** what each mark looks like on cloth of this colour, [width : height, drawing]; the lines behind first */
 const MARK = {
+  packGolf: [1, g => Bag.teamBadge(g, 'packGolf', 128, 128, 244)],
+  panthers: [1, g => Bag.teamBadge(g, 'panthers', 128, 128, 246)],
+  carolina: [3.2, (g, c) => {
+    // Two lines of contrasting varsity type, sized for the visor as well as the tee.
+    const dark = lum(c) < .5;
+    g.textAlign = 'center'; g.lineJoin = 'round';
+    g.font = '900 72px Arial, sans-serif';
+    g.fillStyle = dark ? WHITE : BLACK;
+    g.fillText('C A R O L I N A', 410, 72, 564);
+    g.font = 'italic 900 184px Arial, sans-serif';
+    g.lineWidth = 21; g.strokeStyle = dark ? BLACK : BLUE; g.strokeText('PANTHERS', 403, 222, 761);
+    g.lineWidth = 10; g.strokeStyle = dark ? BLUE : WHITE; g.strokeText('PANTHERS', 403, 222, 761);
+    g.fillText('PANTHERS', 403, 222, 761);
+  }],
   admirals: [3.36, (g, c) => {
     g.fillStyle = lum(c) < .5 ? WHITE : NAVY;
     g.font = '900 182px Arial, sans-serif';
@@ -155,7 +199,7 @@ const marks = {};
 /** embroidery: the mark in slanting satin stitch, a little raised */
 function patch(id, cloth) {
   // Many different fabric colors use exactly the same embroidery.
-  const ink = id === 'fsu' || id === 'admirals' ? lum(cloth) < .5 : id === 'title' ? lum(cloth) > .62 : id === 'mono' ? lum(cloth) > .5 : team(cloth).join();
+  const ink = Bag.teamBag(id) ? 'fixed' : ['fsu','admirals','carolina'].includes(id) ? lum(cloth) < .5 : id === 'title' ? lum(cloth) > .62 : id === 'mono' ? lum(cloth) > .5 : team(cloth).join();
   const key = id + ink; if (marks[key]) return marks[key]; const [ratio, draw] = MARK[id], h = 256, w = Math.round(h * ratio), c = canvas(w, h, g => { draw(g, cloth); const d = g.getImageData(0, 0, w, h), a = d.data; for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) { const s = .86 + .14 * Math.abs(Math.sin((x * .55 + y * .95) * .62)) + ((x * 7 + y * 13) % 5) * .008; a[i] *= s; a[i + 1] *= s; a[i + 2] *= s; } g.putImageData(d, 0, 0); });
   const b = canvas(w, h, (g, W, H) => { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.filter = 'blur(1.2px)'; g.drawImage(c, 0, 0); const d = g.getImageData(0, 0, W, H), src = c.getContext('2d').getImageData(0, 0, W, H).data, a = d.data; for (let i = 0; i < a.length; i += 4) { const v = src[i + 3] / 255 * (190 + 60 * Math.abs(Math.sin(((i / 4 % W) * .55 + (i / 4 / W | 0) * .95) * .62))); a[i] = a[i + 1] = a[i + 2] = v; } g.putImageData(d, 0, 0); });
   const map = new THREE.CanvasTexture(c), bump = new THREE.CanvasTexture(b); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = bump.anisotropy = 8; return marks[key] = { map, bump, ratio };
@@ -220,6 +264,9 @@ function hat(matt, kind) {
     const rib = k => { const t = tile('ribbig').clone(); t.repeat.set(k, 6); t.needsUpdate = true; return t; }, knit = { roughness: .95, sheen: .6, sheenRoughness: .6, side: D2, normalScale: new THREE.Vector2(.9, .9) }; A = P({ ...knit, normalMap: rib(22) }); B = P({ ...knit, normalMap: rib(22) }); add(skinOf(rows, (u, v) => [u, v]), A); low = th => .034 * ((1 - Math.cos(th)) / 2) ** 1.2; // pulled down at the back
     const cuff = [[.006, .000], [-.010, .0006], [-.0125, .0040], [-.009, .0066], [.006, .0074], [.022, .0076], [.038, .0074], [.0445, .0062], [.0455, .0030], [.041, .0014]].map(([y, d]) => ring(th => { const h = y - low(th); return S.out(th, h, Math.max(base(th) - low(th) * .45, r(th, Math.max(h, -.048)) + .0065) + d + .001); })); front = add(skinOf(cuff, (u, v) => [u, v * .4]), B); line = -.010; inside = (th, y) => y < 0 ? Math.max(base(th) - low(th) * .45, r(th, Math.max(y, -.048)) + .0065) - .002 : body(th, Math.asin(clamp(y / Hh, 0, 1)) / (Math.PI / 2))[1] - .003; front.spot = { y: .018, w: { admirals: .084, fsu: .076, title: .072, state: .076, pack: .084, block: .032, wolf: .040 }, cloth: 'd' };
   }
+  const widths = front.spot.w;
+  widths.packGolf = widths.panthers = widths.block * 1.18;
+  widths.carolina = widths.pack;
   const out = cache['hat' + kind] = { g, A, B, front, inside, line, low, open }; front.at = { y: front.spot.y * Math.cos(TILT) + S.o.y - S.head.y }; matt.bones[matt.idx.head].add(g); g.visible = false; return out;
 }
 /** Hair under a hat: strands that never come out below it are left out, the rest are pressed flat where it covers them and spring back below its edge. null = as it grows */
@@ -346,10 +393,15 @@ async function putOn(matt, outfit, prep) {
     const d = set.get(id), thread = patch(id, cloth);
     d.material.map = thread.map; d.material.bumpMap = thread.bump;
     fresh.push(d); return d;
-  }, chest = { ...w.spot, x: w.spot.x }, size = { fsu: .092, state: .078, pack: .086, block: .042, wolf: .068, title: .082, mono: .043 };
+  }, chest = { ...w.spot, x: w.spot.x }, size = { packGolf: .062, panthers: .069, carolina: .097, fsu: .092, state: .078, pack: .086, block: .042, wolf: .068, title: .082, mono: .043 };
   if (h && o.hat.l !== 'none') { const c = o.hat[h.front.spot.cloth || 'c'], d = mark(h.front, o.hat.l, c, { x: 0, y: h.front.at.y, w: h.front.spot.w[o.hat.l], z: 0 }); d.hat = true; }
   if (top && o.jacket.l !== 'none') mark(top.main, o.jacket.l, o.jacket.c, { ...chest, y: chest.y + .004, w: size[o.jacket.l] });
-  if (!top && o.shirt.l !== 'none' && !(o.shirt.k === 'polo' && o.shirt.l === 'mono' && lum(o.shirt.c) > .5)) { const host = shirt ? shirt.main : M.shirt, big = o.shirt.k === 'tee' && o.shirt.l !== 'mono'; host.full ??= M.shirt.geometry.index.array; mark(host, o.shirt.l, o.shirt.c, big ? { x: 0, y: chest.y - .012, w: { fsu: .222, state: .235, pack: .25, block: .13, wolf: .165, title: .22 }[o.shirt.l] } : { ...chest, w: size[o.shirt.l] }); }
+  if (!top && o.shirt.l !== 'none' && !(o.shirt.k === 'polo' && o.shirt.l === 'mono' && lum(o.shirt.c) > .5)) {
+    const host = shirt ? shirt.main : M.shirt, big = o.shirt.k === 'tee' && o.shirt.l !== 'mono';
+    const tee = { packGolf: .168, panthers: .19, carolina: .264, fsu: .222, state: .235, pack: .25, block: .13, wolf: .165, title: .22 };
+    host.full ??= M.shirt.geometry.index.array;
+    mark(host, o.shirt.l, o.shirt.c, big ? { x: 0, y: chest.y - .012, w: tee[o.shirt.l] } : { ...chest, w: size[o.shirt.l] });
+  }
   if (prep) await prep([...fresh, ...used.flatMap(g => g.meshes), ...(h ? h.g.children : [])]);
   if (my !== wear.n) return;
   for (const m of wear.marks || []) m.visible = false;
@@ -378,6 +430,10 @@ const css = `#panel.mirror{width:100vw;height:100dvh;max-width:none;max-height:n
 .wear .glass small{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(16,35,27,.78);color:#fff;border-radius:6px;padding:4px 12px;font-size:14px;white-space:nowrap;pointer-events:none;transition:opacity .4s}.wear .glass.turned small{opacity:0}
 .wear .rail{background:var(--paper);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:14px;padding:22px 22px 0;overflow:hidden}.wear nav{display:flex;flex-wrap:wrap;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 -22px;padding:3px 22px}.wear nav button{flex:1 0 auto;padding:0 12px}
 #panelBody .wear button[aria-pressed=true]{background:var(--ball)}.wear .ways.covers{grid-template-columns:1fr}.wear .ways.covers button{min-height:44px}
+.wear .teamFilters{display:grid;grid-template-columns:.72fr 1fr 1fr;gap:5px}
+.wear .teamFilters button{display:flex;gap:6px;align-items:center;justify-content:center;padding:0 4px;font-size:16px}
+.wear .teamFilters canvas{width:24px;height:24px}
+@media(max-width:370px),(max-height:520px){.wear .teamFilters button{font-size:14px;gap:3px}.wear .teamFilters canvas{width:20px;height:20px}}
 .wear .opts{overflow:auto;overscroll-behavior:contain;display:grid;gap:16px;align-content:start;margin:0 -22px;padding:3px 22px 14px}.wear h3{font:600 16px/1.2 Barlow,sans-serif;margin:0 0 8px}.wear .ways{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}.wear .ways button{padding:0 10px;line-height:1.15}.wear .looks{grid-template-columns:1fr 1fr}.wear .looks button{min-height:56px;text-align:left;display:grid;align-content:center;gap:6px}.wear .looks i{display:flex;height:8px;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px rgba(16,35,27,.25)}.wear .looks i b{flex:1}
 .wear .cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}#panelBody .wear .cols button,.wear .cols label{min-height:44px;padding:0;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(16,35,27,.28);position:relative;overflow:hidden}#panelBody .wear .cols button{background:var(--c)}#panelBody .wear .cols [aria-pressed=true]{box-shadow:inset 0 0 0 1px rgba(16,35,27,.28),0 0 0 2px var(--paper),0 0 0 5px var(--green);overflow:visible}
 .wear .cols label{grid-column:span 2;display:grid;place-content:center;font-weight:600;font-size:15px;background:conic-gradient(from 90deg,#f2c9c4,#f4ecc2,#cfe8cb,#c6e4ec,#cfcdf0,#efc9e4,#f2c9c4);cursor:pointer}.wear .cols label:focus-within{outline:3px solid var(--green);outline-offset:2px}.wear .cols input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;padding:0;border:0}
@@ -463,6 +519,7 @@ function appearance(g) {
   return () => { revision++; hide(); };
 }
 function show(g) {
+  let filter = 'all';
   let tab = 'looks', o = whole(g.save.outfit), busy = 0; const TABS = [['looks', 'Outfits'], ['covers', 'Headcovers'], ...Object.keys(KINDS).map(k => [k, KINDS[k].name])];
   const hide = openMirror(g, TABS, 'looks', 'Wardrobe', '<button type="button" class="go" data-act="close">Done</button><button type="button" data-reset>Classic look</button>');
   const box = document.querySelector('.wear'), opts = box.querySelector('.opts');
@@ -490,9 +547,21 @@ function show(g) {
       const choices = Object.entries(Players.headcovers).map(([id, name]) =>
         btn('cover', id, name, id === g.gear.covers)).join('');
       opts.innerHTML = `<div class="ways covers">${choices}</div>
-        <p class="fine">Fits your driver, 5 wood, hybrids and putter. Your bag color stays the same.</p>
+        <p class="fine">Covers your woods, hybrids and putter. Choose Match bag to use the design from your bag.</p>
         <p role="status" class="fine"></p>`;
-    } else if (!K) opts.innerHTML = `<div class="ways looks">${LOOKS.map(([n, l], i) => { const f = whole(l), bar = [f.hat.k === 'none' ? null : f.hat.c, f.jacket.k === 'none' ? f.shirt.c : f.jacket.c, f.legs.c, f.shoes.c].filter(Boolean); return btn('look', i, `${n}<i>${bar.map(c => `<b style="background:${c}"></b>`).join('')}</i>`, same(l, o)); }).join('')}</div><p class="fine">Pick one to start with, then change any piece. Your outfit is kept on this device.</p>`;
+    } else if (!K) {
+      const filters = [['all', 'All'], ['packGolf', 'NC State'], ['panthers', 'Panthers']].map(([id, name]) =>
+        btn('team', id, (id === 'all' ? '' : '<canvas aria-hidden="true" width="96" height="96"></canvas>') + name, filter === id));
+      const looks = LOOKS.map(([n, l, team], i) => {
+        if (filter !== 'all' && team !== filter) return '';
+        const f = whole(l), bar = [f.hat.k === 'none' ? null : f.hat.c, f.jacket.k === 'none' ? f.shirt.c : f.jacket.c, f.legs.c, f.shoes.c].filter(Boolean);
+        return btn('look', i, `${n}<i>${bar.map(c => `<b style="background:${c}"></b>`).join('')}</i>`, same(l, o));
+      });
+      opts.innerHTML = `<div role="group" aria-label="Filter outfits" class="teamFilters">${filters.join('')}</div>
+        <div class="ways looks">${looks.join('')}</div><p class="fine">Pick an outfit, then change any piece. Your outfit is kept on this device.</p>`;
+      for (const icon of opts.querySelectorAll('[data-team] canvas'))
+        Bag.teamBadge(icon.getContext('2d'), icon.parentElement.dataset.team, 48, 48, 94);
+    }
     else { const names = Object.entries(K.styles), bare = p.k === 'none', second = K.two?.[p.k ?? '']; opts.innerHTML = (names.length ? `<div class="ways">${names.map(([k, n]) => btn('style', k, n, k === p.k)).join('')}</div>` : '') + (bare ? '' : colours('c', 'Color', p.c) + (K.logos ? `<div><h3>Logo</h3><div class="ways">${K.logos.map(k => btn('logo', k, LOGOS[k], k === p.l)).join('')}</div>${tab === 'shirt' && o.jacket.k !== 'none' && o.jacket.k !== 'vest' ? '<p class="fine">Under the jacket for now. Take the jacket off to see it.</p>' : ''}</div>` : '') + (second ? colours('d', second, p.d) : '')); }
     opts.scrollTop = draw.last === tab ? keep : 0; draw.last = tab;
   }
@@ -503,7 +572,10 @@ function show(g) {
         for (const button of opts.querySelectorAll('[data-cover]')) button.setAttribute('aria-pressed', button === b);
         opts.querySelector('[role=status]').textContent = '';
       } else opts.querySelector('[role=status]').textContent = 'Could not save this selection. Check your device storage.';
-    } else if (d.look) { o = whole(LOOKS[d.look][1]); draw(); put(); } else if ('reset' in d) { o = whole(null); draw(); put(); } else if (d.style) set('k', d.style); else if (d.logo) set('l', d.logo); else if (d.col) set(b.closest('[data-key]').dataset.key, d.col); });
+    } else if (d.team) {
+      filter = d.team; draw(); opts.scrollTop = 0;
+      opts.querySelector('[data-team][aria-pressed=true]').focus({ preventScroll:true });
+    } else if (d.look) { o = whole(LOOKS[d.look][1]); draw(); put(); } else if ('reset' in d) { filter = 'all'; o = whole(null); draw(); put(); } else if (d.style) set('k', d.style); else if (d.logo) set('l', d.logo); else if (d.col) set(b.closest('[data-key]').dataset.key, d.col); });
   box.addEventListener('input', e => { if (e.target.type !== 'color') return; e.stopPropagation(); const key = e.target.closest('[data-key]').dataset.key, p = o[tab], v = e.target.value; if (key === 'c' && p.d === p.c) p.d = v; p[key] = v; clearTimeout(show.t); show.t = setTimeout(put, 60); }); box.addEventListener('change', e => { if (e.target.type === 'color') { e.stopPropagation(); draw(); } });
   draw(); fetchFor(LOOKS[3][1]).catch(() => { }); // the clothes come in while he looks at the ready-made outfits
   return () => { showCover(false); hide(); };
