@@ -30,8 +30,11 @@ async function run(b, name, opts) {
   };
   const book = async () => { await ev(() => { document.getElementById('panel').close(); GAME.title(); }); await tap('#title [data-open=scores]'); await p.waitForSelector('#book'); };
 
-  /* ---- the title screen: five buttons, all of them on the screen */
-  await open(); assert.equal(await p.locator('#title .row [data-open=scores]').count(), 1); await ev(() => { const r = document.querySelector('#title .row'); if (r.children.length < 5) r.children[1].after(Object.assign(document.createElement('button'), { className: 'quiet', textContent: 'Wardrobe' })); });
+  // Measure the actual home screen. Wardrobe now opens under Players.
+  await open();
+  assert.equal(await p.locator('#title .row [data-open=scores]').count(), 1);
+  assert.equal(await p.locator('#title [data-open=players]').count(), 1);
+  assert.equal(await p.locator('#title #onlinePlay').count(), 1);
   const row = await p.$$eval('#title button, #title h1', a => a.map(e => { const q = e.getBoundingClientRect(); return [e.textContent.trim().slice(0, 14), q.left, q.top, q.right, q.bottom, e.tagName === 'H1' ? 44 : q.height]; })); for (const [t, l, top, r, bot, h] of row) assert.ok(l >= 0 && top >= 0 && r <= vp.width && bot <= vp.height && h >= 43.5, `${name}: ${t} is on the screen: ${[l, top, r, bot, h].map(Math.round)}`); await shot('1-title');
   await book(); assert.match(await text('#book'), /No rounds yet\. Finish every hole.*on this device, in this browser only/s); await fits('empty book'); await shot('2-empty');
 
