@@ -6,7 +6,7 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283
 /* ------------------------------------------------------------------ saved state */
 /** the season outside today, by the calendar */
 const nowSeason = (d = new Date()) => { const n = (d.getMonth() + 1) * 100 + d.getDate(); return n < 320 || n > 1220 ? 'winter' : n < 621 ? 'spring' : n < 922 ? 'summer' : 'fall'; };
-const KEY = 'lojko-range-v1', ROUNDS = 'lojko-rounds-v1', DEF = { v: 3, time: 'afternoon', weather: 'sunny', season: nowSeason(), seasonPick: false, leaves: .7, litter: .4, wet: 0, wetPick: false, wind: 'light', windDir: 'change', ...Players.controls(), asked: false, swings: 0, good: 0, quality: 'auto', greenSpeed: 0, broadcast: false, gallery: false, volume: .8, talk: true, course: 'pebble', nine: false, tees: {}, bests: {}, bag: {}, outfit: null };
+const KEY = 'lojko-range-v1', ROUNDS = 'lojko-rounds-v1', DEF = { v: 4, time: 'afternoon', weather: 'sunny', season: nowSeason(), seasonPick: false, leaves: .7, litter: .4, wet: 0, wetPick: false, wind: 'light', windDir: 'change', ...Players.controls(), asked: false, swings: 0, good: 0, quality: 'auto', greenSpeed: 0, broadcast: false, gallery: false, volume: .8, talk: true, course: 'pebble', nine: false, tees: {}, bests: {}, bag: {}, outfit: null };
 let homeControls = null, localConditions = null;
 const save = (() => {
   try {
@@ -15,7 +15,13 @@ const save = (() => {
     if (!(was.v >= 2)) Object.assign(s, { time: DEF.time, weather: DEF.weather, seasonPick: false });
     // Earlier saves wrote TV cuts on for everyone. Retire that default once,
     // leaving each golfer's explicit "Stay with golfer" preference intact.
-    if (!(was.v >= 3)) { s.broadcast = DEF.broadcast; s.v = DEF.v; }
+    if (!(was.v >= 3)) s.broadcast = DEF.broadcast;
+    // Before the back nine was added, every Pebble Beach best was for nine.
+    if (!(was.v >= 4) && s.bests?.pebble != null) {
+      s.bests['pebble-9'] = s.bests.pebble;
+      delete s.bests.pebble;
+    }
+    s.v = DEF.v;
     if (!s.seasonPick) s.season = DEF.season;
     if (s.wind === 'off') s.wind = 'calm';
     s.bag = Object.fromEntries(Object.entries(s.bag).filter(([id]) => Golf.CLUBS.some(c => c.id === id)));
@@ -443,7 +449,7 @@ window.startGame = async progress => {
     equip(homePlayer);
     $('turnBadge').hidden = true; histories = []; S.state = 'title'; S.mode = 'practice'; S.fw = S.celebrate = false; stopShow(); window.Commentary?.stop?.(); syncCommentator(); if (W !== rangeW) { const old = W; enter(rangeW); old.dispose(); if (W.season.key !== save.season) W.setSeason(save.season); else W.setLeaves(); setSky(); } Sound.scene?.('range'); Sound.surf?.(0); S.at.set(0, site.height(0, 0), 0); ball = null; S.hole = S.pin = null; grid?.hide();
     $('title').hidden = false; $('hud').hidden = true; W.ring(0, false); W.grid.visible = false; tn = 0; tg.setDrawRange(0, 0); guide.visible = false; ballM.visible = false; W.peg.visible = false; document.body.classList.remove('flying', 'course', 'putting', 'cheer'); snapCam = true; matt.group.visible = true; matt.setFooting?.(0, 0);
-    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play a course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '612 holes in the US, Canada and Norway.'}</span></button>`;
+    const going = Object.values(rounds).filter(begun), r = going.find(r => r.id === save.course) || going[0]; $('play').innerHTML = `<button><b>Play a course</b>${r ? `<em>On hole ${r.n}</em>` : ''}<span>${r ? `Carry on at ${esc(r.name)}, or start again.` : '621 holes in the US, Canada and Norway.'}</span></button>`;
     Boot.namePlayer(homePlayer.name);
     S.club = clubOf('7i'); matt.setClub(S.club); bag(true);
   }
@@ -652,6 +658,8 @@ window.startGame = async progress => {
     if (input.id === 'soloPlayer') { group.solo = input.value; return previewSolo(); }
     if (input.name === 'players') {
       group.count = +input.value;
+      const course = Course.list.find(c => c.id === $('courses').value);
+      if (course?.holes.length === 9) showRoundOptions(course);
       $('groupOptions').hidden = group.count === 1;
       $('soloProfile').hidden = group.count !== 1;
       previewSolo();
@@ -689,8 +697,17 @@ window.startGame = async progress => {
     const [x, z] = site.hole.tees[round.tee];
     return { x, z, lie: info.putting ? 'green' : 'tee' };
   }
+  const roundSize = (c, multi) => save.nine || (!multi && c.holes.length === 9) ? 9 : 18;
+  function showRoundOptions(c) {
+    const short = c.holes.length === 9;
+    const box = $('roundLength');
+    box.hidden = short && group.count === 1;
+    box.innerHTML = box.hidden ? '' : sel('s_nine', 'Round length', short ? 'New pin positions on the second lap' : '',
+      [[false, short ? '18 holes · twice around' : 'All 18 holes'], [true, short ? '9 holes' : 'Front nine only']], save.nine);
+    showTees(c);
+  }
   function showLength(c) {
-    const { holes } = Course.forTee(c, save.tees[c.id], save.nine ? 9 : c.holes.length);
+    const { holes } = Course.forTee(c, save.tees[c.id], roundSize(c, group.count > 1));
     $('courseLength').textContent = `${holes.length} holes · Par ${par(holes)}`;
     return holes;
   }
@@ -717,9 +734,9 @@ window.startGame = async progress => {
         <div id="courseInfo" aria-live="polite"></div>
       </div>
       <div id="continueRounds" hidden></div>
+      <div class="set" id="roundLength"></div>
       ${playerOptions()}
       <fieldset id="courseTees" class="pick tees"></fieldset>
-      <div class="set" id="roundLength"></div>
       <div class="set">${conditionRows()}</div>
       <footer><button data-act="start">Start</button><button data-act="close">Back</button></footer>`);
     hideGear = endSoloPreview;
@@ -742,9 +759,7 @@ window.startGame = async progress => {
       }
       save.course = c.id;
       $('courseInfo').innerHTML = `${c.place ? `<span>${esc(c.place)}</span>` : ''}<span id="courseLength"></span>${book.tag(c.id)}`;
-      $('roundLength').hidden = c.holes.length <= 9;
-      $('roundLength').innerHTML = c.holes.length > 9 ? sel('s_nine', 'Holes', '', [[false, `All ${c.holes.length}`], [true, 'Front nine only']], save.nine) : '';
-      showTees(c);
+      showRoundOptions(c);
       store();
 
       const r = begun(rounds[c.id]) ? rounds[c.id] : null;
@@ -894,7 +909,7 @@ window.startGame = async progress => {
     }
   }
   function onlineMenu() {
-    open(`<h2>Online round</h2><p>${esc(match.name)} · Hole ${S.hole.n} · Room ${network.code()}</p>
+    open(`<h2>Online round</h2><p>${esc(match.name)} · Hole ${S.hole.n} of ${round.count} · Room ${network.code()}</p>
       <p>Playing as ${esc(round.players[match.you].name)}. Resume on this browser within 24 hours of the last shot.</p>
       <footer><button class="go" data-act="close">Resume</button><button data-open="card">Scorecards</button>
       <button data-open="help">How to play</button><button data-act="title">Pause and quit</button>
@@ -912,7 +927,7 @@ window.startGame = async progress => {
     const id = save.course, c = Course.list.find(x => x.id === id), key = multi ? Multiplayer.slot(id) : id;
     Sound.start();
     if (fresh) {
-      const n = save.nine && c.holes.length > 9 ? 9 : c.holes.length;
+      const n = roundSize(c, multi);
       const base = { v: 1, id, name: c.short || c.name, count: n, tee: save.tees[id], n: 1, day: Math.random() * 1000 | 0 };
       rounds[key] = multi ? Multiplayer.create(base, group.names.slice(0, group.count), group.order)
         : { ...base, solo: group.solo, scores: Array(n).fill(null), putts: Array(n).fill(null) };
@@ -2198,7 +2213,7 @@ window.startGame = async progress => {
     if (a === 'replaceGroup') return ask(() => startRound(true));
     if (a === 'newround') {
       save.tees[round.id] = round.tee;
-      if (Course.list.find(c => c.id === round.id).holes.length > 9) save.nine = round.count === 9;
+      if (round.players || Course.list.find(c => c.id === round.id).holes.length > 9) save.nine = round.count === 9;
       return startRound(true);
     }
     if (a === 'continue' || a === 'resumeGroup') return ask(() => startRound(false, a === 'resumeGroup'));

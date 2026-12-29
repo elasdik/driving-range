@@ -9,7 +9,26 @@ const ahead = (p, L) => { let j = 1; while (j < L.length - 1 && (L[j][0] - p[0])
 const length = (p, L) => { let j = ahead(p, L), s = 0; for (let a = p; j < L.length; a = L[j++]) s += Math.hypot(L[j][0] - a[0], L[j][1] - a[1]); return s; };
 const onGreen = s => { const { cx, cz } = s.hole.green, out = []; for (let x = -25; x <= 25; x += .5) for (let z = -25; z <= 25; z += .5) if (s.type(cx + x, cz + z) === 'green') out.push([cx + x, cz + z]); return out; };
 
-test('cards: nine Pebble holes and eighteen at Gillespie', () => { const [p, g] = C.list; assert.deepEqual(p.holes.map(h => h.par), [4, 5, 4, 4, 3, 5, 3, 4, 4]); assert.equal(p.holes.length, 9); assert.equal(g.holes.length, 18); assert.deepEqual(g.tees.map(t => t.total), [6445, 6212, 5100, 5017]); for (const c of C.list) { assert.ok(c.credit.includes('OpenStreetMap')); assert.equal(new Set(c.holes.map(h => h.hcp)).size, c.holes.length); } });
+test('cards: 18 holes at Pebble Beach and Gillespie', () => { const [p, g] = C.list; assert.deepEqual(p.holes.map(h => h.par), [4, 5, 4, 4, 3, 5, 3, 4, 4, 4, 4, 3, 4, 5, 4, 4, 3, 5]); assert.deepEqual(p.tees.map(t => t.total), [6801, 6465, 6083, 5547, 5125]); assert.equal(C.forTee(p, "white", 9).holes.length, 9); assert.equal(g.holes.length, 18); assert.deepEqual(g.tees.map(t => t.total), [6445, 6212, 5100, 5017]); for (const c of C.list) { assert.ok(c.credit.includes('OpenStreetMap')); assert.equal(new Set(c.holes.map(h => h.hcp)).size, c.holes.length); } });
+test('two laps use separate hole numbers, handicaps and pins without changing a nine-hole course', async () => {
+  for (const id of ['cradle','tunnel']) {
+    const c = C.list.find(c => c.id === id);
+    const full = C.forTee(c, 'white', 18);
+    assert.equal(full.holes.length, 18);
+    assert.equal(new Set(full.holes.map(h => h.hcp)).size, 18);
+    for (let i=0; i<9; i++) {
+      const first = await C.load(id, i+1), repeat = await C.load(id, i+10);
+      assert.equal(first.hole.n, i+1);
+      assert.equal(repeat.hole.n, i+10);
+      assert.equal(repeat.hole.hcp, full.holes[i+9].hcp);
+      assert.deepEqual(full.holes[i+9].yards, full.holes[i].yards);
+      assert.strictEqual(repeat.H, first.H);
+      for (let day=0; day<4; day++) assert.notDeepEqual(first.pin(day+i+1), repeat.pin(day+i+10));
+    }
+    assert.deepEqual(C.forTee(c, 'white').holes, c.holes);
+    assert.equal(c.holes.length, 9);
+  }
+});
 test('Stadium and Lofoten have complete scorecards, playable tees and four distinct cups per hole', async () => {
   for (const [id, par, totals] of [
     ['sawgrass', 72, [7352, 6670, 6396, 6086, 5509, 5019]],
@@ -77,7 +96,7 @@ test('Beachwood has a complete par 72 course and all five scorecard tees', () =>
   assert.deepEqual(c.tees.map(t => [t.key, t.total]), [['blue', 6691], ['white', 6251], ['gold', 5878], ['black', 5251], ['red', 4836]]);
   for (const h of c.holes) assert.ok(fs.statSync(path.join(root, `js/data/course-beachwood-${h.n}.js`)).size < 450e3);
 });
-test('all nine Pebble holes are there and small', () => { for (let n = 1; n < 10; n++) assert.ok(fs.statSync(path.join(root, `js/data/course-pebble-${n}.js`)).size < 450e3); });
+test('all 18 Pebble holes are there and small', () => { for (let n = 1; n <= 18; n++) assert.ok(fs.statSync(path.join(root, `js/data/course-pebble-${n}.js`)).size < 450e3); });
 test('holes decode quickly', async () => { await each(async (s, h, c, id) => { require(path.join(root, `js/data/course-${C.dataKey(c.id, h.n)}.js`)); assert.equal(s.H.length, s.hw * s.hh, id); assert.equal(s.codes.length, s.tw * s.th, id); assert.ok(s.codes.every(v => v < 12), id); assert.ok(s.H.every(v => v > -20 && v < 160), id); assert.equal(s.hw, s.W / s.hres + 1); }); const t = performance.now(); delete require.cache[require.resolve(path.join(root, 'js/data/course-pebble-2.js'))]; delete require.cache[require.resolve('../js/course.js')]; await require('../js/course.js').load('pebble', 2); assert.ok(performance.now() - t < 500); });
 // tees that measure further from the card than the rest: oaks 17 falls between two real pads, crooked 5 has a pad that ends at the fence, pine 6 has a green moved back in 2025; crooked 13 red is simply 6 yards long
 const PADS = { 'oaks 17 yellow': .046, 'crooked 5 blue': .064, 'crooked 13 red': .05, 'pine 6 red': .044 };

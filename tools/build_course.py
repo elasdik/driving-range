@@ -10,7 +10,10 @@ E0, N1 = 593383, 4048382                       # north-west corner of dem.npy; u
 COL = ['blue', 'gold', 'white', 'green', 'red']
 # tee boxes that belong to each hole (end of the OSM id); the box and the spot in it are picked to match the card
 TEES = {1: '58460 58461 58458', 2: '57125 57126 57127 83178 57129', 3: '57131 57132 57133 57134 57135', 4: '57137 57138 57139 57140', 5: '53199 31460 31461 57141',
-        6: '65018 65017 48715', 7: '51387 51388', 8: '50763 50759 60714 60715', 9: '50764 50760 50766 40211'}
+        6: '65018 65017 48715', 7: '51387 51388', 8: '50763 50759 60714 60715', 9: '50764 50760 50766 40211',
+        10: '50019 50021 50017 50012', 11: '50010 50016 40207', 12: '50018 50015 red12',
+        13: '65025 65026 65027 40208', 14: '50761 10953 40212', 15: '72441 72438 72437 72436 red15',
+        16: '72440 72439 40214', 17: '58465 58457', 18: '58453 48720'}
 PIER = (1190, 1225, 1080, 1155)                # u0 u1 v0 v1: a pier is not a rock
 # ---------- shapes ----------
 _T = Transformer.from_crs(4326, 26910, always_xy=True)
@@ -36,7 +39,7 @@ for e in osm:
     t = e.get('tags', {}); g = t.get('golf', '')
     if e['type'] == 'node' or (e['type'] == 'way' and len(e.get('geometry') or []) < 2): continue
     if g == 'hole':
-        if 'dist:blue' in t and int(t['ref']) < 10: holes[int(t['ref'])] = (t, uv(e['geometry']))
+        if 'dist:blue' in t and int(t['ref']) in TEES: holes[int(t['ref'])] = (t, uv(e['geometry']))
         continue
     if g == 'cartpath' or t.get('highway') in WIDTH:
         if e['type'] == 'way': shapes['road'].append((uv(e['geometry']), 2.6 if g == 'cartpath' else WIDTH[t['highway']]))
@@ -53,6 +56,28 @@ for e in osm:
 # the map has no rough outline for the 4th: traced from the aerial (half-metre steps from u,v = 1000,700)
 shapes['rough'].append([('outer', np.array([(205, 545), (300, 572), (390, 595), (480, 618), (560, 630), (630, 640), (700, 680), (760, 712), (820, 765), (852, 795), (835, 825), (812, 850), (790, 850), (755, 835), (700, 822), (650, 812), (600, 785), (540, 758), (480, 728), (440, 703), (425, 680), (390, 665), (340, 645), (300, 628), (230, 608), (205, 600)]) / 2 + [1000, 700])])
 greens = [Polygon(r[0][1]) for r in shapes['green']]
+
+# The OSM extract lacks two forward pads. Place them at the card distance
+# on open grass, shifting the one on 15 clear of the trees along the line.
+for n, shift in [(12, 0), (15, -10)]:
+    tags, points = holes[n]
+    route = points.copy()
+    route[-1] = min(greens, key=lambda g: g.distance(Point(route[-1]))).centroid.coords[0]
+    line = LineString(route)
+    forward = (route[1] - route[0]) / np.linalg.norm(route[1] - route[0])
+    side = np.array([forward[1], -forward[0]])
+    center = np.array(line.interpolate(-int(tags['dist:red'].split()[0]) * YD).coords[0]) + side * shift
+    pad = center + np.array([[-3,-4], [3,-4], [3,4], [-3,4]]) @ np.stack([side, forward])
+    shapes['tee'].append([('outer', pad)])
+    teebox['red' + str(n)] = Polygon(pad)
+
+# Extend the short forward pad on 17 along the line to the green so the
+# 142-yard red and 148-yard green markers have their own teeing spots.
+direction = np.diff(holes[17][1], axis=0)[0]
+pad = np.array(teebox['58457'].exterior.coords)
+extended = Polygon(np.vstack([pad, pad + direction * 7 / np.linalg.norm(direction)])).convex_hull
+teebox['58457'] = extended
+shapes['tee'].append([('outer', np.array(extended.exterior.coords))])
 
 at = lambda a, u, v, o=1: nd.map_coordinates(a, [v - .5, u - .5], order=o, mode='nearest')
 
@@ -148,4 +173,4 @@ def far():
         lv.append(dict(e0=ce - half, n0=cn + half, res=px, w=w, h=w, q=step, H=second_diff(q), cw=cw, rgb=b64(np.diff(c, axis=1, prepend=0).astype(np.uint8).transpose(2, 0, 1)))); print(nm, len(lv[-1]['H']) // 1024, len(lv[-1]['rgb']) // 1024)
     f = f'{OUT}/js/data/course-pebble-far.js'; open(f, 'w', newline='\n').write("(globalThis.COURSE_DATA ??= {})['pebble-far'] = %s;\n" % json.dumps(dict(levels=lv), separators=(',', ':'))); print('far', os.path.getsize(f) // 1024, 'KB')
 
-for a in sys.argv[3:] or [*map(str, range(1, 10)), 'far']: far() if a == 'far' else build(int(a))
+for a in sys.argv[3:] or [*map(str, TEES), 'far']: far() if a == 'far' else build(int(a))

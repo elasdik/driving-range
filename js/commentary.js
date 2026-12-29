@@ -89,18 +89,22 @@ function pick(...pools) {
   used.set(hit.id, t); hit.clips.key = hit.id; return hit.clips;
 }
 const first = (...sets) => { for (const s of sets) { if (!s) continue; const u = pick(...[].concat(s)); if (u) return u; } return null; };
-const any = (p, alt) => OWN.includes(st.course) ? pick(here(p)) : first([here(p)], [alt]); // a course with no lines of its own uses the shared ones
+// Pebble's original greeting and sign-off describe a nine-hole round.
+const fullPebble = i => st.course === 'pebble' && i.holes === 18;
+const any = (p, alt, i) => fullPebble(i) ? pick(alt) :
+  OWN.includes(st.course) ? pick(here(p)) : first([here(p)], [alt]);
 const near = (v, list, tol) => { const b = list.reduce((a, x) => Math.abs(x - v) < Math.abs(a - v) ? x : a); return Math.abs(b - v) <= tol ? b : null; };
 const secs = l => l.reduce((s, c) => s + c[2] + .25, 0);
 
 /* ------------------------------------------------------------------ what to say for each event: returns clips, or null for silence */
 const RANGE = ['practice', 'target', 'ctp', 'drive'], isRange = i => i.mode ? i.mode === 'range' || RANGE.includes(i.mode) : st.mode !== 'course', here = p => `${st.course}.${p}`, holes = i => i.holes || (st.course === 'pebble' ? 9 : 18), sub = i => RANGE.includes(i.mode) ? i.mode : null;
 const EV = {
-  welcome(i) { st.mode = i.mode === 'course' || !i.mode && i.course ? 'course' : 'range'; st.start = env.now(); st.n = 0; st.intro = null; golfers.clear(); st.six = 0; return st.mode === 'range' ? pick('welcome.range') : any('welcome', 'any.welcome'); },
+  welcome(i) { st.mode = i.mode === 'course' || !i.mode && i.course ? 'course' : 'range'; st.start = env.now(); st.n = 0; st.intro = null; golfers.clear(); st.six = 0; return st.mode === 'range' ? pick('welcome.range') : any('welcome', 'any.welcome', i); },
   hole(i) { st.mode = 'course'; st.n = i.n; st.par = i.par; for (const p of golfers.values()) { p.putts = p.ob = 0; p.last = p.set = null; } const g = st.course === 'gillespie';
     // the Greensboro Six are told whole, once a round, with no joke beside it; if a swing cuts it short it is told once more at the next tee
     st.still = false; if (g && i.n >= 2 && st.six < 2) { const u = pick(here('six')); if (u) { st.six++; st.still = true; u.solemn = () => { st.six = 2; }; used.delete(u.key); return u; } }
-    const u = any('h' + i.n, 'hole.' + i.n); if (st.course === 'pebble') return u; const v = g && i.n > 9 && P(.35) ? pick(here('again')) : P(.65) && i.par ? pick(here('par' + i.par), 'tee.par' + i.par) : null; return [...(u || []), ...(v || [])]; },
+    if (st.course === 'pebble' && i.n <= 9) return pick(here('h' + i.n));
+    const u = any('h' + i.n, 'hole.' + i.n, i); const v = g && i.n > 9 && P(.35) ? pick(here('again')) : P(.65) && i.par ? pick(here('par' + i.par), 'tee.par' + i.par) : null; return [...(u || []), ...(v || [])]; },
   setup(i) {
     const range = isRange(i), m = sub(i), n = i.n || st.n, par = i.par || st.par, k = i.stroke, yd = i.yards, tee = i.lie === 'tee' || k === 1, full = i.stockCarry ?? BAG[i.club], lead = [], say = [];
     const player = shotHistory();
@@ -189,12 +193,12 @@ const EV = {
   },
   card(i) { // the scorecard is on screen and nobody is swinging: the score now and then, and room for the two of them to talk
     const t = i.toPar, h = i.holesPlayed, H = holes(i); if (!h || h >= H) return null; const score = () => t == null || t < -3 ? null : pick('par.' + Math.min(10, t));
-    if (h === 9) return [...(score() || []), ...(any('turn', 'any.turn') || [])];
+    if (h === 9) return [...(score() || []), ...(any('turn', 'any.turn', i) || [])];
     const say = h > 1 && P(h % 3 ? .3 : .9) ? [...(score() || [])] : []; if (say.length && P(.5) && t <= 1) say.push(...(pick('card.good') || []));
     const chat = !(st.course === 'gillespie' && st.six < 2) && P(.7) && secs(say) < 4 && pick(h >= H - 3 && 'banter.late*3', 'banter'), out = [...say, ...(chat || [])]; if (chat) out.retell = chat.key; return out; },
   end(i) {
     if (isRange(i)) return pick(i.best ? 'end.range.best' : 'end.range');
-    const t = i.toPar, k = st.course === 'gillespie' && st.n <= 9 ? 'end.nine' : t < 0 ? 'end.under' : t === 0 ? 'end.level' : t <= holes(i) ? 'end.good' : 'end.over', u = t == null ? null : any(k, 'any.' + k), s = t >= 1 && t <= 9 || t < -1 && t >= -3 ? pick('par.' + t) : null;
+    const t = i.toPar, k = st.course === 'gillespie' && st.n <= 9 ? 'end.nine' : t < 0 ? 'end.under' : t === 0 ? 'end.level' : t <= holes(i) ? 'end.good' : 'end.over', u = t == null ? null : any(k, 'any.' + k, i), s = t >= 1 && t <= 9 || t < -1 && t >= -3 ? pick('par.' + t) : null;
     return [...(u || []), ...(s || []), ...(i.best && pick('end.best') || []), ...(pick('bye', here('bye')) || [])];
   },
   idle() { return pick('idle', isRange({}) ? 'idle.range*2' : 'idle.course*2', !isRange({}) && (st.course !== 'pebble' || st.n >= 4) && here('idle*2')); } };
@@ -238,7 +242,7 @@ const api = {
     if (event !== 'hole' || greeting?.course !== st.course) greeting = null;
     if (event === 'welcome' || event === 'hole') {
       const range = event === 'welcome' && isRange({ mode: i.mode || (i.course ? 'course' : 'range') });
-      const need = introPack(range ? 'range' : st.course);
+      const need = event === 'welcome' && fullPebble(i) ? 'course' : introPack(range ? 'range' : st.course);
       // The course welcome precedes terrain loading. The hole event
       // starts the remaining audio once the flyover can actually play.
       if (range) preload('range');

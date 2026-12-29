@@ -126,7 +126,7 @@ function create({ open, close, esc, courseKit, roster, home, save, start, receiv
     // A shot may have been saved before the browser closed without receiving
     // its reply. Only resend it if the server is still on that exact turn.
     if (s.ticket.pending && s.ticket.pending.revision !== view.revision) delete s.ticket.pending;
-    s.ticket.label = courseName(game.id);
+    s.ticket.label = courseName(game.id) + ' · ' + game.count + ' holes';
     s.ticket.finished = game.phase === 'finished';
     remember(s.ticket);
     if (game.phase === 'lobby') lobby(s);
@@ -197,6 +197,10 @@ function create({ open, close, esc, courseKit, roster, home, save, start, receiv
     const c = Course.list.find(c => c.id === id);
     return c?.short || c?.name || id;
   }
+  function roundLength(id, count) {
+    const twice = count === 18 && Course.list.find(c => c.id === id)?.holes.length === 9;
+    return twice ? '18 holes · twice around' : count + ' holes';
+  }
   function closeRoom() {
     if (!current || current.view.seat !== 0) return;
     if (confirm('Close this room for every player? The round can’t be resumed.')) request(current, 'close');
@@ -204,7 +208,7 @@ function create({ open, close, esc, courseKit, roster, home, save, start, receiv
   function lobby(s) {
     const { game, seat } = s.view, code = s.ticket.code, host = seat === 0;
     open(`<h2>Online clubhouse</h2><div class="netPanel">
-      <p class="netCourse"><b>${esc(courseName(game.id))}</b> · ${game.count} holes · ${esc(game.tee)} tees</p>
+      <p class="netCourse"><b>${esc(courseName(game.id))}</b> · ${roundLength(game.id, game.count)} · ${esc(game.tee)} tees</p>
       <div class="netInvite"><small>ROOM CODE</small><strong id="roomCode">${pretty(code)}</strong>
         <button id="copyRoom">Copy invite link</button></div>
       <p>Share this code or link privately before teeing off. Once the round starts, only this group can play.</p>
@@ -247,7 +251,9 @@ function create({ open, close, esc, courseKit, roster, home, save, start, receiv
       <div class="netTabs"><button id="netHost">Host a round</button><button id="netJoin">Join a round</button></div>
       <div id="netConfig">
         <label>Course<select id="netCourse">${opts(courses,c=>courseName(c.id),save.course,c=>c.id)}</select></label>
-        <div class="netPair"><label>Tees<select id="netTee"></select></label><label>Holes<select id="netHoles"></select></label></div>
+        <div class="netPair"><label>Tees<select id="netTee"></select></label>
+          <label>Round length<select id="netHoles"><option value="18">18 holes</option><option value="9">9 holes</option></select></label></div>
+        <small id="netLaps" hidden>Twice around the nine with new pin positions on holes 10–18.</small>
         <small>Summer afternoon · Sunny · Light wind</small>
       </div>
       <label id="netEntry">Room code<input id="netCode" autocomplete="off" spellcheck="false" maxlength="18" placeholder="Enter the host’s code" value="${esc(invite)}"></label>
@@ -256,23 +262,28 @@ function create({ open, close, esc, courseKit, roster, home, save, start, receiv
       <footer><button class="go" id="netGo"></button><button data-act="close">Back</button></footer>`);
     let joining;
     const course = $('netCourse'), tee = $('netTee'), holes = $('netHoles'), go = $('netGo'), note = $('netNote');
+    function updateLength() {
+      go.textContent = joining ? 'Join room' : `Create ${holes.value}-hole room`;
+      $('netLaps').hidden = +holes.value !== 18 || courses.find(c => c.id === course.value).holes.length !== 9;
+    }
     function tab(join) {
       joining = join;
       $('netHost').setAttribute('aria-pressed', !join);
       $('netJoin').setAttribute('aria-pressed', join);
       $('netConfig').hidden = join;
       $('netEntry').hidden = !join;
-      go.textContent = join ? 'Join room' : 'Create room';
+      updateLength();
       note.textContent = '';
     }
     $('netHost').onclick = () => tab(false);
     $('netJoin').onclick = () => { tab(true); $('netCode').focus(); };
     tab(!!invite);
+    holes.onchange = updateLength;
     $('netPlayer').onchange = e => { $('netName').value = e.target.value.slice(0,24); };
     course.onchange = () => {
       const c = courses.find(c => c.id === course.value);
       tee.innerHTML = opts(c.tees,t=>t.name,save.tees[c.id] || 'white',t=>t.key);
-      holes.innerHTML = opts(c.holes.length > 9 ? [9,18] : [9],n=>n,save.nine ? 9 : c.holes.length);
+      updateLength();
     };
     course.onchange();
     let busy = false, retry;
@@ -294,8 +305,10 @@ function create({ open, close, esc, courseKit, roster, home, save, start, receiv
       note.textContent = 'Connecting…';
       try {
         const view = await send('rooms', data);
-        if (!Course.list.some(c => c.id === view.game.id)) throw Error('Update the game to load this course.');
-        ticket.label = courseName(view.game.id);
+        const layout = Course.list.find(c => c.id === view.game.id);
+        if (!layout || Course.forTee(layout, view.game.tee, view.game.count).holes.length !== view.game.count)
+          throw Error('Update the game to load this course.');
+        ticket.label = courseName(view.game.id) + ' · ' + view.game.count + ' holes';
         remember(ticket);
         if (here !== page || !go.isConnected || !$('panel').open) return title();
         const s = current = { ticket, failures:0 };

@@ -54,7 +54,17 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     assert.notEqual(await yards(), full);
     await p.selectOption('#s_nine', 'false');
     await p.fill('#courseSearch', 'pebble');
+    assert.match(await p.textContent('#courseLength'), /18 holes · Par 72/);
+    await p.selectOption('#s_nine', 'true');
+    assert.match(await p.textContent('#courseLength'), /9 holes · Par 36/);
+    await p.selectOption('#s_nine', 'false');
+    await p.fill('#courseSearch', 'cradle');
     assert.equal(await p.locator('#s_nine').count(), 0);
+    await tap('#playerCount [value="2"]');
+    assert.match(await p.textContent('#courseLength'), /18 holes · Par 54/);
+    assert.match(await p.textContent('#s_nine'), /twice around/);
+    await tap('#playerCount [value="1"]');
+    assert.match(await p.textContent('#courseLength'), /9 holes · Par 27/);
     await p.fill('#courseSearch', 'Beachwood Golf');
     assert.equal(await p.inputValue('.tees :checked'), 'blue');
     assert.equal(await yards(), full);
@@ -133,6 +143,7 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     assert.ok(await ev(() => document.getElementById('panel').scrollWidth <= innerWidth));
     await tap('[data-act=start]'); await skip(); await photo('small');
     assert.equal(await ev(() => GAME.round.order), 'hole');
+    assert.equal(await ev(() => GAME.round.count),18);
     await shot();
     assert.deepEqual((await current()).slice(0, 2), [0, 1]);
     await tap('#btnMenu'); await tap('[data-act=rehole]'); await tap('[data-restart]'); await skip();
@@ -147,6 +158,7 @@ const url = process.argv[2] || pathToFileURL(path.resolve(__dirname, '../index.h
     assert.match(await p.textContent('#panel'), /Anna wins/);
     assert.equal(await ev(() => Scores.parse(localStorage.getItem(Scores.KEY)).cards.length), 0);
     await tap('[data-record-player="1"]'); await tap('[data-record-player="3"]');
+    assert.deepEqual(await ev(() => Scores.parse(localStorage.getItem(Scores.KEY)).cards.map(c => c.holes.length)), [18,18]);
     assert.deepEqual(await ev(() => Scores.parse(localStorage.getItem(Scores.KEY)).cards.map(c => c.who).sort()), ['Bob', 'Dee']);
     await photo('finish');
     await tap('[data-act=title]'); await tap('#play button');

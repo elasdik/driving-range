@@ -32,8 +32,11 @@ const teeRow = (keys, values) => Object.fromEntries(keys.map(k => [k, values]));
 const pinehurstCredit = 'Pinehurst Resort scorecards. ' + ncCredit;
 const banffCredit = 'Fairmont Banff Springs scorecard. Map © OpenStreetMap contributors (ODbL). Natural Resources Canada, CanElevation MRDEM, Open Government Licence – Canada. Contains modified Copernicus Sentinel data (2025). Contours, tees and trees are approximate.';
 const COURSES = [
-  { id: 'pebble', name: 'Pebble Beach, front nine', short: 'Pebble Beach', place: 'Pebble Beach, California', note: 'The front nine, along Carmel Bay', far: true, credit: 'Course map © OpenStreetMap contributors. Elevation and imagery: USGS.', tees: ['blue', 'gold', 'white', 'green', 'red'],
-    card: [[4, 6, 378, 349, 337, 328, 310], [5, 10, 509, 491, 458, 428, 358], [4, 12, 397, 381, 340, 291, 285], [4, 16, 333, 308, 295, 251, 197], [3, 14, 189, 145, 134, 125, 111], [5, 2, 498, 490, 465, 457, 420], [3, 18, 107, 98, 94, 90, 87], [4, 4, 416, 388, 364, 354, 349], [4, 8, 483, 463, 436, 362, 350]] },
+  { id: 'pebble', name: 'Pebble Beach', place: 'Pebble Beach, California', note: 'Play along Carmel Bay to the par-five 18th.', far: true, credit: 'Course map © OpenStreetMap contributors. Elevation and imagery: USGS. Forward tee positions are approximate.', tees: ['blue', 'gold', 'white', 'green', 'red'],
+    card: [[4, 6, 378, 349, 337, 328, 310], [5, 10, 509, 491, 458, 428, 358], [4, 12, 397, 381, 340, 291, 285], [4, 16, 333, 308, 295, 251, 197], [3, 14, 189, 145, 134, 125, 111], [5, 2, 498, 490, 465, 457, 420], [3, 18, 107, 98, 94, 90, 87], [4, 4, 416, 388, 364, 354, 349], [4, 8, 483, 463, 436, 362, 350],
+      [4, 3, 444, 428, 408, 344, 338], [4, 9, 370, 349, 338, 303, 298], [3, 17, 202, 187, 176, 167, 126],
+      [4, 7, 401, 390, 370, 302, 295], [5, 1, 559, 545, 490, 452, 446], [4, 13, 392, 368, 338, 330, 247],
+      [4, 11, 400, 378, 368, 324, 312], [3, 15, 182, 176, 166, 148, 142], [5, 5, 541, 531, 506, 491, 454]] },
   { id: 'gillespie', name: 'Gillespie Golf Course', short: 'Gillespie', place: 'Greensboro, North Carolina', note: '18 holes on 9 greens: 10 to 18 replay 1 to 9 from other tees', credit: 'Course map © OpenStreetMap contributors. Elevation: NC Emergency Management / NC CGIA lidar via NOAA. Imagery: NC OneMap, USGS.', tees: ['blue', 'white', 'gold', 'red'],
     card: [[4, 17, 339, 315, 259, 254], [4, 5, 386, 372, 274, 270], [5, 3, 517, 506, 431, 423], [3, 15, 176, 164, 154, 149], [4, 11, 395, 383, 291, 282], [4, 13, 368, 360, 262, 260], [4, 7, 372, 359, 304, 301], [3, 9, 209, 192, 139, 135], [5, 1, 560, 542, 393, 389],
       [4, 14, 309, 301, 261, 257], [4, 12, 407, 375, 289, 285], [4, 4, 401, 390, 360, 355], [4, 18, 338, 320, 236, 231], [4, 8, 370, 362, 331, 326], [4, 10, 349, 342, 310, 305], [4, 6, 318, 311, 282, 278], [3, 16, 144, 138, 132, 129], [5, 2, 487, 480, 392, 388]] },
@@ -373,22 +376,32 @@ function once(key, buildSite) {
 // Two routes can share a physical hole. Cache its terrain once while the
 // scorecard, tee markers and round saves use the number on the selected route.
 const byId = new Map(list.map(c => [c.id, c]));
+// A second lap gets its own scores and pin draw. Rank each green in
+// difficulty order, then alternate odd/even stroke indexes across laps.
+const twoLaps = new Map();
+for (const course of list.filter(c => c.holes.length === 9)) {
+  const ranks = course.holes.map(h => h.hcp).sort((a, b) => a - b);
+  twoLaps.set(course.id, [0, 1].flatMap(lap => course.holes.map(h => ({
+    ...h, n: h.n + lap * 9, hcp: ranks.indexOf(h.hcp) * 2 + 1 + lap
+  }))));
+}
 function dataKey(id, n) {
   const c = byId.get(id);
+  if (twoLaps.has(id) && n > 9 && n <= 18) return id + '-' + (n - 9);
   return c?.offsets ? 'keithhills-' + (c.offsets[n > 9 ? 1 : 0] + (n - 1) % 9 + 1) : id + '-' + n;
 }
 async function load(id, n) {
   const site = await once(dataKey(id, n), build), route = byId.get(id);
   if (route?.putting) return { ...site, putting: true };
-  if (!route?.offsets) return site;
-  const { hcp, name } = route.holes[n - 1];
+  if (!route?.offsets && n === site.hole.n) return site;
+  const { hcp, name } = (twoLaps.get(id) || route.holes)[n - 1];
   return { ...site, id: id + '-' + n, hole: { ...site.hole, n, hcp, name } };
 }
 // Tournament and forward tees can change par and handicap as well as length.
 // Keep the shared course and the cached terrain immutable between rounds.
 function forTee(course, tee, count = course.holes.length) {
   const pars = course.parByTee?.[tee], ranks = course.hcpByTee?.[tee];
-  const holes = course.holes.slice(0, count);
+  const holes = (count === 18 && twoLaps.get(course.id) || course.holes).slice(0, count);
   return { ...course, holes: pars || ranks ? holes.map((h, i) => ({
     ...h, par: pars?.[i] ?? h.par, hcp: ranks?.[i] ?? h.hcp
   })) : holes };

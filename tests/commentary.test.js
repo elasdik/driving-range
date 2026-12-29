@@ -183,6 +183,20 @@ else {
       reset(s); await round(rng(s), 'bryan'); const b = spoken().map(e => e.text).join(' '); assert.ok(!SEA.test(b) && !/gillespie|greensboro/i.test(b), b.match(new RegExp('.{30}(' + SEA.source + '|gillespie|greensboro).{30}', 'i'))?.[0]); }
   });
   test('the Greensboro Six are told whole: cut short, they are told again', async () => { reset(1); await hear('welcome', { mode: 'course', course: 'gillespie' }); C.say('hole', { n: 2, par: 4 }); await wait(3000); C.say('setup', { club: 'D', lie: 'tee', stroke: 1, par: 4 }); await wait(500); assert.ok(C.busy && !spoken().at(-1).cut); C.say('swing'); await wait(9000); const l = await hear('hole', { n: 3, par: 3 }, 20000); assert.equal(l.length, 3); assert.ok(l.every(e => !e.cut)); assert.ok((await hear('hole', { n: 4, par: 4 }, 20000)).every(e => !/Black golfers/.test(e.text))); });
+  test('Pebble Beach full rounds announce the turn, back nine and full finish', async () => {
+    const round = { course:'pebble', mode:'course', holes:18 };
+    for (let s=1; s<=10; s++) {
+      reset(s);
+      const speak = async (event, data={}) => (await hear(event, {...round,...data}, 14000)).map(e=>e.text).join(' ');
+      const welcome = await speak('welcome');
+      assert.ok(welcome && !/nine holes/i.test(welcome), welcome);
+      assert.match(await speak('card',{holesPlayed:9,toPar:0}), /halfway|front nine/i);
+      assert.match(await speak('hole',{n:10,par:4}), /tenth/i);
+      assert.match(await speak('hole',{n:18,par:5}), /eighteenth/i);
+      const end = await speak('end',{toPar:0});
+      assert.ok(end && !/nine/i.test(end), end);
+    }
+  });
   test('nine holes at Gillespie are not called eighteen', async () => { for (let s = 1; s < 20; s++) { reset(s); await hear('welcome', { mode: 'course', course: 'gillespie' }); await hear('hole', { n: 9, par: 4 }, 20000); assert.ok((await hear('end', { toPar: 4 }, 20000)).every(e => !/eighteen/.test(e.text))); } });
   test('a hurried start still gets a welcome, the hole and the first tee', async () => { for (let s = 1; s < 20; s++) { reset(s); C.say('welcome', { mode: 'course', course: 'pebble' }); await wait(200); C.say('hole', { n: 1, par: 4 }); await wait(3500); C.say('setup', { club: 'D', yards: 376, lie: 'tee', stroke: 1, par: 4, n: 1, mode: 'course' }); await wait(25000); const t = spoken().map(e => e.text).join(' '); assert.match(t, /Pebble Beach/); assert.match(t, /bends to the right|Short of the corner/); assert.match(t, /first tee|first shot/); } });
   test('a holed shot is left to the score', async () => { reset(3); await hear('welcome', { mode: 'course', course: 'pebble' }); await hear('hole', { n: 7, par: 3 }); assert.equal((await hear('result', { quality: 'great', club: 'PW', toPin_m: 0, lie: 'green', mode: 'course', yards: 106 })).length, 0); });

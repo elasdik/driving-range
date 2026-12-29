@@ -1,4 +1,5 @@
 // Run against the game files and a local Worker. An explicit URL tests a release.
+// FULL=1 continues through the 18th with short putts after the first hole.
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -19,7 +20,8 @@ async function session(browser, phone) {
   p.on('console', m => { if (m.type()==='error' && /Error:|shader|WebGL/i.test(m.text())) console.error(m.text().slice(0,200)); });
   await p.addInitScript(() => {
     if (!localStorage.getItem('lojko-range-v1')) localStorage.setItem('lojko-range-v1',JSON.stringify({
-      v:3, quality:'low', asked:true, talk:false, season:'winter', seasonPick:true, weather:'rain', wind:'calm'
+      v:3, quality:'low', asked:true, talk:false, season:'winter', seasonPick:true, weather:'rain', wind:'calm',
+      nine:true, bests:{pebble:39}
     }));
   });
   if (!live) {
@@ -69,6 +71,49 @@ async function watch(p) {
   assert.equal(await p.textContent('#replayTV strong'),'Online');
   await p.click('#replayStop');
 }
+async function finishRound(a,b) {
+  const both = f => Promise.all([a,b].map(f));
+  const score = p => p.evaluate(() => GAME.round.players.map(({scores,putts}) => [scores,putts]));
+  for (let n=2;n<=18;n++) {
+    await both(async p => {
+      assert.equal(await p.evaluate(() => GAME.S.hole.n),n);
+      assert.equal(await p.evaluate(() => GAME.round.count),18);
+    });
+    if (n===10 || n===18) await shot(a,'online-tee-'+n);
+    await Promise.all([swing(a,true),watch(b)]);
+    await both(p => p.waitForFunction(() => GAME.S.state==='address' && GAME.seat===1));
+    await Promise.all([swing(b,true),watch(a)]);
+    await both(p => p.waitForSelector(n===18 ? '[data-record-player]' : '[data-act=nexthole]'));
+    const [host,guest] = await both(score);
+    assert.deepEqual(host,guest);
+    for (const [scores,putts] of host) {
+      assert.equal(scores.length,18);
+      assert.equal(scores.filter(x=>x!=null).length,n);
+      assert.equal(putts[n-1],1);
+    }
+    if (n===9 || n===18) {
+      await both(async p => {
+        await p.click('.playerCards summary >> nth=0');
+        assert.equal(await p.locator('.playerCards details[open] .sc-card').count(),2);
+        if (n===9) assert.equal(await p.textContent('[data-act=nexthole]'),'Hole 10');
+        else assert.equal(await p.textContent('#panel h2'),'Round complete');
+      });
+      await shot(a,'online-card-'+n);
+      console.log('Matching cards through hole',n);
+    }
+    if (n===18) break;
+    await both(async p => {
+      if (p===b && n===9) {
+        await p.reload(); await ready(p); await p.click('#onlinePlay');
+        await p.click('[data-resume-room="0"]');
+      } else await p.click('[data-act=nexthole]');
+      await enter(p);
+    });
+  }
+  await b.click('[data-record-player="1"]');
+  assert.equal(await b.evaluate(()=>Scores.parse(localStorage.getItem(Scores.KEY)).cards[0].holes.length),18);
+  await both(p=>p.click('[data-act=title]'));
+}
 async function run(browser,a,b) {
   await a.goto(url);
   await ready(a);
@@ -86,7 +131,16 @@ async function run(browser,a,b) {
   }
   await a.click('#onlinePlay');
   await a.selectOption('#netPlayer','John Lojko');
+  assert.equal(await a.inputValue('#netHoles'),'18');
+  assert.deepEqual(await a.evaluate(()=>GAME.save.bests),{'pebble-9':39});
+  await a.selectOption('#netHoles','9');
+  await a.selectOption('#netCourse','cradle');
+  assert.equal(await a.inputValue('#netHoles'),'9');
+  await a.selectOption('#netHoles','18');
+  assert.ok(await a.isVisible('#netLaps'));
   await a.selectOption('#netCourse','pebble');
+  assert.ok(await a.isHidden('#netLaps'));
+  assert.equal(await a.inputValue('#netHoles'),'18');
   await a.fill('#netName','Host');
   await shot(a,'online-setup');
   await a.click('#netGo');
@@ -102,6 +156,7 @@ async function run(browser,a,b) {
   await shot(b,'online-join');
   await b.click('#netGo');
   await b.waitForSelector('#roomCode');
+  for (const p of [a,b]) assert.match(await p.textContent('.netCourse'),/Pebble Beach · 18 holes/);
   await a.waitForSelector('#onlineStart:enabled');
   await shot(b,'online-lobby');
   await a.click('#onlineStart');
@@ -161,10 +216,15 @@ async function run(browser,a,b) {
   console.log('Rejoin, putts and shared scorecards passed');
   await Promise.all([a,b].map(async p=>{await p.click('[data-act=nexthole]');await enter(p);}));
   assert.equal(await b.evaluate(()=>GAME.S.hole.n),2);
-  await a.click('#btnMenu'); a.once('dialog',d=>d.accept()); await a.click('#closeMatch');
+  if (process.env.FULL) await finishRound(a,b);
+  else {
+    await a.click('#btnMenu'); a.once('dialog',d=>d.accept()); await a.click('#closeMatch');
+    await Promise.all([a,b].map(async p=>{
+      await p.waitForSelector('#panel [data-open=online]');
+      await p.click('#panel [data-act=close]');
+    }));
+  }
   await Promise.all([a,b].map(async p=>{
-    await p.waitForSelector('#panel [data-open=online]');
-    await p.click('#panel [data-act=close]');
     assert.deepEqual(await p.evaluate(()=>[GAME.save.season,GAME.save.weather,GAME.save.wind,Object.keys(GAME.rounds).length]),['winter','rain','calm',0]);
   }));
   assert.deepEqual(b.events,[]);
@@ -190,5 +250,17 @@ async function run(browser,a,b) {
       console.error(await p.evaluate(()=>[window.GAME?.S.state,window.GAME?.seat,document.querySelector('#panel h2')?.textContent,document.querySelector('#netNote')?.textContent,document.querySelector('#onlineStatus')?.textContent,document.hidden]).catch(()=>null));
     }
     throw e;
-  } finally { await browser.close(); }
+  } finally {
+    // The final score screen has no Close button. Only remove this test
+    // context's freshly created room, even if a check failed mid-round.
+    if (process.env.FULL) await a.evaluate(async service => {
+      const ticket = JSON.parse(localStorage.getItem('lojko-rooms-v1')||'[]')[0];
+      if (!ticket) return;
+      const {code,token} = ticket;
+      const r = await fetch(service+'/rooms',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'close',code,token})});
+      if (![204,404].includes(r.status)) throw Error('Could not close test room');
+    },service);
+    await browser.close();
+  }
 })().catch(e=>{console.error(e);process.exitCode=1;});
