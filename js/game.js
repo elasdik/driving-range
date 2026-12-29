@@ -383,7 +383,7 @@ window.startGame = async progress => {
 
   const bag = title => Bag.follow({ matt, site, at: S.at, aim: S.aim, club: S.club.id, putt: onCourse() && putting(), narrow: portrait, title }); // his golf bag, behind him or off the green (js/bag.js)
   function place(aimOnly = false) { // stand Matt to the ball for the current club and aim
-    const tee = S.lie === 'tee', o = S.at, g = matt.group; matt.setClub(S.club, tee); g.rotation.y = Math.PI / 2 - S.aim * rad; const b = V(matt.ball.x, 0, matt.ball.z).applyAxisAngle(UP, g.rotation.y); g.position.set(o.x - b.x, o.y, o.z - b.z); g.visible = true;
+    const tee = S.lie === 'tee', o = S.at, g = matt.group; matt.setClub(S.club, tee); g.rotation.set(0, Math.PI / 2 - S.aim * rad, 0); const b = V(matt.ball.x, 0, matt.ball.z).applyAxisAngle(UP, g.rotation.y); g.position.set(o.x - b.x, o.y, o.z - b.z); g.visible = true;
     const f = matt.feet?.(); if (f) { const dy = p => { const q = V(p[0], 0, p[1]).applyAxisAngle(UP, g.rotation.y).add(g.position); return site.height(q.x, q.z) - o.y; }; matt.setFooting(dy(f.L), dy(f.R)); } bag();
     const peg = tee && matt.tee > 0; W.peg.visible = peg; W.peg.position.set(o.x, o.y + matt.tee - .034, o.z); ballM.position.set(o.x, o.y + (tee ? matt.ball.y : Phys.R * (1 - (S.buried || 0) * .72)), o.z); ballM.scale.setScalar(1); ballM.visible = true; matt.group.updateMatrixWorld(true);
     clearTimeout(place.t);
@@ -1395,12 +1395,14 @@ window.startGame = async progress => {
   }
   function snapshotGolfer() {
     const { spec, foot, onTee, group, back, smile, blinkV } = matt;
-    return { spec, foot, onTee, back, smile, blinkV, p: group.position.clone(), q: group.quaternion.clone() };
+    // Past 90 degrees a quaternion round trip can leave half turns on X and Z.
+    // Preserve the original heading used by the stance, bag and gaze.
+    return { spec, foot, onTee, back, smile, blinkV, p: group.position.clone(), yaw: group.rotation.y };
   }
   function positionGolfer(g) {
     matt.setClub(g.spec, g.onTee);
     if (g.foot.on) matt.setFooting(g.foot.L, g.foot.R);
-    matt.group.position.copy(g.p); matt.group.quaternion.copy(g.q);
+    matt.group.position.copy(g.p); matt.group.rotation.set(0, g.yaw, 0);
     matt.back = g.back; matt.smile = g.smile; matt.blinkV = g.blinkV;
   }
   function startReplay() {
@@ -1595,11 +1597,45 @@ window.startGame = async progress => {
     ready();
   }
   function summary() {
-    const m = S.mode, n = S.shots.length; let val, txt, extra = ''; const old = save.bests[m];
-    if (m === 'target') { val = S.score; txt = val + ' pts'; if (val > (old ?? -1)) save.bests[m] = val; extra = `<table><tr><th>Ball</th><th>Club</th><th>From flag</th><th>Points</th></tr>${S.shots.map((s, i) => `<tr><td>${i + 1}</td><td>${s.club.name}</td><td>${s.lie === 'water' ? 'Pond' : U.close(s.pin)}</td><td>${s.points}</td></tr>`).join('')}</table>`; }
-    if (m === 'ctp') { const v = S.shots.map(s => s.ctp).filter(x => x != null); val = v.length ? Math.min(...v) : null; txt = val == null ? 'No ball dry' : U.close(val); if (val != null && val < (old ?? 1e9)) save.bests[m] = val; const win = val != null && val < FIELD[0][1], rows = [...FIELD, ...(val != null ? [['Matt Lojko', val]] : [])].sort((a, b) => a[1] - b[1]); extra = (win ? '<div class="envelope"><div>CTP #6<br>$20<br>Matt Lojko</div></div>' : '') + `<table><tr><th>Closest to the pin, hole 6</th><th>Distance</th></tr>${rows.map(r => `<tr class="${r[0] === 'Matt Lojko' ? 'me' : ''}"><td>${r[0]}</td><td>${U.close(r[1])}</td></tr>`).join('')}</table>`; if (win) Sound.clap(1.3); }
-    if (m === 'drive') { val = Math.max(0, ...S.shots.map(s => s.drive || 0)); txt = val ? `${U.n(val)} ${U.u()}` : 'None in the grid'; if (val > (old ?? 0)) save.bests[m] = val; extra = `<table><tr><th>Ball</th><th>Ball speed</th><th>Carry</th><th>Total</th></tr>${S.shots.map((s, i) => `<tr><td>${i + 1}</td><td>${Math.round(s.ballSpeed)} mph</td><td>${U.n(s.carryYd)}</td><td>${s.drive ? U.n(s.total) : 'Out'}</td></tr>`).join('')}</table>`; }
-    store(); const rec = save.bests[m] !== old && val != null && old != null; open(`<h2>${MODES[m].name}</h2><div class="result">${txt}</div>${rec ? '<p>New personal best.</p>' : ''}${extra}<footer><button class="go" data-act="again">Play again</button><button data-act="title">Main menu</button></footer>`, true);
+    const m = S.mode;
+    let val, txt, extra;
+    if (m === 'target') {
+      val = S.score;
+      txt = MODES[m].best(val);
+      extra = `<table><tr><th>Ball</th><th>Club</th><th>From flag</th><th>Points</th></tr>${S.shots.map((s, i) => `<tr><td>${i + 1}</td><td>${s.club.name}</td><td>${s.lie === 'water' ? 'Pond' : U.close(s.pin)}</td><td>${s.points}</td></tr>`).join('')}</table>`;
+    }
+    if (m === 'ctp') {
+      const dry = S.shots.map(s => s.ctp).filter(x => x != null);
+      val = dry.length ? Math.min(...dry) : null;
+      txt = val == null ? 'No ball dry' : U.close(val);
+      const win = val != null && val < FIELD[0][1], me = [golfer.name, val];
+      const rows = val == null ? FIELD : [...FIELD, me].sort((a, b) => a[1] - b[1]);
+      extra = (win ? `<div class="envelope"><div>CTP #6<br>$20<br>${esc(golfer.name)}</div></div>` : '') +
+        `<table><tr><th>Closest to the pin, hole 6</th><th>Distance</th></tr>${rows.map(r =>
+          `<tr class="${r === me ? 'me' : ''}"><td>${esc(r[0])}</td><td>${U.close(r[1])}</td></tr>`).join('')}</table>`;
+      if (win) Sound.clap(1.3);
+    }
+    if (m === 'drive') {
+      val = Math.max(0, ...S.shots.map(s => s.drive || 0));
+      txt = val ? MODES[m].best(val) : 'None in the grid';
+      extra = `<table><tr><th>Ball</th><th>Ball speed</th><th>Carry</th><th>Total</th></tr>${S.shots.map((s, i) => `<tr><td>${i + 1}</td><td>${Math.round(s.ballSpeed)} mph</td><td>${U.n(s.carryYd)}</td><td>${s.drive ? U.n(s.total) : 'Out'}</td></tr>`).join('')}</table>`;
+    }
+    // Older saves have a device record with no golfer attached.
+    const improves = best => {
+      if (val == null || (m === 'drive' && !val)) return false;
+      return best == null || (m === 'ctp' ? val < best : val > best);
+    };
+    const old = golfer.stats.challengeBests?.[m], improved = improves(old);
+    if (improved) {
+      (golfer.stats.challengeBests ??= {})[m] = val;
+      roster.persist();
+    }
+    if (improves(save.bests[m])) {
+      save.bests[m] = val;
+      store();
+    }
+    const rec = improved && old != null;
+    open(`<h2>${MODES[m].name}</h2><div class="result">${txt}</div>${rec ? '<p>New personal best.</p>' : ''}${extra}<footer><button class="go" data-act="again">Play again</button><button data-act="title">Main menu</button></footer>`, true);
   }
 
   /* ---------------------------------------------------------------- input */
@@ -1877,16 +1913,48 @@ window.startGame = async progress => {
   function practice() {
     const people = roster.list.map((p, i) => `<option value="${i}" ${p === homePlayer ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
     const modes = Object.entries(MODES).map(([k, m]) =>
-      `<button data-mode="${k}"><b>${k === 'practice' ? 'Driving range' : m.name}</b>${m.best ? `<em>${m.best(save.bests[k])}</em>` : ''}<span>${m.text}</span></button>`).join('');
+      `<button data-mode="${k}"><b>${k === 'practice' ? 'Driving range' : m.name}</b>${m.best ? '<em></em>' : ''}<span>${m.text}</span></button>`).join('');
+    const pin = save.bests.ctp;
+    const unclaimed = pin != null && !roster.list.some(p => p.stats.challengeBests?.ctp === pin);
     open(`<h2>Practice</h2><label class="practiceWho">Player <select id="practicePlayer">${people}</select></label>
       <nav id="modes" aria-label="Practice modes">${modes}</nav>
+      ${unclaimed ? `<details id="oldPin"><summary>Who finished ${U.close(pin)} from the pin?</summary>
+        <p>Only the distance was saved. Select the golfer above to give them credit.</p>
+        <button id="creditPin"></button></details>` : ''}
       <p id="practiceStatus" role="status" hidden></p><footer><button data-act="close">Back</button></footer>`);
-    $('practicePlayer').onchange = e => selectHome(roster.list[+e.target.value]);
+    const selected = () => roster.list[+$('practicePlayer').value];
+    function showBests() {
+      const p = selected();
+      for (const button of $('modes').children) {
+        const key = button.dataset.mode, mode = MODES[key];
+        if (!mode.best) continue;
+        const best = p.stats.challengeBests?.[key], record = save.bests[key];
+        button.querySelector('em').textContent = mode.best(best);
+        button.querySelector('span').textContent = mode.text +
+          (record != null && record !== best ? ` Device best · ${mode.best(record)}` : '');
+      }
+      if ($('creditPin')) $('creditPin').textContent = `Credit to ${p.name}`;
+    }
+    showBests();
+    $('practicePlayer').onchange = () => { showBests(); selectHome(selected()); };
+    if (unclaimed) $('creditPin').onclick = () => {
+      const p = selected(), previous = p.stats.challengeBests;
+      p.stats.challengeBests = { ...previous, ctp: pin };
+      if (!roster.persist()) {
+        p.stats.challengeBests = previous;
+        $('practiceStatus').hidden = false;
+        $('practiceStatus').textContent = 'Couldn’t save this record in this browser. Try again.';
+        return;
+      }
+      $('practiceStatus').hidden = true;
+      $('oldPin').remove();
+      showBests();
+    };
     $('modes').onclick = async e => {
       const button = e.target.closest('[data-mode]');
       if (!button || button.disabled) return;
-      const p = roster.list[+$('practicePlayer').value], mode = button.dataset.mode;
-      const status = $('practiceStatus'), controls = body.querySelectorAll('select, [data-mode]');
+      const p = selected(), mode = button.dataset.mode;
+      const status = $('practiceStatus'), controls = body.querySelectorAll('select, [data-mode], #creditPin');
       const current = () => dlg.open && button.isConnected && S.state === 'title';
       if (p !== roster.matt || p.appearance.face !== 'matt' || roster.clothing(p)) {
         controls.forEach(c => c.disabled = true);
@@ -2126,6 +2194,8 @@ window.startGame = async progress => {
     if (p !== homePlayer) selectHome(p);
     const s = p.stats, cards = Scores.book(() => localStorage).read().cards.filter(c => !c.team && Scores.key(p.name) === Scores.key(c.who));
     const records = Scores.bests(cards).map(c => `<tr><td>${esc(c.name)}</td><td>${c.holes.length}</td><td>${Scores.score(c)}</td></tr>`).join('');
+    const challenges = Object.entries(MODES).filter(([key, mode]) => mode.best && s.challengeBests?.[key] != null)
+      .map(([key, mode]) => `<tr><td>${mode.name}</td><td>${esc(mode.best(s.challengeBests[key]))}</td></tr>`).join('');
     const checks = Golf.clubsFor(p).map(c => {
       const row = s.clubs[c.id], stock = c.id === 'PT' ? '' : U.yd(Phys.carryFor(c.id, p));
       const distances = row?.n ? stock + ' stock · ' + U.yd(row.carry / row.n) + ' avg' : stock;
@@ -2139,7 +2209,9 @@ window.startGame = async progress => {
       <button data-act="profileControls" class="playerLook"><b>Player settings</b><span>Meter speed, mouse sensitivity &amp; assists</span><strong>›</strong></button>
       <button data-act="profileGear" class="playerLook"><b>My bag</b><span>${Players.clubSets[p.equipment.clubs].name} · ${Players.bagStyles[p.equipment.bag][0]} · ${Players.balls[p.equipment.ball].name}</span><strong>›</strong></button>
       <details class="personalBag"><summary>Clubs and average carry</summary><p class="fine">Choose the clubs available on the course. The ${Players.recovery(p)}° wedge and putter stay in the bag.</p><div>${checks}</div></details>
-      <div><b>Personal bests</b>${records ? `<table><tr><th>Course</th><th>Holes</th><th>Score</th></tr>${records}</table>` : '<p class="fine">Record an individual scorecard to see your best rounds here.</p>'}</div>
+      <div><b>Personal bests</b>
+        ${challenges ? `<table><tr><th>Practice challenge</th><th>Best</th></tr>${challenges}</table>` : ''}
+        ${records ? `<table><tr><th>Course</th><th>Holes</th><th>Score</th></tr>${records}</table>` : '<p class="fine">Record an individual scorecard to see your best rounds here.</p>'}</div>
       <p id="profileError" role="alert" hidden>Couldn’t save changes to this browser.</p>
       <footer><button class="go" data-act="close">Done</button><button data-open="players">All players</button></footer>`);
   }
@@ -2599,7 +2671,18 @@ window.startGame = async progress => {
       if (S.state === 'title') window.Wardrobe?.turn(dt);
       return;
     }
-    const { top: TOP, hit: HIT, end: END } = matt.T; matt.update(dt); const at = cam.position; if (S.state === 'title') { const w = window.Wardrobe; matt.group.rotation.y = .205 + (w?.turn(dt) || 0); matt.group.position.set(0, S.at.y, 0); matt.smile = damp(matt.smile, .8 + .054 * Math.sin(matt.time * .82), 4, dt); const to = at.clone().sub(matt.group.position).applyAxisAngle(UP, -matt.group.rotation.y); w?.look(to); matt.pose(stand, { lookAt: to, lookW: 1 }); w?.after(matt); return; }
+    const { top: TOP, hit: HIT, end: END } = matt.T; matt.update(dt); const at = cam.position;
+    if (S.state === 'title') {
+      const mirror = dlg.open && window.Wardrobe?.open ? Wardrobe : null;
+      matt.group.rotation.set(0, .205 + (mirror?.turn(dt) || 0), 0);
+      matt.group.position.set(0, S.at.y, 0);
+      matt.smile = damp(matt.smile, .8 + .054 * Math.sin(matt.time * .82), 4, dt);
+      const to = at.clone().sub(matt.group.position).applyAxisAngle(UP, -matt.group.rotation.y);
+      mirror?.look(to);
+      matt.pose(stand, { lookAt: to, lookW: 1 });
+      mirror?.after(matt);
+      return;
+    }
     if (S.state === 'address' || S.state === 'load') { if (S.ease) { S.pose = damp(S.pose, 0, 9, dt); if (S.pose < .004) { S.pose = 0; S.ease = false; } } else if (!meter) S.pose = 0; const t = matt.time % 9, w = smoothstep(t, 5.6, 6.1) * (1 - smoothstep(t, 7.4, 8.0)), wag = putting() ? 0 : Math.max(0, Math.sin((t - 2) * 3.1)) * (t > 2 && t < 4.05 ? 1 : 0) * .035, far = putting() ? S.goalD : 60; matt.smile = damp(matt.smile, .1, 3, dt); const settle = matt.sample(S.pose * TOP + (S.pose ? 0 : wag));
       if (!S.pose && !putting()) {
         const sway = Math.sin(t * 2.25);
