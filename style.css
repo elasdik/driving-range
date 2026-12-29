@@ -569,3 +569,38 @@ body:not(.small) #turnBadge:not([hidden]) ~ #call{top:max(17%,128px)}
  .set[data-personal]{grid-template-columns:1fr;gap:6px}
  .set[data-personal] :is(select,input){width:100%;margin-bottom:8px}
 }
+
+/* Online rounds */
+#onlinePlay{grid-column:1/-1;grid-template-columns:auto 1fr auto;align-items:center;gap:13px;padding:13px 16px;background:#174f3f;color:var(--paper);border:1px solid #f6f5ef55}
+#onlinePlay:hover,#onlinePlay:focus-visible{background:#20674f}
+#onlinePlay span{color:#dbebe3}
+#onlinePlay svg{justify-self:end;color:var(--ball)}
+.netPanel,#netConfig{display:grid;gap:13px;min-width:0}
+.netPanel label{min-width:0;display:grid;gap:5px;font-weight:600}
+.netPanel input,.netPanel select{font:500 16px Barlow,system-ui,sans-serif;width:100%;min-width:0;min-height:45px;border:1px solid #bdbcae;border-radius:6px;background:white;color:var(--ink);padding:7px 10px}
+.netPair,.netTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.netTabs{background:#e6e5da;gap:3px;padding:4px;border-radius:9px}
+#panelBody .netTabs [aria-pressed=true]{background:var(--green);color:white}
+.netPanel small,.netPrivacy{font-size:14px;line-height:1.4;color:var(--soft)}
+.netPanel button:disabled,#panelBody #netGo:disabled,#panelBody #onlineStart:disabled{opacity:.5;cursor:wait}
+.netSetting,.netResume{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:12px;padding:10px 14px}
+.netResume small{white-space:nowrap}
+.netInvite{display:grid;justify-items:center;gap:7px;border-radius:10px;background:#10372b;color:white;padding:20px}
+.netInvite small{letter-spacing:.17em;color:#c2ddce;font-weight:600}
+.netInvite strong{font:700 clamp(30px,8vw,48px)/1.15 var(--num);letter-spacing:.07em;user-select:all;-webkit-user-select:all}
+#panelBody #copyRoom{color:var(--ink);background:var(--ball)}
+#roomPlayers{margin:0;padding:0;list-style-position:inside}
+#roomPlayers li{font-weight:600;border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+#roomPlayers b,.netNotice,.netSetting b{color:var(--green)}
+#roomPlayers b{font-size:13px;background:#dbe8dc;border-radius:5px;padding:3px 6px;margin-left:6px}
+#roomPlayers small{float:right}
+#netNote,#shareNote{font-weight:600;color:#803512}
+#netNote:empty,#shareNote:empty{display:none}
+#netCode{font:600 22px/1.1 var(--num);text-transform:uppercase;letter-spacing:.07em}
+#netCode::placeholder{text-transform:none;letter-spacing:0;font-size:18px}
+#onlineStatus{position:absolute;bottom:max(22px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;overflow-wrap:anywhere;text-align:center;padding:12px 20px;border-radius:8px;color:var(--paper);background:var(--ink);font-weight:600;box-shadow:0 3px 15px #0003}
+#onlineStatus:before{content:"";display:inline-block;margin-right:10px;width:9px;height:9px;background:var(--ball);border-radius:50%}
+body.watching #bottom,body.watching #hint,body.watching #swing{display:none}
+@media(max-width:460px){#onlinePlay{gap:8px;padding:11px 12px}#onlinePlay span{font-size:13px}.netPair{gap:8px}.netTabs button{padding-inline:6px}}
+@media(max-height:560px){#onlinePlay{padding-block:8px}#onlinePlay svg{grid-column:3}}
+@media(max-width:350px){#onlinePlay span{display:none}#onlinePlay svg{grid-column:3}}

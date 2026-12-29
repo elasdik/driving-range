@@ -14,7 +14,7 @@
 <link rel="manifest" href="assets/app.webmanifest">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
 <link rel="icon" href="assets/flag.svg">
-<link rel="stylesheet" href="style.css?v=45">
+<link rel="stylesheet" href="style.css?v=46">
 </head>
 <body class="loading">
 <canvas id="view" tabindex="0" aria-label="Driving range view. Drag down then flick up to swing, or press Space three times."></canvas>
@@ -30,6 +30,7 @@
     <h1><span><span data-owner></span> <br>Driving Range</span></h1>
     <nav aria-label="Main menu" class="mainActions">
       <div id="play"></div>
+      <button id="onlinePlay" data-open="online"><b>Play online</b><span id="onlineHint">Host or join a round</span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.4" ry="9.5"/><path d="M3 9h18M3 15h18"/></svg></button>
       <button data-open="practice"><b>Practice</b><span>Range &amp; challenges</span></button>
       <button data-open="players"><b>Players</b><span>Wardrobe, gear &amp; controls</span></button>
     </nav>
@@ -77,6 +78,7 @@
   </header>
 
   <button id="turnBadge" aria-live="polite" title="View all scorecards" hidden></button>
+  <div id="onlineStatus" role="status" hidden></div>
   <aside id="monitor" aria-live="polite">
     <div class="mhead"><b id="shotName">Ready</b><span id="shotClub"></span></div>
     <div class="big"><div><b id="mCarry">–</b><span>Carry</span></div><div><b id="mTotal">–</b><span>Total</span></div></div>
@@ -189,6 +191,6 @@
 </section>
 <dialog id="panel"><div id="panelBody"></div></dialog>
 
-<script src="js/boot.js?v=45"></script>
+<script src="js/boot.js?v=46"></script>
 </body>
 </html>
