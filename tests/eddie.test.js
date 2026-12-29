@@ -12,7 +12,7 @@ function localPlayers(initial = []) {
 
 test('Eddie is available immediately with his own appearance, FSU kit and TP5x', () => {
   const load = localPlayers(), roster = load();
-  assert.deepEqual(roster.list.map(p => p.name), [Scores.MATT, 'Eddie Hayes', 'David Lojko']);
+  assert.deepEqual(roster.list.map(p => p.name), [Scores.MATT, 'Eddie Hayes', 'David Lojko', 'John Lojko']);
   const p = roster.find('EDDIE HAYES');
   assert.equal(p.appearance.face, 'eddie');
   assert.equal(p.appearance.hair, 'sweptback');
@@ -31,7 +31,42 @@ test('Eddie is available immediately with his own appearance, FSU kit and TP5x',
 test('all built-in golfers stay in view above an existing roster', () => {
   const saved = Array.from({length: 12}, (_, i) => ({name: 'Guest ' + (i+1)}));
   const list = localPlayers(saved)().list;
-  assert.deepEqual(list.map(p => p.name), [Scores.MATT, 'Eddie Hayes', 'David Lojko', ...saved.map(p => p.name)]);
+  assert.deepEqual(list.map(p => p.name), [Scores.MATT, 'Eddie Hayes', 'David Lojko', 'John Lojko', ...saved.map(p => p.name)]);
+});
+
+test('John has his own face, short silver sides, white polo and standard bag', () => {
+  const roster = localPlayers()(), p = roster.byPreset('john');
+  assert.equal(p, roster.find('JOHN LOJKO'));
+  assert.deepEqual(p.appearance, { body:'male', build:'broad', face:'john',
+    hair:'temples', color:'silver', eyewear:'none' });
+  assert.equal(p.outfit.hat.k, 'none');
+  assert.equal(p.outfit.shirt.c, '#ffffff');
+  assert.equal(p.outfit.legs.k, 'pants');
+  assert.equal(Players.recovery(p), '54');
+  assert.deepEqual(p.equipment, Players.equipment());
+  assert.notEqual(p.equipment, roster.matt.equipment);
+  assert.equal(Players.appearance({body:'female',face:'john'}).face, 'classic');
+});
+
+test('a saved John keeps his history, equipment and later changes without a duplicate', () => {
+  const load = localPlayers([{ name:'john lojko', stats:{ shots:18 }, controls:{ units:'m' },
+    equipment:{ ball:'chrome' }, practice:{ best:37 }, omit:['5i'] }]);
+  const roster = load(), p = roster.byPreset('john');
+  assert.equal(p.name, 'John Lojko');
+  assert.equal(p.appearance.face, 'john');
+  p.appearance.hair = 'none';
+  p.outfit.shirt.c = '#3d7390';
+  assert.ok(roster.persist());
+  const next = load(), restored = next.add('JOHN LOJKO');
+  assert.equal(next.list.length, 4);
+  assert.equal(restored, next.byPreset('john'));
+  assert.equal(restored.stats.shots, 18);
+  assert.equal(restored.controls.units, 'm');
+  assert.equal(restored.equipment.ball, 'chrome');
+  assert.equal(restored.practice.best, 37);
+  assert.deepEqual(restored.omit, ['5i']);
+  assert.equal(restored.appearance.hair, 'none');
+  assert.equal(restored.outfit.shirt.c, '#3d7390');
 });
 
 test('David has a distinct model, glasses and an independent standard bag', () => {
@@ -60,7 +95,7 @@ test('an existing David keeps his history and later customization across reloads
   p.outfit.shirt.c = '#123456';
   assert.ok(roster.persist());
   const next = load(), restored = next.add('DAVID LOJKO');
-  assert.equal(next.list.length, 3);
+  assert.equal(next.list.length, 4);
   assert.equal(restored, next.byPreset('david'));
   assert.equal(restored.stats.shots, 42);
   assert.equal(restored.controls.units, 'm');
@@ -84,7 +119,7 @@ test('upgrading an existing Eddie preserves records, then respects saved edits',
   p.omit = ['PT','60','7i'];
   assert.ok(roster.persist());
   const next = load(), restored = next.add('Eddie Hayes');
-  assert.equal(next.list.length, 3);
+  assert.equal(next.list.length, 4);
   assert.equal(restored.equipment.ball, 'prov1');
   assert.equal(restored.outfit.shirt.c, '#ffffff');
   assert.deepEqual(restored.omit, ['7i']);

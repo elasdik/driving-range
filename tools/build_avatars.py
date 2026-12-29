@@ -116,9 +116,45 @@ def david_shape():
     smile[:] += .31 * target(EX + 'mouth-elevation')
 
 
+def john_shape():
+    # John's round cheeks, low brow and small, relaxed smile. Leave the eye
+    # sockets attached to the gaze rig and the lower neck on the polo seam.
+    offset = features({
+        'chin': {'height-incr': .26, 'prognathism-incr': .12, 'prominent-incr': .22,
+                 'triangle': .31, 'width-incr': .28},
+        'nose': {'nostrils-angle-up': .14, 'nostrils-width-incr': .23, 'point-down': .21,
+                 'scale-depth-incr': .28, 'scale-horiz-incr': .22, 'scale-vert-incr': .22,
+                 'point-width-incr': .34, 'trans-down': .38, 'trans-forward': .43, 'width3-incr': .37},
+        'head': {'fat-incr': .36, 'round': .48, 'scale-vert-decr': .15},
+        'mouth': {'lowerlip-volume-incr': .12, 'lowerlip-width-incr': .18, 'scale-depth-incr': .23,
+                  'scale-horiz-incr': .56, 'scale-vert-incr': .10, 'upperlip-width-incr': .12},
+        'eyebrows': {'trans-up': .16},
+        'forehead': {'temple-incr': .27},
+    })
+    for side in 'lr':
+        offset += .26 * target(f'cheek/{side}-cheek-bones-incr')
+        offset += .61 * target(f'cheek/{side}-cheek-volume-incr')
+        offset += .31 * target(f'eyes/{side}-eye-corner1-down')
+        offset += .12 * target(f'eyes/{side}-eye-height3-incr')
+        offset += .17 * target(f'eyes/{side}-eye-scale-incr')
+        offset += .32 * target(f'eyes/{side}-eye-trans-down')
+    x, y, z = met(rest).T
+    mask = ramp(1.611, 1.66, y) * ramp(1.831, 1.792, y) * ramp(.01, .061, z)
+    base[:] += offset * mask[:, None] + smile * .08 - blink * .065
+    blink[:] *= 1.065
+    fullness = np.exp(-((y-1.723)/.072)**2) * ramp(.015,.049,abs(x)) * mask
+    neck = ramp(1.602,1.64,y) * ramp(1.679,1.635,y)
+    base[:, 0] *= 1 + .084 * fullness + .22 * neck
+    base[:, 2] += neck * .012 / SC
+    smile[:] *= .55
+    smile[:] += .13 * target(EX + 'mouth-open') + .16 * target(EX + 'mouth-elevation')
+    corner = np.exp(-((abs(x)-.027)/.013)**2 - ((y-1.687)/.015)**2)
+    smile[:, 1] += .0017 * corner * mask / SC
+
+
 def head(detail, sex, age, player=None):
     neutral = load_obj(os.path.join(DATA, '3dobjs', 'base.obj'))[0]
-    old = .53 if age == 'middleage' else .08
+    old = .68 if player == 'john' else .53 if age == 'middleage' else .08
     for a, w in [('old', old), ('young', 1-old)]:
         neutral += w * target(f'macrodetails/{detail}-{sex}-{a}')
         neutral += w * target(f'macrodetails/universal-{sex}-{a}-averagemuscle-averageweight')
@@ -137,6 +173,8 @@ def head(detail, sex, age, player=None):
         hayes_shape()
     elif player == 'david':
         david_shape()
+    elif player == 'john':
+        john_shape()
     if sex == 'female':
         # Ease the fitted neck out to the common shoulder line below the collar.
         neck = ramp(1.606, 1.654, y) * ramp(1.725, 1.66, y)
@@ -154,8 +192,10 @@ def head(detail, sex, age, player=None):
     return meshes
 
 # Include only the atlas regions used by exposed skin on the fully dressed model.
-def atlas(key):
+def atlas(key, warm=False):
     im = diffuse('skins', key).convert('RGB')
+    if warm:
+        im = im.point([round(c*gain) for gain in (.94, .81, .76) for c in range(256)])
     mask = Image.new('L', im.size)
     draw = ImageDraw.Draw(mask)
     for tri in buv[bft[bodyF]]:
@@ -163,7 +203,7 @@ def atlas(key):
     mask = mask.filter(ImageFilter.MaxFilter(9))
     return uri(Image.composite(im, Image.new('RGB', im.size), mask), 87, size=1536)
 
-def crew_cut():
+def short_cut(style):
     """One continuous skinned surface with a soft, closely trimmed hairline."""
     from scipy.interpolate import LinearNDInterpolator
     from scipy.ndimage import gaussian_filter
@@ -175,6 +215,10 @@ def crew_cut():
         edge = np.interp(z, [-60, -18, 0, 12, 23, 32, 47, 57, 66, 74, 84, 91, 97, 109, 119, 132, 148],
                          [1686, 1687, 1693, 1710, 1737, 1753, 1760, 1760, 1753, 1741, 1738, 1745, 1771, 1792, 1804, 1813, 1812])
         edge -= 6 * np.exp(-((x+3)/16)**2) * ramp(118, 135, z)
+        if style == 'temples':
+            # Fine hair follows the sides and back, leaving the crown exposed.
+            sides = np.interp(abs(x), [0,20,36,46,54,64,75], [-10,-5,12,36,73,101,105])
+            return np.minimum(y-edge, sides-z)
         return y - edge
 
     rng = np.random.default_rng(228)
@@ -195,6 +239,8 @@ def crew_cut():
         w = np.vstack([w, w[pairs].mean(1)])
     x, y, z = p.T
     length = 2.6 + 4.6*ramp(1755,1855,y) + 1.4*ramp(1780,1840,y)*ramp(75,128,z)
+    if style == 'temples':
+        length = 2.4 + 1.7*ramp(1735,1812,y)
     lift = .72 + (length + rng.normal(0,.24,len(p))) * ramp(-2, 23, hairline(p))
     n = normals(p, f, np.arange(len(p)))
     # Project from the crown for a seamless grain across the top and back.
@@ -211,23 +257,28 @@ def crew_cut():
     taper = ramp(.50, .80, v)
     alpha = ramp(-4,5,edge) * (1 - (.12+.11*taper)*ramp(10+8*taper,0,edge))
     tone = np.clip(182 + 75*fuzz + 19*grain + 48*ramp(26,2,dist), 0, 255)
+    if style == 'temples':
+        alpha = ramp(-5,12,edge) * (.64 + .34*ramp(0,26,edge))
+        tone = np.clip(174 + 48*fuzz + 11*grain, 0, 255)
     tex = Image.fromarray(np.dstack([tone,tone,tone,255*alpha]).astype('uint8'))
     f = f[hairline(p)[f].max(1) > -6]
     pos = (p + n*lift[:,None]) / (1000*SC) + [0,bot,0]
     hair = dict(v=pos, n=n, f=f, ft=f, uv=uv, w=w, smile=np.zeros_like(p), blink=np.zeros_like(p))
-    save('crew', {'hair':hair}, uri(tex, 84))
+    save(style, {'hair':hair}, uri(tex, 84))
 
 
 def player_head(player):
-    save('male-' + player, head('caucasian', 'male', 'young', player), atlas('young_caucasian_male'),
+    age = 'middleage' if player == 'john' else 'young'
+    save('male-' + player, head('caucasian', 'male', age, player), atlas(age + '_caucasian_male', warm=player=='john'),
          brow=uri(diffuse('eyebrows', 'eyebrow001'), size=256))
 
-if '--david-only' not in sys.argv:
-    player_head('eddie')
-if '--eddie-only' not in sys.argv:
-    player_head('david')
-    crew_cut()
-if '--eddie-only' in sys.argv or '--david-only' in sys.argv:
+players = {'eddie': None, 'david': 'crew', 'john': 'temples'}
+selected = [name for name in players if f'--{name}-only' in sys.argv]
+for player in selected or players:
+    player_head(player)
+    if players[player]:
+        short_cut(players[player])
+if selected:
     sys.exit()
 
 for sex in ('male', 'female'):

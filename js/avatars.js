@@ -292,15 +292,15 @@ function addGoatee(shader, portrait = false) {
 // relief. The body normal map contains a different person's features.
 function complexion(g, key, map) {
   const skin = g.mats.skin, m = skin.clone();
-  const female = key.startsWith('female-'), mature = key.endsWith('-mature');
+  const female = key.startsWith('female-'), mature = key.endsWith('-mature') || key === 'male-john';
   m.map = map;
   m.normalMap = null;
   m.roughness = .55;
   m.onBeforeCompile = function(s) {
     skin.onBeforeCompile.call(this, s);
     s.uniforms.expression = g.mats.face.smile;
-    s.uniforms.features = { value: new THREE.Vector3(female ? 1 : 0, mature ? 1 : 0, key === 'male-eddie' ? 1 : 0) };
-    s.fragmentShader = 'uniform vec3 features; uniform float expression;\n' + s.fragmentShader
+    s.uniforms.features = { value: new THREE.Vector4(+female, +mature, +(key === 'male-eddie'), +(key === 'male-john')) };
+    s.fragmentShader = 'uniform vec4 features; uniform float expression;\n' + s.fragmentShader
       .replace('#include <map_fragment>', `
         #include <map_fragment>
         float lightness = dot(diffuseColor.rgb,vec3(.28,.57,.15));
@@ -321,10 +321,13 @@ function complexion(g, key, map) {
         vec2 orbit = vec2((fx-.03)*41.,(fy-1.753)*84.);
         float bounce = exp(-dot(orbit,orbit));
         float jaw = (1. - features.x) * (1. - smoothstep(.003,.026,dy+.015*cos(fx*53.))) * (1. - lip);
-        fold *= 1. - .54*features.z;
-        jaw *= 1. - .47*features.z;
+        fold *= 1. - .54*features.z - .45*features.w;
+        jaw *= 1. - .47*features.z - .86*features.w;
         float stubble = smoothstep(.68,.97,speck(floor(skinPoint*985.))) * close;
         diffuseColor.rgb += front*bounce*vec3(.017,.010,.008);
+        if (features.w > .5) {
+          diffuseColor.rgb += front * (bounce * vec3(.085,.046,.024) + lip * vec3(.018,.009,.005));
+        }
         diffuseColor.rgb *= 1. + front * (vec3(.08,-.08,.035)*lip - vec3(.15,.11,.072)*jaw*(.55+.78*stubble)
           - .13*fold - .092*furrow*close);
         if (features.z > .5) {
@@ -397,12 +400,13 @@ function load(g, key) {
       const enamel = materials.teeth = g.mats.teeth.clone();
       enamel.onBeforeCompile = g.mats.teeth.onBeforeCompile;
       enamel.emissive.set('#f0e8df');
-      enamel.emissiveIntensity = 1.47;
+      enamel.emissiveIntensity = key === 'male-john' ? .78 : 1.47;
     }
     materials.eyes.color.set(key === 'male-eddie' ? '#eef5ff' : key === 'male-david' ? '#fff7ef' : '#e4dcd5');
     materials.eyes.userData.coolIris = key === 'male-eddie';
     materials.eyes.onBeforeCompile = g.mats.eyes.onBeforeCompile;
     materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: key === 'male-eddie' ? .72 : .86 });
+    if (key === 'male-john') materials.brows.opacity = .52;
     await Promise.all([map.ready, materials.brows.map.ready]);
     const parts = {};
     for (const [name, d] of Object.entries(data.geo)) {
@@ -411,6 +415,7 @@ function load(g, key) {
       mesh.name = key + '-' + name;
       mesh.visible = false;
       mesh.avatar = true;
+      mesh.portraitSmile = !!data.geo.teeth;
       g.group.add(mesh);
       parts[name] = mesh;
     }
@@ -722,7 +727,7 @@ function portraitStudio(g, renderer) {
       geo.morphTargetsRelative = src.morphTargetsRelative;
       const mesh = new THREE.Mesh(geo, material);
       const smile = source.morphNames.indexOf('smile');
-      if (smile >= 0) mesh.morphTargetInfluences[smile] = source.avatar && !/^male-(eddie|david)-/.test(source.name) ? .42 : .85;
+      if (smile >= 0) mesh.morphTargetInfluences[smile] = source.avatar && !source.portraitSmile ? .42 : .85;
       parts.set(source, mesh);
     }
     const mesh = parts.get(source);

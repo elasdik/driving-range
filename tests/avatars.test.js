@@ -34,7 +34,7 @@ test('every appearance option has a skinned model and a WebP texture', () => {
     const part = JSON.parse(file.slice(start.length, -2));
     assert.match(part.texture, /^data:image\/webp;base64,/);
     const expected = name.includes('-') ? ['brows', 'eyes', 'face', 'lashes'] : ['hair'];
-    if (['male-eddie','male-david'].includes(name)) expected.push('teeth');
+    if (['male-eddie','male-david','male-john'].includes(name)) expected.push('teeth');
     assert.deepEqual(Object.keys(part.geo).sort(), expected);
     for (const mesh of Object.values(part.geo)) {
       const bytes = data => Buffer.byteLength(data, 'base64');

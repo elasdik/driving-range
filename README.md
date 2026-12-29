@@ -26,6 +26,8 @@ Use **Reload game** at the top right of the main menu to check for updates and r
 
 **David Lojko.** Choose **Players → David Lojko → Done** to put David on the home screen. He starts with a short crew cut, rectangular glasses, a blue polo and navy shorts. You can change his glasses under **Appearance → Face** and his haircut under **Appearance → Hair**. Select David when joining an online round or enter his full name in a local group.
 
+**John Lojko.** Choose **Players → John Lojko → Done** to put John on the home screen. He starts with short silver hair at the sides, a white polo, charcoal trousers and the standard clubs. Choose John for practice, a solo round or online play, or enter his full name in a local group.
+
 **Traditional turns.** Everyone tees off first. The lowest score on the previous hole earns honors, with ties retaining the earlier order. Once everyone has teed off, the farthest ball from the cup plays next, even if that means playing twice in a row.
 
 **2v2 scramble.** Select four players. Players 1 and 2 form Team A, and players 3 and 4 form Team B. Partners hit from the same spot, then pick a ball for their next shot. Only the chosen shot and its penalties count. Teams alternate after each pair of shots until both finish. Holing out ends the hole for that team. Scores are recorded by team, separate from individual bests.
@@ -132,7 +134,7 @@ Run `node tests/lie.test.cjs` to check rough, bunkers, green speed and both dist
 
 Run `node tests/eddie.test.cjs` to check Eddie’s portrait, wardrobe, clubs, practice and player changes, plus shots at Sawgrass and Lofoten on desktop and mobile layouts.
 
-Run `node tests/david.test.cjs` to check David’s portrait, saved selection, practice and solo play on desktop and mobile, plus a local game with Matt, Eddie and David.
+Run `node tests/david.test.cjs` to check David’s and John’s portraits, saved selections, practice and solo play on desktop and mobile, plus a local game with Matt, Eddie, David and John.
 
 Run `node tests/resorts.test.cjs` to check mobile search, tee selection, hole changes and shots across Pinehurst and Banff Springs.
 

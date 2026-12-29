@@ -87,6 +87,7 @@ async function run(browser,a,b) {
     assert.deepEqual(a.events,['open','open']);
   }
   await a.click('#onlinePlay');
+  await a.selectOption('#netPlayer','John Lojko');
   await a.selectOption('#netCourse','pebble');
   await a.fill('#netName','Host');
   await shot(a,'online-setup');
@@ -108,6 +109,10 @@ async function run(browser,a,b) {
   await a.click('#onlineStart');
   await Promise.all([enter(a),enter(b)]);
   console.log('Host and guest loaded');
+  const checkJohn = async p => assert.deepEqual(await p.evaluate(() =>
+    [GAME.matt.alt?.face.name, GAME.matt.style?.name, GAME.matt.appearance.build, Wardrobe.worn.legs.k]),
+    ['male-john-face','temples-hair','broad','pants']);
+  await Promise.all([a,b].map(checkJohn));
   const condition = p=>p.evaluate(()=>[GAME.S.pin.x,GAME.S.pin.z,GAME.S.wind.x,GAME.S.wind.z,GAME.round.tee,GAME.round.day]);
   assert.deepEqual(await condition(a),await condition(b));
   assert.ok(await b.evaluate(()=>document.body.classList.contains('watching') && !GAME.auto()));
@@ -135,6 +140,7 @@ async function run(browser,a,b) {
   await swing(b,true);
   await watch(a);
   await a.waitForFunction(()=>GAME.seat===0 && GAME.round.players[1].scores[0] === 1);
+  await checkJohn(a);
   await swing(a,true);
   await watch(b);
   await Promise.all([a,b].map(p=>p.waitForSelector('[data-act=nexthole]')));

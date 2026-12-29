@@ -25,6 +25,7 @@ const LOOKS = [
   ['Wolfpack fan', { hat: { k: 'beanie', c: RED, d: WHITE, l: 'none' }, shirt: { k: 'zip', c: WHITE, d: WHITE, l: 'none' }, jacket: { k: 'vest', c: RED, d: INK, l: 'block' }, legs: { k: 'jog', c: '#8b8f94', d: '#8b8f94' }, shoes: { c: RED, d: WHITE } }],
   ['FSU game day', Players.fsuOutfit()],
   ['David’s sky blue', Players.davidOutfit()],
+  ['John’s white polo', Players.johnOutfit()],
   ['Eddie at the coast', { hat: { k: 'cap', c: '#293342', d: INK, l: 'admirals' },
     shirt: { k: 'polo', c: WHITE, d: WHITE, l: 'none' },
     legs: { k: 'shorts', c: NAVY }, shoes: { c: WHITE, d: WHITE } }]];
