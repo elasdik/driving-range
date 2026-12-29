@@ -24,6 +24,7 @@ const LOOKS = [
   ['Blue pants', { hat: { k: 'cap', c: NAVY, d: NAVY, l: 'title' }, shirt: { k: 'polo', c: WHITE, d: WHITE, l: 'mono' }, legs: { k: 'pants', c: '#24457c', d: '#24457c' }, shoes: { c: WHITE, d: NAVY } }],
   ['Wolfpack fan', { hat: { k: 'beanie', c: RED, d: WHITE, l: 'none' }, shirt: { k: 'zip', c: WHITE, d: WHITE, l: 'none' }, jacket: { k: 'vest', c: RED, d: INK, l: 'block' }, legs: { k: 'jog', c: '#8b8f94', d: '#8b8f94' }, shoes: { c: RED, d: WHITE } }],
   ['FSU game day', Players.fsuOutfit()],
+  ['David’s sky blue', Players.davidOutfit()],
   ['Eddie at the coast', { hat: { k: 'cap', c: '#293342', d: INK, l: 'admirals' },
     shirt: { k: 'polo', c: WHITE, d: WHITE, l: 'none' },
     legs: { k: 'shorts', c: NAVY }, shoes: { c: WHITE, d: WHITE } }]];
@@ -406,7 +407,7 @@ function appearance(g) {
   box.classList.add('appearance');
   let pick = Players.appearance(g.current), tab = 'body', revision = 0, styled = false;
   function choices(key, title) {
-    const list = Object.entries(Players.looks[key]).filter(([v]) => !['matt', 'eddie'].includes(v) || pick.body === 'male');
+    const list = Object.entries(Players.looks[key]).filter(([v]) => !Players.namedFaces.includes(v) || pick.body === 'male');
     return `<div><h3>${title}</h3><div class="ways ${key}">${list.map(([v, label]) =>
       `<button data-field="${key}" data-pick="${v}" aria-pressed="${pick[key] === v}">${key === 'color' ? `<i style="background:${Golf.avatars.colors[v]}"></i>` : ''}${label}</button>`).join('')}</div></div>`;
   }
@@ -447,7 +448,7 @@ function appearance(g) {
     else if (d.pick) {
       pick[d.field] = d.pick;
       if (d.field === 'hair' || d.field === 'color') styled = true;
-      if (pick.body === 'female' && ['matt', 'eddie'].includes(pick.face)) {
+      if (pick.body === 'female' && Players.namedFaces.includes(pick.face)) {
         pick.face = 'classic';
         if (!styled && pick.hair === 'swept' && pick.color === 'silver') { pick.hair = 'ponytail01'; pick.color = 'brown'; }
       }

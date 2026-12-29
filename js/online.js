@@ -285,7 +285,7 @@ function create({ open, close, esc, courseKit, roster, home, save, start, receiv
       if (!savedTicket && (!name || /[<>]/.test(name))) { note.textContent = 'Enter a short display name without angle brackets.'; return; }
       const ticket = savedTicket || { code, token: retry?.code === code ? retry.token : crypto.randomUUID(), player: player.name };
       const action = savedTicket ? 'poll' : joining ? 'join' : 'create';
-      const preset = player === roster.matt ? 'matt' : player.preset === 'eddie' ? 'eddie' : 'guest';
+      const preset = player === roster.matt ? 'matt' : player.preset || 'guest';
       const data = { action, code, token: ticket.token, name, preset };
       if (action === 'create') Object.assign(data, { id:course.value, tee:tee.value, count:+holes.value });
       if (!write(roomsKey, tickets())) { note.textContent = 'Enable browser storage to keep your place in a room.'; return; }

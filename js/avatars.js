@@ -250,6 +250,44 @@ const fetchPart = key => strandCuts.has(key) ? Promise.resolve() : Boot.load('js
 function prefetch(input) {
   return Promise.all(keys(Players.appearance(input)).filter(Boolean).map(fetchPart));
 }
+// Millimetres in David's rest mesh. The moustache and beard move with the
+// lip and jaw morphs, including in the separate player-card renderer.
+const goatee = `
+  vec3 davidSkin(vec3 skin, vec3 point) {
+    vec3 p = (point - vec3(0.,1.68,0.)) * 1000.;
+    float x = abs(p.x), y = p.y;
+    float moustache = 16.2 + 1.6*sin(x*.18) - .007*x*x - .58*max(0.,x-24.);
+    float lip = smoothstep(-2.4,1.4,y-moustache) * (1.-smoothstep(7.7,12.,y-moustache))
+      * (1.-smoothstep(26.,32.,x)) * (1.-smoothstep(160.,164.,p.z));
+    float tuft = (1.-smoothstep(3.,6.,abs(y+9.5-x*x*.017))) * (1.-smoothstep(8.,17.,x));
+    float edge = 32. - .010*pow(abs(y+5.),2.);
+    float sides = (1.-smoothstep(1.,6.,abs(x-edge))) * (1.-smoothstep(9.,15.,y));
+    float chin = (1.-smoothstep(-31.,-17.,y-x*x*.008)) * (1.-smoothstep(28.,35.,x-y*.07));
+    float beard = max(chin, sides * (1.-smoothstep(-20.,4.,y)));
+    float stubble = (1.-smoothstep(-19.,-9.,y-x*x*.009)) * (1.-smoothstep(28.,37.,x));
+    float density = max(max(lip,.84*tuft),max(.46*sides,max(beard,.40*stubble)));
+    density *= smoothstep(109.,131.,p.z);
+    // Fine slanting hairs resolve into even coverage when the camera pulls back.
+    vec2 grain = floor(vec2(x*2.7 + y*.94, (y+p.z*.37)*.66) + sign(p.x)*5.);
+    vec3 h = fract(grain.xyx*vec3(.1031,.1030,.0973));
+    h += dot(h,h.yzx+33.33);
+    float strand = fract((h.x+h.y)*h.z) - .5;
+    float detail = 1.-smoothstep(.48,2.9,length(fwidth(p)));
+    float shade = clamp(density + strand * detail * density * (1.38-density)*1.40,0.,1.);
+    float mouth = exp(-pow(x*.038,4.)-y*y*.008);
+    skin = mix(skin,vec3(dot(skin,vec3(.34,.50,.16))),mouth*.25);
+    return mix(skin*vec3(.87,.89,.84),vec3(.017,.010,.008),shade*.99);
+  }
+`;
+function addGoatee(shader, portrait = false) {
+  if (portrait) {
+    shader.vertexShader = 'varying vec3 skinPoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nskinPoint = position;');
+    shader.fragmentShader = 'varying vec3 skinPoint;\n' + shader.fragmentShader;
+  }
+  shader.fragmentShader = goatee + shader.fragmentShader.replace('#include <color_fragment>',
+    '#include <color_fragment>\ndiffuseColor.rgb = davidSkin(diffuseColor.rgb,skinPoint);');
+}
 // Keep the body atlas, but use the selected face's own fine detail for
 // relief. The body normal map contains a different person's features.
 function complexion(g, key, map) {
@@ -304,8 +342,9 @@ function complexion(g, key, map) {
         vec3 slope = row * dFdx(skinHeight) + column * dFdy(skinHeight);
         normal = normalize(normal - slope * sign(det) / max(abs(det),1.e-11));
       `);
+    if (key === 'male-david') addGoatee(s);
   };
-  m.customProgramCacheKey = () => skin.customProgramCacheKey() + '-complexion';
+  m.customProgramCacheKey = () => skin.customProgramCacheKey() + (key === 'male-david' ? '-goatee' : '-complexion');
   return m;
 }
 // Extend the mouth-corner expression into the cheeks. Store the lift
@@ -341,6 +380,18 @@ function load(g, key) {
   const job = fetchPart(key).then(async () => {
     if (strandCuts.has(key)) return groom(g,key);
     const data = cache.get(key), map = tex(data.texture, true, false, Golf.texMax || Infinity);
+    if (data.geo.hair) {
+      await map.ready;
+      const material = new THREE.MeshStandardMaterial({ map, transparent:true, alphaTest:.11,
+        roughness:.87, bumpMap:map, bumpScale:.0013 });
+      const hair = modelPart('hair', data.geo.hair, material, g.mesh.skin.skeleton);
+      hair.name = key + '-hair';
+      hair.visible = false;
+      hair.avatar = true;
+      g.group.add(hair);
+      cache.set(key, { parts:{hair}, map });
+      return;
+    }
     const materials = { face: complexion(g,key,map), teeth: g.mats.teeth, eyes: g.mats.eyes.clone(), lashes: g.mats.lashes };
     if (data.geo.teeth) {
       const enamel = materials.teeth = g.mats.teeth.clone();
@@ -348,7 +399,7 @@ function load(g, key) {
       enamel.emissive.set('#f0e8df');
       enamel.emissiveIntensity = 1.47;
     }
-    materials.eyes.color.set(key === 'male-eddie' ? '#eef5ff' : '#e4dcd5');
+    materials.eyes.color.set(key === 'male-eddie' ? '#eef5ff' : key === 'male-david' ? '#fff7ef' : '#e4dcd5');
     materials.eyes.userData.coolIris = key === 'male-eddie';
     materials.eyes.onBeforeCompile = g.mats.eyes.onBeforeCompile;
     materials.brows = new THREE.MeshStandardMaterial({ map: tex(data.brow), transparent: true, depthWrite: false, roughness: .9, side: THREE.DoubleSide, opacity: key === 'male-eddie' ? .72 : .86 });
@@ -499,11 +550,11 @@ function fit(g) {
     p.needsUpdate = true;
   }
 }
-// Rigid sports frames. Measurements below are millimetres about the
+// Rigid frames. Measurements below are millimetres about the
 // midpoint of the eyes in the rest pose. Batch both lenses and both arms.
-function sunglasses() {
+function eyewear(clear = false) {
   const pair = new THREE.Group();
-  pair.name = 'mirrored-sunglasses';
+  pair.name = clear ? 'rectangular-glasses' : 'mirrored-sunglasses';
   pair.position.set(0,1.751,0);
   pair.scale.setScalar(.001);
   const frame = [], glass = [], hardware = [];
@@ -522,20 +573,23 @@ function sunglasses() {
     geo.setAttribute('position', new THREE.InterleavedBufferAttribute(buf,3,0));
     geo.setAttribute('normal', new THREE.InterleavedBufferAttribute(buf,3,3));
     const m = new THREE.Mesh(geo, material);
-    m.castShadow = true;
+    m.castShadow = !material.transparent;
     m.receiveShadow = true;
     pair.add(m);
   }
   const v = (x,y,z) => new THREE.Vector3(x,y,z);
   const tube = (points, radius, count, closed=false) => new THREE.TubeGeometry(
     new THREE.CatmullRomCurve3(points, closed), count, radius, 8, closed);
-  const surface = (x,y) => 168 - .0057*x*x - .003*(y-5)**2 + .07*y;
-  const contour = [[7,12],[12,17],[29,19],[53,18.6],[63,16],[66,11],
+  const surface = clear ? (x,y) => 164 - .0036*x*x - .002*y*y + .08*y
+    : (x,y) => 168 - .0057*x*x - .003*(y-5)**2 + .07*y;
+  const contour = clear ? [[7,8],[11,11],[32,13],[54,13],[61,11],[62,6],
+    [60,-12],[57,-17],[47,-18],[21,-18],[13,-16],[10,-11],[7,1]]
+    : [[7,12],[12,17],[29,19],[53,18.6],[63,16],[66,11],
     [63,-5],[58,-16],[49,-20],[28,-21],[18,-19],[12,-13],[8,0]];
   const samples = 52;
   for (const s of [-1,1]) {
     const rim = contour.map(([x,y]) => v(s*x,y,surface(x,y)));
-    append(frame,tube(rim,2.25,samples,true));
+    append(frame,tube(rim,clear ? 1.35 : 2.25,samples,true));
     const curve = new THREE.CatmullRomCurve3(rim,true);
     // A curved lens with smooth normals carries the moving horizon.
     const verts = [], tri = [], normals = [];
@@ -543,7 +597,8 @@ function sunglasses() {
       for (let i=0; i<samples; i++) {
         const p = curve.getPoint(i/samples), x = s*36 + (p.x-s*36)*j/6, y = p.y*j/6;
         verts.push(x,y,surface(x,y));
-        normals.push(...v(.0114*x, .006*(y-5)-.07, 1).normalize().toArray());
+        const normal = clear ? v(.0072*x,.004*y-.08,1) : v(.0114*x,.006*(y-5)-.07,1);
+        normals.push(...normal.normalize().toArray());
         if (!j) continue;
         const a = (j-1)*samples+i, b = (j-1)*samples+(i+1)%samples;
         const c = a+samples, d = b+samples;
@@ -556,16 +611,33 @@ function sunglasses() {
     lens.setIndex(tri);
     lens.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
     append(glass,lens);
+    if (clear) {
+      const arm = [[60,9,151],[66,9,150],[70,9,141],[74,6,95],[75,3,53],[71,-2,40],[66,-15,35]]
+        .map(([x,y,z]) => v(s*x,y,z));
+      append(frame,tube(arm,1.95,25));
+      append(hardware,new THREE.SphereGeometry(1.25,8,6).translate(s*64,9,152));
+      append(hardware,tube([v(s*8,6,164),v(s*9,0,159),v(s*10,-3,156)],.85,8));
+      continue;
+    }
     const arm = [[63,12,146],[68,12,143],[71,11,130],[75,7,85],[76,1,47],[73,-4,34],[71,-18,22]]
       .map(([x,y,z]) => v(s*x,y,z));
     append(frame,tube(arm,2.9,24));
     append(frame,tube(arm.slice(0,4).map(p => p.clone().add(v(0,-3.2,0))),2.6,14));
     for (const x of [64,67]) append(hardware,new THREE.SphereGeometry(1.05,8,6).translate(s*x,12,149.2-(x-64)*.58));
   }
-  append(frame,tube([v(-9,12,167),v(-5,13,168),v(0,13.5,169),v(5,13,168),v(9,12,167)],3.25,12));
-  append(frame,tube([v(-8,5,167),v(0,8,168),v(8,5,167)],2,10));
+  if (clear) {
+    append(hardware,tube([v(-8,7,164),v(0,8.5,165),v(8,7,164)],1.45,12));
+  } else {
+    append(frame,tube([v(-9,12,167),v(-5,13,168),v(0,13.5,169),v(5,13,168),v(9,12,167)],3.25,12));
+    append(frame,tube([v(-8,5,167),v(0,8,168),v(8,5,167)],2,10));
+  }
   batch(frame,new THREE.MeshStandardMaterial({color:0x101316,roughness:.29,metalness:.18}));
   batch(hardware,new THREE.MeshStandardMaterial({color:0xb8b8b7,roughness:.23,metalness:.78}));
+  if (clear) {
+    batch(glass,new THREE.MeshStandardMaterial({color:0xa57132,roughness:.17,
+      transparent:true,opacity:.12,depthWrite:false,side:THREE.FrontSide}));
+    return pair;
+  }
   const mirror = new THREE.MeshStandardMaterial({color:0x245f56,metalness:.83,roughness:.135,side:THREE.DoubleSide});
   mirror.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -583,14 +655,16 @@ function sunglasses() {
   return pair;
 }
 function fitShades(g, a) {
-  if (a.eyewear === 'mirror' && !g.shades) {
-    const mount = new THREE.Group();
-    mount.position.copy(g.R('head')).negate();
-    mount.add(sunglasses());
-    g.bones[g.idx.head].add(mount);
-    g.shades = mount;
+  for (const [style,slot] of [['mirror','shades'],['frames','glasses']]) {
+    if (a.eyewear === style && !g[slot]) {
+      const mount = new THREE.Group();
+      mount.position.copy(g.R('head')).negate();
+      mount.add(eyewear(style === 'frames'));
+      g.bones[g.idx.head].add(mount);
+      g[slot] = mount;
+    }
+    if (g[slot]) g[slot].visible = a.eyewear === style;
   }
-  if (g.shades) g.shades.visible = a.eyewear === 'mirror';
 }
 function apply(g, input, deferFit = false) {
   const a = g.appearance = Players.appearance(input);
@@ -619,7 +693,7 @@ function apply(g, input, deferFit = false) {
 // A fixed head-and-shoulders camera. Use the meshes at rest with independent
 // materials so looking at a profile never changes the golfer on the range.
 function portraitStudio(g, renderer) {
-  let shades;
+  let shades, glasses;
   const size = 144, scene = new THREE.Scene(), subject = new THREE.Group();
   const camera = new THREE.OrthographicCamera(-.18, .18, .18, -.18, .1, 2);
   camera.position.set(.10, 1.735, 1); camera.lookAt(0, 1.723, .06);
@@ -636,6 +710,7 @@ function portraitStudio(g, renderer) {
         map, side: mat.side ?? THREE.DoubleSide, alphaTest: mat.alphaTest || 0,
         transparent: !!mat.transparent, opacity: mat.opacity ?? 1, depthWrite: mat.depthWrite ?? true
       });
+      if (source.name === 'male-david-face') material.onBeforeCompile = shader => addGoatee(shader, true);
       // The live wardrobe can tuck the hair under a hat or hide the neck.
       // Retain the original positions and indices for this view.
       const src = source.geometry, geo = new THREE.BufferGeometry();
@@ -647,7 +722,7 @@ function portraitStudio(g, renderer) {
       geo.morphTargetsRelative = src.morphTargetsRelative;
       const mesh = new THREE.Mesh(geo, material);
       const smile = source.morphNames.indexOf('smile');
-      if (smile >= 0) mesh.morphTargetInfluences[smile] = source.avatar && !source.name.startsWith('male-eddie-') ? .42 : .85;
+      if (smile >= 0) mesh.morphTargetInfluences[smile] = source.avatar && !/^male-(eddie|david)-/.test(source.name) ? .42 : .85;
       parts.set(source, mesh);
     }
     const mesh = parts.get(source);
@@ -670,7 +745,8 @@ function portraitStudio(g, renderer) {
     const hair = a.hair !== 'none' && add(style?.parts.hair || M.hair, style?.map || t.hair, colors[a.color], true);
     const hat = window.Wardrobe?.portraitHat(g, outfit, hair);
     if (hat) subject.add(hat);
-    if (a.eyewear === 'mirror') subject.add(shades ??= sunglasses());
+    if (a.eyewear === 'mirror') subject.add(shades ??= eyewear());
+    if (a.eyewear === 'frames') subject.add(glasses ??= eyewear(true));
     add(M.shirt, t.shirt, Players.top(outfit));
     const image = new ImageData(size, size), prior = renderer.getRenderTarget();
     try {

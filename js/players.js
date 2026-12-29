@@ -8,6 +8,16 @@ const colors = [
 ];
 const shirts = ['#1e6551', '#3578bd', '#c43539', '#689642', '#de6096', '#ffffff', '#8062ad', '#d16c2b'];
 const EDDIE = 'Eddie Hayes';
+const DAVID = 'David Lojko';
+const namedFaces = ['matt', 'eddie', 'david'];
+function davidOutfit() {
+  return {
+    hat: { k: 'none', l: 'none' },
+    shirt: { k: 'polo', c: '#98bbe3', d: '#98bbe3', l: 'none' },
+    legs: { k: 'shorts', c: '#15233f', d: '#15233f' },
+    shoes: { c: '#ffffff', d: '#15233f' }, glove: { c: '#ffffff' }
+  };
+}
 const FSU = { garnet: '#782f40', gold: '#ceb888' };
 function fsuOutfit() {
   const { garnet, gold } = FSU;
@@ -59,9 +69,9 @@ function outfits(profiles, picks = []) {
 const looks = {
   body: { male: 'Male', female: 'Female' },
   build: { regular: 'Regular', lean: 'Lean', athletic: 'Athletic', broad: 'Broad' },
-  face: { matt: 'Matt Lojko', eddie: EDDIE, classic: 'Classic', oval: 'Oval', strong: 'Defined', mature: 'Mature' },
-  eyewear: { none: 'No glasses', mirror: 'Mirrored shades' },
-  hair: { swept: 'Side part', sweptback: 'Swept back', short01: 'Brushed up', short02: 'Tousled', short03: 'Side fringe', short04: 'Cropped',
+  face: { matt: 'Matt Lojko', eddie: EDDIE, david: DAVID, classic: 'Classic', oval: 'Oval', strong: 'Defined', mature: 'Mature' },
+  eyewear: { none: 'No glasses', mirror: 'Mirrored shades', frames: 'Rectangular glasses' },
+  hair: { swept: 'Side part', sweptback: 'Swept back', crew: 'Crew cut', short01: 'Brushed up', short02: 'Tousled', short03: 'Side fringe', short04: 'Cropped',
     afro01: 'Curls', bob01: 'Wavy bob', bob02: 'Straight bob', ponytail01: 'Ponytail', braid01: 'Braid', none: 'Bald' },
   color: { silver: 'Silver', black: 'Black', brown: 'Dark brown', chestnut: 'Chestnut', blond: 'Blond', copper: 'Copper', gray: 'Gray' }
 };
@@ -71,7 +81,7 @@ function appearance(data) {
     const key = data?.[field];
     out[field] = typeof key === 'string' && Object.hasOwn(choices, key) ? key : Object.keys(choices)[0];
   }
-  if (out.body === 'female' && ['matt', 'eddie'].includes(out.face)) out.face = 'classic';
+  if (out.body === 'female' && namedFaces.includes(out.face)) out.face = 'classic';
   return out;
 }
 // Stable keys keep existing profiles readable. Launch and spin adjustments are
@@ -142,21 +152,26 @@ function roster(storage, scores, main) {
   function add(name, data = {}) {
     name = scores.tidy(name);
     if (!name || find(name)) return find(name);
-    // Upgrade a pre-existing custom Eddie in place. Subsequent edits, including
+    // Upgrade pre-existing names in place. Subsequent edits, including
     // a change of outfit, ball or club set, belong to the saved profile.
     const eddie = scores.key(name) === scores.key(EDDIE);
+    const david = scores.key(name) === scores.key(DAVID);
     if (eddie && data.preset !== 'eddie') {
       data = { ...data, outfit: fsuOutfit(), equipment: hayesGear, omit: [],
         appearance: { face: 'eddie', build: 'athletic', hair: 'sweptback', color: 'brown', eyewear: 'mirror' },
         controls: { ...(data.controls || main), reach: 1, follow: data.controls?.follow ?? true } };
+    } else if (david && data.preset !== 'david') {
+      data = { ...data, outfit: davidOutfit(),
+        appearance: { face: 'david', hair: 'crew', color: 'black', eyewear: 'frames' } };
     }
     const color = valid(data.color) ? data.color : list.length % colors.length;
     const outfit = Object.hasOwn(data, 'outfit') ? data.outfit : { shirt: { c: shirts[color], l: 'none' } };
-    const p = { name: eddie ? EDDIE : name, color, outfit, appearance: appearance(data.appearance), equipment: equipment(data.equipment),
+    const p = { name: eddie ? EDDIE : david ? DAVID : name, color, outfit, appearance: appearance(data.appearance), equipment: equipment(data.equipment),
       controls: controls(data.controls || { ...main, follow: true }),
       stats: { shots: 0, putts: 0, longest: 0, clubs: {}, ...data.stats } };
     if (data.practice && typeof data.practice === 'object') p.practice = data.practice;
     if (eddie) p.preset = 'eddie';
+    if (david) p.preset = 'david';
     p.omit = Array.isArray(data.omit) ? data.omit.filter(k => !required(k, p)) : [];
     // Older saved bags can hide Matt's stock hybrid. Restore it once, keeping later edits.
     if (scores.key(name) === scores.key(scores.MATT)) {
@@ -167,9 +182,9 @@ function roster(storage, scores, main) {
   }
   try { for (const data of JSON.parse(storage().getItem(KEY) || '[]')) add(data.name, data); } catch { }
   const matt = add(scores.MATT, { color: 0, outfit: null });
-  const eddie = add(EDDIE, { color: 5 });
-  // Keep the two built-in golfers in view on older, longer rosters.
-  const rank = p => p === matt ? 0 : p === eddie ? 1 : 2;
+  const builtins = [matt, add(EDDIE, { color: 5 }), add(DAVID, { color: 1 })];
+  // Keep built-in golfers in view on older, longer rosters.
+  const rank = p => builtins.includes(p) ? builtins.indexOf(p) : builtins.length;
   list.sort((a, b) => rank(a) - rank(b));
   const clothing = p => p === matt ? main.outfit : p.outfit;
   function hit(p, shot) {
@@ -187,8 +202,9 @@ function roster(storage, scores, main) {
     const p = find(name);
     return p ? clothing(p) : { shirt: { c: shirts[i], l: 'none' } };
   }), picks);
-  return { add, find, list, persist, matt, clothing, hit, forRound };
+  const byPreset = key => builtins.find(p => (p.preset || 'matt') === key);
+  return { add, find, list, persist, matt, clothing, hit, forRound, byPreset };
 }
-const api = { controls, equipment, tuning, clubSets, bagStyles, headcovers, balls, appearance, looks, roster, colors, distinct, required, recovery, KEY, outfits, top, EDDIE, hayesGear, FSU, fsuOutfit };
+const api = { controls, equipment, tuning, clubSets, bagStyles, headcovers, balls, appearance, looks, roster, colors, distinct, required, recovery, KEY, outfits, top, EDDIE, hayesGear, FSU, fsuOutfit, DAVID, davidOutfit, namedFaces };
 if (typeof module !== 'undefined') module.exports = api; else root.Players = api;
 })(globalThis);

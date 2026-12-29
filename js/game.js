@@ -817,8 +817,7 @@ window.startGame = async progress => {
     const guests = Players.roster(() => ({ getItem: () => null }), Scores, { ...save, outfit:null });
     const actors = game.players.map((p,i) => {
       if (i === you) return profile;
-      const model = p.preset === 'eddie' ? guests.find(Players.EDDIE) : p.preset === 'matt'
-        ? guests.matt : guests.add('Guest ' + i, { color:i, appearance:{ face:'classic' } });
+      const model = guests.byPreset(p.preset) || guests.add('Guest ' + i, { color:i, appearance:{ face:'classic' } });
       return { ...model, name:p.name };
     });
     const outfits = Players.outfits(actors.map((p,i) => i === you ? roster.clothing(p) : p.outfit));

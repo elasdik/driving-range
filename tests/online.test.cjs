@@ -98,7 +98,7 @@ async function run(browser,a,b) {
   await b.goto(url+'#join='+code); await ready(b);
   await b.waitForSelector('#netCode:visible');
   assert.equal(await b.inputValue('#netCode'),code);
-  await b.selectOption('#netPlayer','Eddie Hayes');
+  await b.selectOption('#netPlayer','David Lojko');
   await b.fill('#netName','Guest');
   await shot(b,'online-join');
   await b.click('#netGo');
@@ -119,6 +119,10 @@ async function run(browser,a,b) {
   await swing(a);
   await watch(b);
   await Promise.all([a,b].map(p=>p.waitForFunction(()=>GAME.seat===1 && GAME.S.state==='address')));
+  const checkDavid = async p => assert.deepEqual(await p.evaluate(() =>
+    [GAME.matt.alt?.face.name,GAME.matt.glasses?.visible,Wardrobe.worn.shirt.c]),
+    ['male-david-face',true,'#98bbe3']);
+  await Promise.all([a,b].map(checkDavid));
   const positions = p=>p.evaluate(()=>GAME.round.progress[1].balls);
   assert.deepEqual(await positions(a),await positions(b));
   assert.ok((await positions(b))[0].stroke >= 1);
@@ -126,6 +130,7 @@ async function run(browser,a,b) {
   await b.reload(); await ready(b); await b.click('#onlinePlay'); await b.click('[data-resume-room="0"]');
   await enter(b);
   assert.equal(await b.evaluate(()=>GAME.seat),1);
+  await checkDavid(b);
   assert.deepEqual(await positions(a),await positions(b));
   await swing(b,true);
   await watch(a);

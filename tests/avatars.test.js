@@ -24,7 +24,7 @@ test('swing meter speed defaults to normal and stays on a usable slider step', (
 test('every appearance option has a skinned model and a WebP texture', () => {
   const names = [];
   for (const body of Object.keys(Players.looks.body)) {
-    for (const face of Object.keys(Players.looks.face)) if (face !== 'matt' && (body === 'male' || face !== 'eddie')) names.push(body + '-' + face);
+    for (const face of Object.keys(Players.looks.face)) if (face !== 'matt' && Players.appearance({ body, face }).face === face) names.push(body + '-' + face);
   }
   names.push(...Object.keys(Players.looks.hair).filter(k => !['swept', 'sweptback', 'none'].includes(k)));
   for (const name of names) {
@@ -34,7 +34,7 @@ test('every appearance option has a skinned model and a WebP texture', () => {
     const part = JSON.parse(file.slice(start.length, -2));
     assert.match(part.texture, /^data:image\/webp;base64,/);
     const expected = name.includes('-') ? ['brows', 'eyes', 'face', 'lashes'] : ['hair'];
-    if (name === 'male-eddie') expected.push('teeth');
+    if (['male-eddie','male-david'].includes(name)) expected.push('teeth');
     assert.deepEqual(Object.keys(part.geo).sort(), expected);
     for (const mesh of Object.values(part.geo)) {
       const bytes = data => Buffer.byteLength(data, 'base64');

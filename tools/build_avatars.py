@@ -42,6 +42,14 @@ def ramp(a, b, x):
 def eyes(v):
     return np.array([v[rig['joints']['eye.'+s+'____head']].mean(0) for s in 'LR'])
 
+def features(shape):
+    offset = np.zeros_like(base)
+    for region, values in shape.items():
+        for name, amount in values.items():
+            offset += amount * target(f'{region}/{region}-{name}')
+    return offset
+
+
 def hayes_shape():
     # Fit the jaw and mouth to the front view on the course. The second,
     # uncovered reference provides the brow line and depth of the eyes.
@@ -58,10 +66,7 @@ def hayes_shape():
         'eyebrows': {'angle-up': .24, 'trans-down': .04},
         'forehead': {'temple-incr': .1},
     }
-    offset = np.zeros_like(base)
-    for region, values in shape.items():
-        for name, amount in values.items():
-            offset += amount * target(f'{region}/{region}-{name}')
+    offset = features(shape)
     for side in 'lr':
         offset += .58 * target(f'cheek/{side}-cheek-volume-incr')
         offset += .12 * target(f'cheek/{side}-cheek-trans-up')
@@ -80,7 +85,38 @@ def hayes_shape():
     smile[:, 1] -= .0018 / SC * corner * mask
 
 
-def head(detail, sex, age, hayes=False):
+def david_shape():
+    # Fit David's cheeks, jaw, brow and nose independently of the expression.
+    # Blend back to the common scalp, collar and neck for all wardrobe options.
+    offset = features({
+        'chin': {'height-incr': .26, 'prognathism-incr': .15, 'prominent-incr': .37,
+                 'triangle': .68, 'width-incr': .39},
+        'nose': {'base-down': .10, 'compression-compress': .12, 'nostrils-angle-up': .20,
+                 'point-down': .13, 'scale-depth-incr': .23, 'scale-horiz-incr': .14,
+                 'trans-down': .18, 'trans-forward': .28, 'width3-incr': .28},
+        'head': {'fat-incr': .33, 'oval': .22, 'scale-horiz-decr': .30, 'scale-vert-decr': .34},
+        'mouth': {'lowerlip-height-decr': .18, 'lowerlip-volume-incr': .19, 'lowerlip-width-incr': .72,
+                  'scale-depth-decr': .38, 'scale-horiz-incr': .72, 'scale-vert-incr': .24,
+                  'trans-up': .15, 'upperlip-volume-decr': .15, 'upperlip-width-incr': .72},
+        'eyebrows': {'angle-up': .20, 'trans-up': .08},
+        'forehead': {'temple-incr': .11},
+    })
+    for side in 'lr':
+        offset += .72 * target(f'cheek/{side}-cheek-volume-incr')
+        offset += .33 * target(f'eyes/{side}-eye-corner1-down')
+        offset += .38 * target(f'eyes/{side}-eye-height1-incr')
+        offset += .24 * target(f'eyes/{side}-eye-scale-incr')
+        offset += .21 * target(f'eyes/{side}-eye-trans-down')
+    x, y, z = met(rest).T
+    mask = ramp(1.616, 1.66, y) * ramp(1.831, 1.789, y) * ramp(.01, .065, z)
+    base[:] += offset * mask[:, None] + smile * .10 - blink * .22
+    blink[:] *= 1.22
+    smile[:] *= .79
+    smile[:] += .29 * target(EX + 'mouth-open') + .17 * target(EX + 'mouth-upward-retraction')
+    smile[:] += .31 * target(EX + 'mouth-elevation')
+
+
+def head(detail, sex, age, player=None):
     neutral = load_obj(os.path.join(DATA, '3dobjs', 'base.obj'))[0]
     old = .53 if age == 'middleage' else .08
     for a, w in [('old', old), ('young', 1-old)]:
@@ -97,8 +133,10 @@ def head(detail, sex, age, hayes=False):
     # Eyes at rest are slightly hooded. Retain the full closure for blinks.
     base[:] += .095 * blink
     blink[:] *= .905
-    if hayes:
+    if player == 'eddie':
         hayes_shape()
+    elif player == 'david':
+        david_shape()
     if sex == 'female':
         # Ease the fitted neck out to the common shoulder line below the collar.
         neck = ramp(1.606, 1.654, y) * ramp(1.725, 1.66, y)
@@ -107,7 +145,7 @@ def head(detail, sex, age, hayes=False):
     face_mask = bodyF & (faceF | (met(rest)[bf, 1].max(1) > 1.62))
     meshes = dict(face=sub(body, face_mask), eyes=clo('eyes', 'high-poly'),
                   lashes=clo('eyelashes', 'eyelashes01'), brows=clo('eyebrows', 'eyebrow001'))
-    if hayes:
+    if player:
         # Fit the upper incisors to this face's lip positions at full smile.
         teeth = clo('teeth', 'teeth_base')
         z = teeth['v'][teeth['f']][:, :, 2].mean(1)
@@ -125,9 +163,71 @@ def atlas(key):
     mask = mask.filter(ImageFilter.MaxFilter(9))
     return uri(Image.composite(im, Image.new('RGB', im.size), mask), 87, size=1536)
 
-save('male-eddie', head('caucasian', 'male', 'young', hayes=True), atlas('young_caucasian_male'),
-     brow=uri(diffuse('eyebrows', 'eyebrow001'), size=256))
-if '--eddie-only' in sys.argv:
+def crew_cut():
+    """One continuous skinned surface with a soft, closely trimmed hairline."""
+    from scipy.interpolate import LinearNDInterpolator
+    from scipy.ndimage import gaussian_filter
+
+    def hairline(p):
+        x, y, z = p.T
+        # From the nape, loop over the ears, dip at the sideburns and recede
+        # at the temples. Use the same contour for the taper and the texture.
+        edge = np.interp(z, [-60, -18, 0, 12, 23, 32, 47, 57, 66, 74, 84, 91, 97, 109, 119, 132, 148],
+                         [1686, 1687, 1693, 1710, 1737, 1753, 1760, 1760, 1753, 1741, 1738, 1745, 1771, 1792, 1804, 1813, 1812])
+        edge -= 6 * np.exp(-((x+3)/16)**2) * ramp(118, 135, z)
+        return y - edge
+
+    rng = np.random.default_rng(228)
+    p = met(base)*1000
+    ear = np.linalg.norm(target('ears/l-ear-wing-incr') + target('ears/r-ear-wing-incr'), axis=1)
+    faces = bf[bodyF & ~np.any(ear[bf] > .15*ear.max(), axis=1)]
+    faces = faces[hairline(p)[faces].max(1) > -10]
+    vertices, idx = np.unique(faces, return_inverse=True)
+    p, f, w = p[vertices], idx.reshape(-1, 3), W[vertices]
+    # Subdivide the scalp, keeping the same joint weights at the neck.
+    for _ in range(2):
+        edges = np.stack([f, np.roll(f, -1, axis=1)], axis=2).reshape(-1, 2)
+        pairs, idx = np.unique(np.sort(edges, axis=1), axis=0, return_inverse=True)
+        a,b,c = f.T
+        d,e,h = (idx.reshape(-1,3) + len(p)).T
+        f = np.vstack([np.c_[a,d,h], np.c_[d,b,e], np.c_[h,e,c], np.c_[d,e,h]])
+        p = np.vstack([p, p[pairs].mean(1)])
+        w = np.vstack([w, w[pairs].mean(1)])
+    x, y, z = p.T
+    length = 2.6 + 4.6*ramp(1755,1855,y) + 1.4*ramp(1780,1840,y)*ramp(75,128,z)
+    lift = .72 + (length + rng.normal(0,.24,len(p))) * ramp(-2, 23, hairline(p))
+    n = normals(p, f, np.arange(len(p)))
+    # Project from the crown for a seamless grain across the top and back.
+    radial = np.c_[x, z-46]
+    r = np.linalg.norm(radial, axis=1)
+    uv = .5 + radial * (np.arctan2(r,y-1764) / np.maximum(r,.01) / 5.9)[:,None]
+    size = 768
+    v,u = (np.mgrid[0:size,0:size]+.5)/size
+    dist = LinearNDInterpolator(uv, hairline(p), fill_value=-20)(u,1-v)
+    grain = rng.normal(size=u.shape)
+    fuzz = gaussian_filter(grain,(1.5,.38))
+    edge = dist + 1.65*grain + 6*gaussian_filter(grain,2)
+    # Keep the front full, with a longer taper down the back of the neck.
+    taper = ramp(.50, .80, v)
+    alpha = ramp(-4,5,edge) * (1 - (.12+.11*taper)*ramp(10+8*taper,0,edge))
+    tone = np.clip(182 + 75*fuzz + 19*grain + 48*ramp(26,2,dist), 0, 255)
+    tex = Image.fromarray(np.dstack([tone,tone,tone,255*alpha]).astype('uint8'))
+    f = f[hairline(p)[f].max(1) > -6]
+    pos = (p + n*lift[:,None]) / (1000*SC) + [0,bot,0]
+    hair = dict(v=pos, n=n, f=f, ft=f, uv=uv, w=w, smile=np.zeros_like(p), blink=np.zeros_like(p))
+    save('crew', {'hair':hair}, uri(tex, 84))
+
+
+def player_head(player):
+    save('male-' + player, head('caucasian', 'male', 'young', player), atlas('young_caucasian_male'),
+         brow=uri(diffuse('eyebrows', 'eyebrow001'), size=256))
+
+if '--david-only' not in sys.argv:
+    player_head('eddie')
+if '--eddie-only' not in sys.argv:
+    player_head('david')
+    crew_cut()
+if '--eddie-only' in sys.argv or '--david-only' in sys.argv:
     sys.exit()
 
 for sex in ('male', 'female'):
