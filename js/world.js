@@ -274,9 +274,12 @@ class World {
     this.ballMat = shared.ballMat ??= new THREE.MeshPhysicalMaterial({ color: 0xf8f8f4, roughness: .43, clearcoat: .8, clearcoatRoughness: .25, ...dimples() }); this.ballGeo = shared.ballGeo ??= new THREE.SphereGeometry(.02135, 20, 14); this.ballGeo.userData.keep = true;
     this.grove = new Grove(this, site.region || (C ? 'coast' : 'range')); this.waits.push(this.grove.ready); // js/trees.js
     this.grounds = new Grounds(this);
+    this.uni.cutCup = { value: V(0, 0, 0) };
     this.sky(); this.heights(); if (C) this.courseMaps(); else this.maps(); this.terrain(); this.grass();
     if (C) { this.sea_ = site.sea !== false; if (this.sea_) this.ocean(); if (site.ponds?.length) this.ponds(); this.farLand(); this.courseTrees(); this.buildings(); this.bridges(); this.courseMarks(); } else { this.trees(); this.palms(); this.water(); this.targets(); this.teeArea(); this.looseBalls(); this.picker(); }
     this.grounds.landscape();
+    this.wildlife = new CourseWildlife(this);
+    if (C) this.life = new CourseLife(this);
     this.leftBalls(); this.limitTextures(); this.rustle(); // the rain is the game's (js/game.js), one for every place
   }
   /* ---- seasons (js/season.js): numbers go into uniforms and material tints; only the sprites and the painted maps have to be made again */
@@ -308,7 +311,7 @@ class World {
   limitTextures() { if (!this.q.aniso) return; for (const t of [...Object.values(this.t), this.tint, this.prop]) t.anisotropy = Math.min(t.anisotropy, this.q.aniso); }
   ready() { return Promise.all([...Object.values(this.t).map(t => t.ready), ...this.waits]); }
   /** frees this hole's geometry and maps; everything in `shared` stays */
-  dispose() { this.dead = true; this.scene.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of this.gone) o.dispose(); this.sun.dispose(); }
+  dispose() { this.dead = true; this.wildlife.dispose(); this.life?.dispose(); this.scene.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of this.gone) o.dispose(); this.sun.dispose(); }
   /** the surface you would see there: ground, or water where there is any */
   surface(x, z) { const s = this.site; return s.POND && s.type(x, z) === 'water' ? s.POND.y : s.ground(x, z).h; }
   bind(s, names) { for (const n of names.split(' ')) s.uniforms[n] = this.uni[n]; }
@@ -604,12 +607,14 @@ class World {
     if (!this.q.flat) m.roughnessMap = t.grain ??= surfaceGrain();
     m.onBeforeCompile = s => {
       if (Golf.refine) s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', groundShadows);
-      this.bind(s, 'tint prop shade sunDir sunCol ext shadeK wet dew near noiseT coast time cloud ball mow litA litB litM flowers' + (this.course ? ' kind' : '')); const G = ART.grass; Object.assign(s.uniforms, { turf: { value: t.turf }, turfN: { value: t.turfN }, sandT: { value: t.sand }, sandN: { value: t.sandN }, pathT: { value: t.concrete }, rockT: { value: t.rock }, rockN: { value: t.rockN } });
+      this.bind(s, 'tint prop shade sunDir sunCol ext shadeK wet dew near noiseT coast time cloud ball cutCup mow litA litB litM flowers' + (this.course ? ' kind' : '')); const G = ART.grass; Object.assign(s.uniforms, { turf: { value: t.turf }, turfN: { value: t.turfN }, sandT: { value: t.sand }, sandN: { value: t.sandN }, pathT: { value: t.concrete }, rockT: { value: t.rock }, rockN: { value: t.rockN } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp, gn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwp = position; gn = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 wp, gn; uniform sampler2D tint, prop, kind, shade, turf, turfN, sandT, sandN, pathT, noiseT, rockT, rockN; uniform vec3 sunDir, sunCol; uniform vec4 ext, near; uniform float shadeK, wet, dew, coast, time, cloud; uniform vec3 ball; vec4 gProp; float gD, shV, gRock, gBeach, gWet, gPud, gGrass, gFuzz; vec3 gTri, gEdge; vec2 gLay; uniform vec2 mow; ${CLOUD} ${MACRO} ${MOW}
+        varying vec3 wp, gn; uniform sampler2D tint, prop, kind, shade, turf, turfN, sandT, sandN, pathT, noiseT, rockT, rockN; uniform vec3 sunDir, sunCol; uniform vec4 ext, near; uniform float shadeK, wet, dew, coast, time, cloud; uniform vec3 ball, cutCup; vec4 gProp; float gD, shV, gRock, gBeach, gWet, gPud, gGrass, gFuzz; vec3 gTri, gEdge; vec2 gLay; uniform vec2 mow; ${CLOUD} ${MACRO} ${MOW}
 ${Season.GROUND}`)
-        .replace('#include <map_fragment>', `vec2 muv = (wp.xz - ext.xy) * ext.zw; gProp = texture2D(prop, muv); vec3 raw = texture2D(tint, muv).rgb, base = mix(vec3(dot(raw, vec3(.3, .59, .11))), raw, .91) * vec3(.84, .96, .90); gD = length(cameraPosition - wp); vec3 V0 = (cameraPosition - wp) / gD; gRock = gBeach = gPud = 0.; gFuzz = 1.; gEdge = vec3(0.); gWet = wet;
+        .replace('#include <map_fragment>', `vec2 delta = wp.xz - cutCup.xy;
+          if (dot(delta, delta) < cutCup.z) discard;
+          vec2 muv = (wp.xz - ext.xy) * ext.zw; gProp = texture2D(prop, muv); vec3 raw = texture2D(tint, muv).rgb, base = mix(vec3(dot(raw, vec3(.3, .59, .11))), raw, .91) * vec3(.84, .96, .90); gD = length(cameraPosition - wp); vec3 V0 = (cameraPosition - wp) / gD; gRock = gBeach = gPud = 0.; gFuzz = 1.; gEdge = vec3(0.); gWet = wet;
           vec2 r1 = mat2(.8, -.6, .6, .8) * wp.xz; float rough = smoothstep(.45, .9, gProp.r);
           vec3 d1 = texture2D(turf, wp.xz * mix(1.35, .62, rough)).rgb, d2 = texture2D(turf, r1 * .31).rgb, d3 = texture2D(turf, wp.xz * .063 + .3).rgb; vec3 mean = vec3(.1044, .1665, .019);
           float l1 = dot(d1, vec3(.4,.5,.1)) / .127, l2 = dot(d2, vec3(.4,.5,.1)) / .127, l3 = dot(d3, vec3(.4,.5,.1)) / .127; float nearK = exp(-gD * .045);
@@ -737,15 +742,34 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
               float nat = textureLod(kind, uv2, 0.).g; gh *= 1. + nat * 2.4; wide += nat * .4; if (any(lessThan(uv2, vec2(0.))) || any(greaterThan(uv2, vec2(1.)))) gh = 0.;
             #endif
             float H = layer.y * gh * inst.w * fade * step(${G ? 'sz > 50. ? .5 : .07' : '.07'}, gh); ${G ? 'float rgh = smoothstep(.5, .85, gh); H *= mix(1., 1.45, rgh) * mix(1., .7, smoothstep(1.15, 2., gh)); { vec2 bd = c2 - ball.xz; H *= mix(.4, 1., smoothstep(.04, .22, length(bd))); } /* rough stands well clear of the cut; it parts round the ball so the ball still shows */' : ''} if (litA.a > 0.) { float lt = litterAt(c2, textureLod(shade, uv2, 0.).gb, pr, 0., litA.a); H *= 1. - .85 * smoothstep(.15, .9, lt); } float ca = cos(inst.z), sa = sin(inst.z);
+            // A fine, world-anchored layer around a ball coming to rest.
+            // Flatten the blades directly underneath and part the tips.
+            if (sz < 1.) H = layer.y * fade * inst.w * smoothstep(.012, .036, length(c2 - ball.xz));
             vec3 q = position; q.xz = mat2(ca, sa, -sa, ca) * q.xz * mix(.8, 1.25, smoothstep(.3, 1., gh)) * wide; float lay = (pr.a - .5) * .9; vec3 transformed = vec3(q.x, position.y * H, q.z); float gust = sin(time * 2.1 + c2.x * .7 + c2.y * .5) * .5 + sin(time * 5.3 + c2.x * 2.1) * .25 + .55; transformed.xz += (wind * gust * .055 + ${G ? 'mowAt(uv2)' : 'vec2(0., 1.)'} * lay * .35) * tip.x * tip.x * H * 6.; transformed.xz = mix(vec2(0.), transformed.xz, step(.0005, H));
+            if (sz < 1.) transformed.xz += (c2 - ball.xz) * .29 * tip.x * (1. - smoothstep(.023,.064,length(c2 - ball.xz))) * step(.0005,H);
             transformed += vec3(c2.x, hAt(c2) - .004, c2.y); wp = transformed; vec3 base = textureLod(tint, uv2, 0.).rgb; base = mix(vec3(dot(base, vec3(.3, .59, .11))), base, .91) * vec3(.84, .96, .90); vec4 treeShade = textureLod(shade, uv2, 0.); base *= .22 + .78 * treeShade.a; sh0 = mix(1., treeShade.r, smoothstep(near.z, near.w, length(c2 - near.xy))) * (1. - cloudAt(c2)); vec2 fc = c2 - ball.xz; float bh = ball.y - .0254 - wp.y + position.y * H; gCol = base * (1. - .55 * exp(-dot(fc, fc) / .004) * exp(-max(bh, 0.) * 30.) * step(-.03, bh)) * mix(.39, 1.22, tip.x) * mix(.72, 1.28, tip.y) * mix(vec3(1.), vec3(1.14, 1.05, .82), tip.x * tip.y * .7) * (1. + (pr.a - .5) * .25); ${G ? 'float cl = fract(inst.z * 7.13), cv = fract(inst.z * 3.71); gCol *= macroAt(c2, mix(.75, 1.5, rgh)) * mix(vec3(1.12, 1.02, .80), vec3(.90, 1., 1.10), cl) * mix(.84, 1.16, cv); gCol = mix(gCol, dot(gCol, vec3(.35, .55, .1)) * vec3(1.9, 1.55, .85), rgh * step(.91, tip.y) * tip.x * .51); /* each clump its own green, and a few straw tips in the rough */' : ''}`);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 gCol, wp; varying float sh0; float shV; uniform vec3 sunDir, sunCol; uniform float shadeK, wet;').replace('#include <color_fragment>', 'shV = clamp(sh0, 0., 1.); diffuseColor.rgb = max(gCol, 0.) * mix(vec3(1.), vec3(.72, .78, .70), wet);').replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(${G ? '.84' : 'roughness'}, .71, wet);`).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace(...shaded('mix(.19, .73, wet)'))
           .replace('#include <emissivemap_fragment>', '{ float back = pow(max(dot(normalize(wp - cameraPosition), sunDir), 0.), 3.) * mix(1. - shadeK * .8, 1., shV); totalEmissiveRadiance += gCol * sunCol * back * .075; }');
       };
-      const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; me.userData.cen = cen; this.scene.add(me); this.blades.push(me);
+      const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; me.userData.cen = cen; this.scene.add(me);
+      if (size < 1) {
+        this.tuft = me; me.userData.height = lay; me.visible = false;
+      } else this.blades.push(me);
     };
     if (this.q.grass) { layer(this.q.grass, 9, 9, ART.grass ? .0026 : .0019, .046, .30); layer(this.q.grass, 34, 9, ART.grass ? .0075 : .0055, .062, .26); if (ART.grass && ART.grass3 !== 0 && this.q.grass >= 24000) layer(this.q.grass, 96, 9, .016, .058, .22); /* third layer: rough only, out to 48 m */
       if (this.q.ultra) layer(18000, 4, 6, .0017, .037, .25); }
+    layer(this.q.grass ? 420 : 180, .32, 5, .00125, .013, .24);
+  }
+  settleGrass(cam) {
+    const b = this.uni.ball.value, m = this.tuft;
+    m.visible = false;
+    if (b.distanceToSquared(cam.position) > 100) return;
+    const g = this.site.ground(b.x, b.z), lift = b.y - g.h - Phys.R;
+    if (lift > .06 || (g.type !== 'rough' && g.type !== 'heavy')) return;
+    const depth = Phys.roughDepth(b.x, b.z, g.type);
+    m.userData.cen.value.copy(b);
+    m.userData.height.value.y = (.013 + depth * .030) * (1 - S01(.0, .06, lift));
+    m.visible = true;
   }
 
   /** things without a sprite that still throw a painted shadow: {x, z, h, w} */
@@ -1176,15 +1200,43 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     };
     this.gone.push(pole.material, fm);
     const flag = new THREE.Mesh(fg, fm); flag.position.y = 1.92; flag.castShadow = true; const cap = new THREE.Mesh(shared.capGeo ??= new THREE.CylinderGeometry(.015, .015, .045, 10), shared.capMat ??= new THREE.MeshStandardMaterial({ color: 0xcfa640, metalness: .85, roughness: .3 })); cap.geometry.userData.keep = true; cap.position.y = 2.16; stick.add(pole, flag, cap);
-    // the cup is a decal that looks down into a 108 mm hole: painted rim, white liner, dark bottom. It swells a little with distance so a putter can always find it
+    // Inside six metres the terrain has an actual opening. A rolled turf
+    // edge, painted soil, recessed liner and dark ferrule all write depth.
+    const R = Phys.HOLE;
+    const section = [[0, -.113], [.011, -.113], [.011, -.101], [.044, -.101],
+      [.052, -.096], [.052, -.027], [R, -.025], [R, .001], [.056, .001], [.058, -.003]];
+    const wall = shared.liner ??= new THREE.LatheGeometry(section.map(([r, y]) => v2(r, y)), 64);
+    wall.userData.keep = true;
+    const liner = new THREE.Mesh(wall, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { sunCol: U.sunCol, sunDir: U.sunDir },
+      vertexShader: `varying vec3 local;
+        void main(){ local = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+      fragmentShader: `varying vec3 local; uniform vec3 sunCol, sunDir;
+        void main(){
+          float d = -local.y, r = length(local.xz);
+          float light = max(0., dot(-local.xz / max(.001, r), sunDir.xz));
+          vec3 clay = vec3(.136,.075,.034) * (.9 + .1*sin(935.*local.x+350.*local.y));
+          vec3 wall = mix(clay, vec3(.90,.89,.81), 1.-smoothstep(.009,.011,d));
+          wall = mix(wall, vec3(.78,.81,.79), smoothstep(.024,.026,d));
+          wall *= .19 + sunCol * (.15 + .48*light) * max(.15, sunDir.y);
+          wall *= exp(-max(0., d)*56.) * mix(.32,1.,smoothstep(-.7,.8,dot(local.xz, sunDir.xz)/max(.001,r)));
+          wall *= mix(.09, 1., smoothstep(.011,.015,r));
+          gl_FragColor = vec4(wall,1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    }));
+    g.add(liner);
+    // At distance keep the flag target readable even at subpixel sizes.
     const cup = new THREE.Mesh(shared.cupGeo ??= new THREE.PlaneGeometry(.15, .15).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40, uniforms: { sunCol: U.sunCol, sunDir: U.sunDir },
-      vertexShader: 'varying vec3 p, v; varying float k; void main(){ vec3 c = (modelMatrix * vec4(0., 0., 0., 1.)).xyz, t = cameraPosition - c; k = clamp(.8 + length(t) * .08, 1., 2.2); p = position * k; vec4 w = modelMatrix * vec4(p, 1.); v = transpose(mat3(modelMatrix)) * (cameraPosition - w.xyz); w.xyz += normalize(t) * .012; gl_Position = projectionMatrix * viewMatrix * w; }',
+      vertexShader: 'varying vec3 p, v; varying float k; void main(){ vec3 c = (modelMatrix * vec4(0., 0., 0., 1.)).xyz, t = cameraPosition - c; k = clamp(.52 + length(t) * .08, 1., 2.2); p = position * k; vec4 w = modelMatrix * vec4(p, 1.); v = transpose(mat3(modelMatrix)) * (cameraPosition - w.xyz); w.xyz += normalize(t) * .012; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `varying vec3 p, v; varying float k; uniform vec3 sunCol, sunDir; void main(){ float R = .054 * k, r = length(p.xz), a = fwidth(r); vec3 d = -normalize(v); float b = dot(p.xz, d.xz), A = max(dot(d.xz, d.xz), 1e-5), t = (-b + sqrt(max(b * b - A * (r * r - R * R), 0.))) / A, dep = -d.y * t / k; // where the line of sight meets the wall of the hole
         vec3 L = sunCol * .22 * max(sunDir.y, .15) + .20; vec3 c = mix(vec3(.16, .15, .14), vec3(.004), smoothstep(.004, .045, dep)); c = mix(c, vec3(1.05), smoothstep(R - a, R, r)); float al = 1. - smoothstep(R * 1.14, R * 1.14 + a, r); if (al < .01) discard; gl_FragColor = vec4(c * L, al); }` })); cup.geometry.userData.keep = true; cup.renderOrder = 2;
+    this.gone.push(liner.material, cup.material);
     g.add(stick, cup); this.scene.add(g); const pts = []; for (let k = 0; k <= 96; k++) { const a = k / 96 * 6.2832, r = outline(a), x = G.cx + Math.cos(a) * r, z = G.cz + Math.sin(a) * r; pts.push(V(x, H(x, z) + .05, z)); }
-    const ring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, .055, 6, true), new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0, toneMapped: false })); ring.visible = false; this.scene.add(ring); this.pins.push({ g, pole, flag, stick, cup, ring }); this.setPin(i, pos);
+    const ring = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, .055, 6, true), new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0, toneMapped: false })); ring.visible = false; this.scene.add(ring); this.pins.push({ g, pole, flag, stick, cup, liner, ring }); this.setPin(i, pos);
   }
-  setPin(i, p) { const P = this.pins[i], e = .15, H = this.site.height; P.g.position.set(p.x, p.h, p.z); P.pos = p; P.cup.quaternion.setFromUnitVectors(V(0, 1, 0), V(H(p.x - e, p.z) - H(p.x + e, p.z), 2 * e, H(p.x, p.z - e) - H(p.x, p.z + e)).normalize()); P.cup.position.y = .004; }
+  setPin(i, p) { const P = this.pins[i], e = .15, H = this.site.height; P.g.position.set(p.x, p.h, p.z); P.pos = p; P.cup.quaternion.setFromUnitVectors(V(0, 1, 0), V(H(p.x - e, p.z) - H(p.x + e, p.z), 2 * e, H(p.x, p.z - e) - H(p.x, p.z + e)).normalize()); P.liner.quaternion.copy(P.cup.quaternion); P.cup.position.y = .004; }
   /** flag pulled for putting (true); the cup stays */
   flagOut(out) { for (const p of this.pins) p.stick.visible = !out; }
   ring(i, on, color = 0xffd84a) { this.pins.forEach((p, k) => { const v = on && (i === k || i === -1); p.ring.visible = v; p.ring.material.opacity = v ? .85 : 0; p.ring.material.color.set(color); }); }
@@ -1255,13 +1307,25 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     if (this.course && cam.far < 30000) { cam.far = 30000; cam.updateProjectionMatrix(); } // the bay and the mountains
     const t = this.uni.time.value += dt, s = hyp(wind.x, wind.z);
     this.uni.wind.value.set(wind.x, wind.z).multiplyScalar(.22);
+    this.settleGrass(cam);
+    this.wildlife.update(dt, cam, wind);
+    this.life?.update(dt, cam, wind);
     const flow = this.skyMat.uniforms.flow.value;
     // Integrate movement so gusts change the speed, never the cloud position.
     flow.x = (flow.x - dt * (wind.x * .000058 + .000014)) % 1;
     flow.y = (flow.y + dt * (wind.z * .000026 + .000042)) % 1;
     if (this.seaMat && Math.abs(flow.x - this.reflectedFlow) >= 1 / 1024) this.reflectSky();
     const pixelAngle = 2 * Math.tan(cam.fov * Math.PI / 360) / innerHeight;
+    this.uni.cutCup.value.z = 0;
+    this.openCup = null;
     for (const p of this.pins) {
+      const near = cam.position.distanceToSquared(p.g.position) < 36;
+      p.liner.visible = near;
+      p.cup.visible = !near;
+      if (near) {
+        this.uni.cutCup.value.set(p.pos.x, p.pos.z, Phys.HOLE ** 2);
+        this.openCup = p.g.position;
+      }
       // When a 24 mm pin falls below a pixel, retain its outline against the trees.
       const pixel = pixelAngle * cam.position.distanceTo(p.g.position);
       p.pole.scale.x = p.pole.scale.z = THREE.MathUtils.clamp(pixel / .020, 1, 8);

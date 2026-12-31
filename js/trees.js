@@ -64,15 +64,36 @@ const NORMAL = { '#include <normal_fragment_begin>': 'vec3 normal = normalize((v
 const swap = (s, k, o) => { for (const a in o) { if (!s[k].includes(a)) throw new Error('tree shader: ' + a); s[k] = s[k].replace(a, () => o[a]); } }, UNI = ['time', 'wind', 'sunDir', 'sunCol', 'leafK', 'tree3'];
 const standard = (w, defines) => { const m = new THREE.MeshStandardMaterial({ roughness: .85, alphaToCoverage: w.q.msaa > 0, side: THREE.DoubleSide, envMapIntensity: 1.55 }); Object.assign(m.defines, defines); return m; };
 
+/* The atlas, models and their shadows all sample the gust at the foot of the tree.
+   Two fronts travel downwind. The shorter one varies a little from tree to tree.
+   xy: lean per metre of height. z: how strongly the exposed tips flutter. */
+const CANOPY = `
+  uniform vec2 wind;
+  vec3 crownWind(vec2 root, float yaw, float d, float leaves) {
+    float speed = length(wind);
+    if (speed == 0. || d >= 680.) return vec3(0.);
+    vec2 along = wind / speed, across = vec2(-along.y, along.x);
+    float x = dot(root, along), z = dot(root, across);
+    float wave = sin(time * .93 - x * .14 + z * .035);
+    float ripple = sin(time * 1.63 - x * .24 - z * .085 + yaw * .32);
+    float push = .68 + .43 * wave + .25 * ripple;
+    float strength = speed / (1. + .30 * speed) * mix(.46, 1., leaves) * (1. - smoothstep(220., 680., d));
+    return vec3((along * push + across * (.18 * ripple - .09 * wave)) * .024, .64 + .50 * push) * strength;
+  }`;
+
 /** the pictures. iPos: foot and height, iCell: first cell, row, width as a share of the height, turn. iA, iB: leaf colours + late, hold. iC: bark colour + tone */
 function farMaterial(w, p) {
   const m = standard(w, w.q.shadow >= 2048 ? { TURNING: 1 } : {}), U = m.userData.uni = { ...Object.fromEntries(UNI.map(k => [k, w.uni[k]])), noiseT: w.uni.noiseT, grid: { value: new THREE.Vector2(8, 6) }, T0: p.far.T0, T1: p.far.T1 }; // small tiers show the nearest side only
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     swap(s, 'vertexShader', { '#include <common>': `#include <common>\nattribute vec4 iPos, iCell, iA, iB, iC; uniform float time, leafK; uniform vec2 grid; attribute float iFade; varying vec4 vUv2, cA; varying vec3 wp, cB, cC, nT, vTurn; varying float fd, f3, lev;
+        ${CANOPY}
         vec3 side(float k, vec2 u){ float m = step(3.5, k); return vec3((iCell.x + k - 4. * m + mix(.004, .996, m > .5 ? 1. - u.x : u.x)) / grid.x, 1. - (iCell.y + 1. - mix(.003, .997, u.y)) / grid.y, 1. - 2. * m); } // sides 4 to 7 are 0 to 3 seen from behind`,
       '#include <beginnormal_vertex>': 'vec3 toC = cameraPosition - iPos.xyz; toC.y = 0.; toC = normalize(toC); vec3 objectNormal = toC;',
-      '#include <begin_vertex>': `vec3 transformed = iPos.xyz + vec3(toC.z, 0., -toC.x) * position.x * iPos.w * iCell.z + vec3(0., position.y * iPos.w, 0.); transformed.x += sin(time * .9 + iPos.x) * .008 * iPos.w * position.y * position.y; wp = transformed; nT = toC;
+      '#include <begin_vertex>': `vec3 transformed = iPos.xyz + vec3(toC.z, 0., -toC.x) * position.x * iPos.w * iCell.z + vec3(0., position.y * iPos.w, 0.);
         float a = mod((atan(toC.x, toC.z) - iCell.w) / .7853982, 8.), d = length(cameraPosition.xz - iPos.xz); fd = smoothstep(.10 * iPos.w + 1., .28 * iPos.w + 3.5, d); f3 = iFade; cA = vec4(iA.rgb, iC.w); cB = iB.rgb; cC = iC.rgb; lev = ${LEV};
+        // The frame in tools/trees/species.py starts 2% below the root.
+        transformed.xz += crownWind(iPos.xz, iCell.w, d, lev).xy * ((position.y - .02) * iPos.w);
+        wp = transformed; nT = toC;
         #ifdef TURNING
           float k = min(floor(a), 7.); vec3 A = side(k, uv), B = side(mod(k + 1., 8.), uv); vUv2 = vec4(A.xy, B.xy); vTurn = vec3(A.z, B.z, smoothstep(.40, .60, a - k));
         #else
@@ -105,19 +126,39 @@ function farMaterial(w, p) {
   return m;
 }
 /* the models. iPos: foot + turn, iScl: height, width, tone, how far it has come in, the rest as above. aDir: along the twig or limb + card size, aNrm: the card's face + 1 for cards, aux: sky seen, rank, order of falling, cell */
-const NEARV = `attribute vec4 iPos, iScl, iA, iB, iC, aDir, aNrm, aux; uniform float time, leafK; uniform vec2 wind, cells; uniform vec3 lod; uniform vec4 tree3; varying vec3 vN, vT, vX, wp, cB, cC; varying vec4 vUv2, vAux, cA; varying vec2 fade; varying float lev;
+const NEARV = `attribute vec4 iPos, iScl, iA, iB, iC, aDir, aNrm, aux; uniform float time, leafK; uniform vec2 cells; uniform vec3 lod; uniform vec4 tree3; varying vec3 vN, vT, vX, wp, cB, cC; varying vec4 vUv2, vAux, cA; varying vec2 fade; varying float lev;
+  ${CANOPY}
   vec3 turn(vec3 v, float s, float c){ return vec3(v.x * c + v.z * s, v.y, v.z * c - v.x * s); }
   /** the corner in the world. A card turns part of the way towards whoever looks at it, so a crown never shows its cards edge on */
   vec3 treeVertex(vec3 eye){
-    float s = sin(iPos.w), c = cos(iPos.w), d = length(tree3.xy - iPos.xz), K = mix(1., lod.z, smoothstep(lod.x, lod.y, d)), y = position.y, g = length(wind) * .25 + .5; vec3 k = iScl.yxy, w; vN = normalize(turn(normal / k, s, c)); vT = normalize(turn(aDir.xyz * k, s, c)); vAux = aux; fade = vec2(iScl.w, 1.); lev = ${LEV}; cA = vec4(iA.rgb, iScl.z); cB = iB.rgb; cC = iC.rgb;
+    float s = sin(iPos.w), c = cos(iPos.w), d = length(tree3.xy - iPos.xz), K = mix(1., lod.z, smoothstep(lod.x, lod.y, d)), y = max(position.y, 0.); vec3 k = iScl.yxy, w; vN = normalize(turn(normal / k, s, c)); vT = normalize(turn(aDir.xyz * k, s, c)); vAux = aux; fade = vec2(iScl.w, 1.); lev = ${LEV}; cA = vec4(iA.rgb, iScl.z); cB = iB.rgb; cC = iC.rgb;
     // Keep the root flare, taper the bole and meet the crown at the original branch bases.
     if (aNrm.w < .5) k.xz *= .71 + .29 * smoothstep(.11, .33, y) + .24 * (1. - smoothstep(.0, .045, y));
-    w = turn(position * k, s, c) + iPos.xyz; w.xz += vec2(sin(time * 1.1 + iPos.x + y * 2.), cos(time * .9 + iPos.z + y * 2.3)) * .005 * g * y * y * iScl.x;
-    // Branch-scale bending follows the wind. Individual tips flutter out of phase.
-    float branch = sin(dot(position.xz, vec2(13., 19.)) + iPos.x + time * 1.52);
-    w.xz += wind * (.008 + .005 * branch) * y * y * iScl.x;
+    w = turn(position * k, s, c);
+    vec3 sway = crownWind(iPos.xz, iPos.w, d, lev);
+    // Start with the same lean as the atlas. Up close the lower trunk stays stiff
+    // and the outer boughs flex and dip, carrying their leaf clusters with them.
+    float detail = (1. - smoothstep(24., 90., d)) * iScl.w;
+    float flex = mix(1., y, detail);
+    if (detail * sway.z > 0.) {
+      float reach = smoothstep(.002, .08, dot(position.xz, position.xz));
+      float branch = sin(dot(position, vec3(11., -3., 13.)) + iPos.w + time * 2.63);
+      flex *= 1. + .31 * branch * reach * detail;
+      w.y -= dot(sway.xy, w.xz) * y * detail;
+    }
+    w.xz += sway.xy * (flex * y * iScl.x);
+    w += iPos.xyz;
     if (aNrm.w > .5) { vec3 v = eye - w; float far = length(v), ph = aux.y * 40. + iPos.x + dot(position.xz, vec2(127., 47.)), size = aDir.w * .12 * iScl.x * smoothstep(K * 1.07, K * 1.07 - .07, aux.y) * pow(K, -.40); v /= far; float along = dot(v, vT); vT = normalize(vT - v * along * .6 * smoothstep(.5, 1., abs(along))); v = normalize(v - vT * dot(v, vT)); vec3 n = turn(aNrm.xyz, s, c); n = normalize(n - vT * dot(n, vT)); n = normalize(n * (dot(n, v) < 0. ? -1. : 1.) + v * .75); vX = cross(vT, n); vec2 e = uv - vec2(.5, 0.);
-      w += (vX * (e.x * 1.1 + (sin(time * 2.3 + ph) + .4 * sin(time * 6.4 + ph * 3.)) * .029 * g * uv.y) + vT * (uv.y * 1.1 - .05) + n * (sin(time * 1.7 + ph * 1.3) * .022 * g * uv.y - e.x * e.x * .5)) * size; cC *= 1. + iC.w * vec3(.2, 0., -.28); float cell = floor(aux.w * 16. + .5); vUv2 = vec4((vec2(mod(cell, cells.x), cells.y - 1. - floor(cell / cells.x)) + mix(vec2(.004), vec2(.996), uv)) / cells, 1., 0.); fade.y = smoothstep(1.2, 3.2, far); }
+      // Only the free ends flutter. Exposed leaves catch more wind and turn in the light.
+      float flutter = sway.z * detail * lev * (.35 + .65 * aux.x);
+      if (flutter > 0.) {
+        float flick = sin(time * 4.7 + ph) + .36 * sin(time * 10.9 + ph * 3.);
+        float twist = sin(time * 6.1 + ph * 1.3);
+        vec3 tip = (vX * (.053 * flick) + n * (.038 * twist)) * (uv.y * flutter);
+        w += tip * size;
+        vN += tip;
+      }
+      w += (vX * (e.x * 1.1) + vT * (uv.y * 1.1 - .05) - n * (e.x * e.x * .5)) * size; cC *= 1. + iC.w * vec3(.2, 0., -.28); float cell = floor(aux.w * 16. + .5); vUv2 = vec4((vec2(mod(cell, cells.x), cells.y - 1. - floor(cell / cells.x)) + mix(vec2(.004), vec2(.996), uv)) / cells, 1., 0.); fade.y = smoothstep(1.2, 3.2, far); }
     else { fade.y = smoothstep(.3, 1., length(eye - w)); vX = normalize(cross(vT, vN)); vUv2 = vec4(uv.x, uv.y * iScl.x / 22., 0., floor(aux.w * 4. + .5)); }
     return w; }`;
 const NEARF = `uniform sampler2D N0, N1, barkT; uniform float barks; varying vec4 vUv2, vAux, cA; varying vec3 vN, vT, vX, wp, cB, cC; varying vec2 fade; varying float lev; ${LEAF}`, NEARVS = { '#include <common>': '#include <common>\n' + NEARV, '#include <begin_vertex>': 'vec3 transformed = wp = treeVertex(cameraPosition);' };

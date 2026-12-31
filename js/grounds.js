@@ -121,6 +121,7 @@ class Grounds {
     this.world = world;
     this.site = world.site;
     this.scars = [];
+    this.stampCount = 0;
     this.marks = batch(world, new THREE.IcosahedronGeometry(1, 1), 160);
     this.turf = batch(world, new THREE.IcosahedronGeometry(1, 0), 48);
     this.turf.castShadow = !world.q.flat;
@@ -223,6 +224,7 @@ class Grounds {
   }
   stamp(x, z, a, w, h, d, color, lift = 0) {
     const g = this.site.ground(x, z);
+    this.stampCount++;
     this.scars.push([V(x, g.h + lift, z), a, w, h, d, color, V(g.nx, g.ny, g.nz)]);
     if (this.scars.length > 160) this.scars.shift();
     this.dirty = true;
@@ -233,8 +235,8 @@ class Grounds {
         !['iron', 'wedge'].includes(type) || high > .38)) return;
     const dig = clamp(power * (1 - high), .18, 1.2), length = (sand ? .23 : .15) * Math.sqrt(dig);
     const rng = Flora.rng(911 + this.scars.length);
-    // Strike past the ball with an iron, behind the ball in sand.
-    const off = sand ? -.065 : .028;
+    // A heavy contact cuts turf before the ball. A clean iron cuts past it.
+    const off = sand ? -.065 : .028 + Math.min(0, high) * .13;
     for (let i = 0; i < 9; i++) {
       const s = off + i / 9 * length, j = (rng() - .5) * .021;
       const x = at.x + Math.sin(a) * s + Math.cos(a) * j, z = at.z + Math.cos(a) * s - Math.sin(a) * j;
@@ -253,7 +255,7 @@ class Grounds {
       const speed = (1 + rng() * 4) * Math.sqrt(dig);
       const size = sand ? .004 + rng() * .008 : i ? .005 + .012 * rng() : .031;
       this.chips.push({
-        p: V(at.x + heading.x * .07, at.y + .025, at.z + heading.z * .07),
+        p: V(at.x + heading.x * (off + .04), at.y + .025, at.z + heading.z * (off + .04)),
         v: V(Math.sin(dir) * speed, (1.4 + rng() * (sand ? 3 : 1.9)) * Math.sqrt(dig), Math.cos(dir) * speed),
         size, dir, spin: 0, sand
       });
@@ -265,9 +267,17 @@ class Grounds {
       const u = this.world.uni;
       u.splash.value.set(x, z, u.time.value, clamp(e.speed / 11, .25, 1));
     } else if (e.lie === 'green' && e.speed > 5) {
-      const r = clamp(e.speed * .0018, .013, .032);
-      this.stamp(x, z, .7, r, .0025, r * 1.19, 0x58712c);
-      this.stamp(x + .008, z + .009, .7, r * .53, .003, r * .66, 0x826544, .001);
+      if (this.world.pins.some(p => Math.hypot(x-p.pos.x, z-p.pos.z) < Phys.HOLE + .032)) return;
+      // Compressed turf, with a broken crescent raised on the leading side.
+      const r = clamp(e.speed * .00115, .009, .019) * (1 + this.world.uni.wet.value * .17);
+      const dir = e.direction || 0, rng = Flora.rng(Math.round(x * 187 + z * 391));
+      this.stamp(x, z, dir, r * .83, .0014, r, 0x455620);
+      for (let i = 0; i < 9; i++) {
+        const a = dir - 1.6 + i * .4 + .24 * rng(), size = .18 + rng() * .25;
+        const d = r * (.47 + rng() * .62);
+        this.stamp(x + Math.sin(a)*d, z + Math.cos(a)*d, a, r*size, .0013,
+          r*size*.69, d < r*.77 ? 0x6d542d : rng() < .5 ? 0x79933c : 0x5b7527, .0008);
+      }
     } else if (e.lie === 'sand' && e.speed > 2) {
       this.stamp(x, z, 0, .052, .004, .066, 0xb8996f);
     }

@@ -72,6 +72,12 @@ const S = {
   },
   land(lie, v, dist) { if (lie === 'sand' && play('plug', Math.min(.67, v * .05) / (1 + dist / 55), rnd(.86, 1.03))) return; const t = now() + Math.min(.4, dist / 343), k = Math.min(1, v / 22) * Math.max(.15, 1 - dist / 260); if (lie === 'water') { hiss(t, .5, 900, .6, .9 * k, 'bandpass', 2400); tone(t, .22, 320, .4 * k, 'sine', 90); tone(t + .12, .18, 520, .2 * k, 'sine', 1100); } else if (lie === 'sand') hiss(t, .16, 1500, .5, .8 * k, 'bandpass', 600); else if (lie === 'path') { hiss(t, .02, 3000, 1, .8 * k); tone(t, .04, 1400, .3 * k, 'triangle', 1000); } else { tone(t, .10, 150, .8 * k, 'sine', 60); hiss(t, .07, 700, .6, .5 * k, 'lowpass'); } },
   pin() { const t = now(); for (const f of [1180, 2730, 4420]) tone(t, .5, f, .12, 'sine', f * .995); hiss(t, .02, 3500, 1, .6); },
+  rim(speed) {
+    const t = now(), k = Math.min(1, .25 + speed * .43);
+    hiss(t, .085, 940, .86, .26 * k, 'lowpass', 380);
+    tone(t + .012, .051, 315, .23 * k, 'sine', 155);
+    tone(t + .018, .034, 1310, .053 * k, 'triangle', 1100);
+  },
   cup() { S.drop(); },
   /** falls on the bottom of the cup, then rattles round faster and quieter until it settles */
   drop() { if (play('cup', 1.1, rnd(.96, 1.05))) return; let t = now(), gap = .105, g = .55; tone(t, .12, 165, .5, 'sine', 90); for (let i = 0; i < 8; i++) { const k = rnd(.96, 1.05) * (i % 2 ? 1.12 : 1); tone(t, .085, 540 * k, g * .55, 'sine', 515 * k); tone(t, .05, 1270 * k, g * .34, 'sine', 1240 * k); tone(t, .03, 2350 * k, g * .18, 'triangle', 2300 * k); hiss(t, .014, 2600, 1, g * .5); t += gap * rnd(.9, 1.1); gap *= .76; g *= i ? .74 : .62; } },

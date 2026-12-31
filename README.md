@@ -70,6 +70,10 @@ Eddie plays a TaylorMade TP5x. His SIM2 Max driver uses the standard 230-yard ca
 
 **Lighting and surfaces.** The sky lights the golfer and course, and low sunlight filters through the trees. Grass, sand and paths use procedural grain, normals and roughness maps to catch the light differently as the ground gets wet. Watch for grass clippings, sand and spray at impact. On High and Ultra, pond reflections ripple with the wind. Low keeps the lighter sky reflection and skips screen-space effects. Pick **Morning dew** or **Golden hour** under Time of day.
 
+**Living courses.** Watch the branches move with the wind and flocks cross the fairway. On some holes you can spot a passing cart or another golfer checking the yardage. Look for ducks on ponds and creeks, especially at Augusta 12 in spring. A nearby splash makes them paddle faster. These background players and animals stay out of the rules and scoring.
+
+**Ball contact.** A steep wedge can hop, check and spin back on the green. A lower-spin shot runs farther. Thick patches of rough slow the ball and hide more of it. Putts can ride the rim, drop into the cup or lip out depending on speed and line. Press **P** to replay the last shot and slow down the landing.
+
 **Ball camera.** **Ball Follow** tracks shots from impact through the bounce and roll by default. Press **B** or open **Settings → Ball camera** to switch between following the ball and staying with the golfer. Each golfer keeps their choice. Turn on **TV cameras** to add close-ups near the cup. **Tournament crowds** adds spectators near the green and is off by default.
 
 **Distance and slope.** The yellow number at the top is the horizontal distance from the ball to the pin. **Plays like with slope** estimates the equivalent flat distance before wind and lie adjustments. For shots through the air it adds a yard per yard uphill or subtracts a yard per yard downhill. On putts it uses the green speed and elevation change. When shown, the yellow power tick already accounts for the slope.
@@ -101,6 +105,7 @@ On a phone the swing meter, club, Flyover and Swing button stay in one row at th
 ## How it is put together
 
 - `js/physics.js` ball flight, bounce and roll. Drag and lift are fitted to published tour launch-monitor averages (`node tests/fit-aero.js`).
+- `js/wildlife.js` animates birds and waterfowl. `js/course-life.js` places carts on playable routes and golfers off the line of play. Run `node tests/living.test.cjs` with Chrome and Playwright to check both, along with grass, cup depth and replay scoring.
 - `js/range.js` terrain, greens, bunkers, pond. Shared by the physics and the renderer.
 - `js/character.js` animates Matt and his swing. `js/clubs.js` and `js/bag.js` build his equipment. `js/world.js`, `js/season.js` and `js/weather.js` draw the scenery and sky, `js/trees.js` the trees. `js/game.js` handles rules, input, cameras, rounds and menus.
 - `js/course.js` unpacks the real holes in `js/data/course-*.js`. `js/greens.js` reads putts, `js/holemap.js` draws the map, `js/scorecard.js` the card, `js/scores.js` the book of recorded rounds, `js/obstacles.js` trees and buildings, `js/commentary.js` the two voices. The range starts without the course files, which load when you open the course.

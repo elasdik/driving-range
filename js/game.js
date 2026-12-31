@@ -112,6 +112,8 @@ window.startGame = async progress => {
   comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4);
   const shutter = new GolfFX.Shutter();
   function renderScene(dt) {
+    if (W.openCup) cupCentre.value.copy(W.openCup);
+    else cupCentre.value.set(0, -1e4, 0);
     if (comp.readBuffer !== comp.renderTarget2) comp.swapBuffers();
     if (Q.post) {
       const mode = playback ? (playback.onPlayer ? '' : 'replay')
@@ -276,6 +278,34 @@ window.startGame = async progress => {
   /* ---------------------------------------------------------------- ball, tracer, particles */
   const spinQ = new THREE.Quaternion();
   const ballM = new THREE.Mesh(W.ballGeo, W.ballMat.clone()); ballM.castShadow = true; stage.add(ballM);
+  // Shade each dimple as it slips below the rim. The active hole can change
+  // with the pin setting, the practice target or the camera during a replay.
+  const cupCentre = { value: V(0, -1e4, 0) };
+  ballM.material.onBeforeCompile = shader => {
+    shader.uniforms.cupCentre = cupCentre;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 cupCentre; varying vec3 inCup;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\ninCup = (modelMatrix * vec4(transformed, 1.)).xyz - cupCentre;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 inCup;')
+      .replace('#include <opaque_fragment>', `if (dot(inCup.xz, inCup.xz) < .003) {
+          outgoingLight *= mix(.025, 1., smoothstep(-.048, .007, inCup.y));
+        }
+        #include <opaque_fragment>`);
+  };
+  // The physics coordinates are the centre of a sphere on the ground plane.
+  // Only the visible cover settles into the grass or a plugged bunker lie.
+  const lieInset = (p, lie, buried) => Phys.R * (lie === 'sand' ? .72 * (buried || 0) : .54 * Phys.roughDepth(p.x, p.z, lie));
+  function visibleBall(out) {
+    const { p, v, state } = ball;
+    out.copy(p);
+    if (ball.t === 0) return out.copy(ballM.position);
+    if (state === 'rest' || (state === 'roll' && !ball.sink && !ball.lip)) {
+      const speed = Math.hypot(v.x, v.z);
+      if (speed < 1.8) out.y -= lieInset(p, lieOf(p.x, p.z), ball.buried) * (1 - smoothstep(speed, 0, 1.8));
+    }
+    return out;
+  }
   const partners = new THREE.InstancedMesh(W.ballGeo, W.ballMat.clone(), 3);
   partners.setColorAt(0, new THREE.Color());
   partners.material.color.set(0xffffff); partners.count = 0; partners.frustumCulled = false;
@@ -405,7 +435,7 @@ window.startGame = async progress => {
   function place(aimOnly = false) { // stand Matt to the ball for the current club and aim
     const tee = S.lie === 'tee', o = S.at, g = matt.group; matt.setClub(S.club, tee); g.rotation.set(0, Math.PI / 2 - S.aim * rad, 0); const b = V(matt.ball.x, 0, matt.ball.z).applyAxisAngle(UP, g.rotation.y); g.position.set(o.x - b.x, o.y, o.z - b.z); g.visible = true;
     const f = matt.feet?.(); if (f) { const dy = p => { const q = V(p[0], 0, p[1]).applyAxisAngle(UP, g.rotation.y).add(g.position); return site.height(q.x, q.z) - o.y; }; matt.setFooting(dy(f.L), dy(f.R)); } bag();
-    const peg = tee && matt.tee > 0; W.peg.visible = peg; W.peg.position.set(o.x, o.y + matt.tee - .034, o.z); ballM.position.set(o.x, o.y + (tee ? matt.ball.y : Phys.R * (1 - (S.buried || 0) * .72)), o.z); ballM.scale.setScalar(1); ballM.visible = true; matt.group.updateMatrixWorld(true);
+    const peg = tee && matt.tee > 0; W.peg.visible = peg; W.peg.position.set(o.x, o.y + matt.tee - .034, o.z); ballM.position.set(o.x, o.y + (tee ? matt.ball.y : Phys.R - lieInset(o, S.lie, S.buried)), o.z); ballM.scale.setScalar(1); ballM.visible = true; matt.group.updateMatrixWorld(true);
     clearTimeout(place.t);
     const changed = S.needAim !== S.aim || S.needClub !== S.club;
     if (changed && (S.needClub !== S.club || !place.hold)) need();
@@ -1407,9 +1437,10 @@ window.startGame = async progress => {
   let tape, playback;
   const replayButton = $('replayShot'), tv = $('replayTV');
   function recordFrame() {
-    const p = ball.p, t = ball.t;
-    if (ball.state === 'air' && t - (tape.frames.at(-1)?.t ?? -1) < 1 / 90) return;
-    tape.frames.push({ t, p: V(p.x, p.y, p.z), q: ballM.quaternion.clone() });
+    const t = ball.t;
+    const last = tape.frames.at(-1)?.t ?? -1;
+    if (t <= last || (ball.state === 'air' && t - last < 1 / 90)) return;
+    tape.frames.push({ t, p: visibleBall(V()), q: ballM.quaternion.clone() });
   }
   function canReplay() {
     return tape && tape.world === W && tape.finished && tape.frames.length > 1 &&
@@ -1438,7 +1469,7 @@ window.startGame = async progress => {
     const saved = actor ? snapshotGolfer() : null;
     const lead = actor ? tape.pre : 0;
     const hidden = [eagle?.group, tracer, guide, grid?.mesh, W.grid, W.grounds.marks, partners, W.peg, Bag.group, ...W.pins.map(p => p.ring)].filter(Boolean);
-    playback = { t: -lead, lead, i: 0, saved,
+    playback = { t: -lead, lead, i: 0, saved, marks: W.grounds.marks.count,
       peg: W.peg.position.clone(), teeRotation: W.peg.quaternion.clone(),
       position: ballM.position.clone(), q: ballM.quaternion.clone(), scale: ballM.scale.clone(),
       visible: ballM.visible, golfer: matt.group.visible, hidden: hidden.map(o => [o, o.visible]) };
@@ -1462,6 +1493,7 @@ window.startGame = async progress => {
     const b = playback;
     ballM.position.copy(b.position); ballM.quaternion.copy(b.q); ballM.scale.copy(b.scale);
     ballM.visible = b.visible; matt.group.visible = b.golfer;
+    W.grounds.marks.count = b.marks;
     for (const [o, visible] of b.hidden) o.visible = visible;
     if (b.saved) positionGolfer(b.saved);
     W.peg.position.copy(b.peg); W.peg.quaternion.copy(b.teeRotation);
@@ -1478,7 +1510,8 @@ window.startGame = async progress => {
     $('replayProgress').value = clamp((b.t + b.lead) / (duration + b.lead), 0, 1);
     while (b.i < frames.length - 2 && frames[b.i + 1].t < b.t) b.i++;
     const a = frames[b.i], c = frames[b.i + 1], u = clamp((b.t - a.t) / Math.max(.00001, c.t - a.t), 0, 1);
-    // A divot appears only after contact in the swing close-up.
+    // The divot and pitch mark appear at their own moments of contact.
+    W.grounds.marks.count = b.marks - (tape.pitch && b.t < tape.pitch.t ? tape.pitch.stamps : 0);
     W.grounds.marks.visible = b.t >= 0 && W.grounds.marks.count > 0;
     const pos = ballM.position.lerpVectors(a.p, c.p, u);
     ballM.quaternion.slerpQuaternions(a.q, c.q, u);
@@ -1519,12 +1552,27 @@ window.startGame = async progress => {
         lens = 24.4 - 1.7 * pan;
       }
       if (!portrait && innerHeight < 550) lens *= 1.27;
+    } else if (tape.pitch && b.t > tape.pitch.t - .14 && flat(pos, tape.pitch) < 3.5 &&
+        (!pin || flat(pos, pin) > .95)) {
+      // A side view keeps the pitch mark in sight as a wedge hops and
+      // checks. Follow long releases without panning back across the mark.
+      const mark = tape.pitch;
+      const offset = pos.clone().sub(mark);
+      const focus = smoothstep(offset.length(), .23, 1.25);
+      aim = pos.clone().lerp(mark, .29 * (1 - focus));
+      aim.y += .063;
+      eye = aim.clone().addScaledVector(side, 1.94).addScaledVector(dir, -.41);
+      eye.y += .48;
+      lens = 21 + focus * 14;
     } else if (pin && flat(pos, pin) < (putt ? 2.5 : 8) && pos.y < pin.y + 1.9) {
       const dist = flat(pos, pin);
-      eye = pin.clone().addScaledVector(side, putt ? 1.18 : 2.7).addScaledVector(dir, .65);
-      eye.y += putt ? .29 : .77;
-      aim = pos.clone().lerp(pin, .12);
-      lens = clamp(28 + dist * 5, 28, 49);
+      // A fixed low camera looks across the rim. Keep the lip in frame as
+      // the ball falls below it, including on a replay from another device.
+      const close = 1 - smoothstep(dist, .08, putt ? .87 : 2.6);
+      eye = pin.clone().addScaledVector(side, putt ? .83 : 2.1).addScaledVector(dir, .38);
+      eye.y += putt ? .34 : .69;
+      aim = pos.clone().lerp(pin, .12 + .8 * close);
+      lens = clamp((putt ? 30 : 32) + dist * 5 - close * (putt ? 9 : 17), 15, 49);
     } else {
       const height = Math.max(0, pos.y - top(pos.x, pos.z));
       eye = pos.clone().addScaledVector(dir, putt ? -1.6 : -4.6).addScaledVector(side, putt ? .6 : 3.25);
@@ -1562,7 +1610,11 @@ window.startGame = async progress => {
       W.grounds.strike(a, h, S.lie, type, S.power, matt, o.high);
       Sound.hit(type, clamp(L.ballSpeed / 130, .15, 1), clamp(L.smash / (std[S.club.id].smash || 1), .3, 1) ** 4, S.lie, o.high);
       if (S.lie === 'sand' || S.lie === 'beach') impacts.burst(a, S.lie, 64, 1.5, 2.8, .021, h);
-      else if (type === 'iron' || type === 'wedge') impacts.burst(a.clone().addScaledVector(h, .06), 'grass', S.scale < 1 ? 8 : 26, 1.2, 2.1 * S.scale, .024, h);
+      else if (type === 'iron' || type === 'wedge') {
+        const dig = clamp(1 - o.high * 1.8, 0, 1.6);
+        if (dig > 0) impacts.burst(a.clone().addScaledVector(h, .06 + Math.min(0, o.high) * .13),
+          'grass', Math.round((S.scale < 1 ? 8 : 26) * dig), 1.2, 2.1 * S.scale * Math.sqrt(dig), .024, h);
+      }
       else impacts.burst(a, 'grass', 7, .7, .9, .016, h);
       if (S.lie === 'tee' && matt.tee > .02) W.peg.rotation.set(.9, .4, 1.1);
       $('shotClub').textContent = clubName(S.club); $('shotName').textContent = 'In the air';
@@ -2633,16 +2685,24 @@ window.startGame = async progress => {
         const q = V(S.pin.x, S.pin.h, S.pin.z), pd = flat(b, q);
         const close = putt ? pd < 1.75 && t > .22 : pd < 12 && b.y < q.y + 3.5 && dist > 7;
         if (close) {
-          const side = putt ? 1.38 : 6.5, back = putt ? .9 : 4.2;
-          const eye = over(q.clone().addScaledVector(r, side).addScaledVector(h, back).addScaledVector(UP, putt ? .36 : 1.55), .28);
-          const target = b.clone().lerp(q, putt ? .23 : .19);
-          const zoom = (putt ? 28 + 7 * pd : 33 + pd) * wide;
+          const side = putt ? 1.06 : 4.5, back = putt ? .52 : 3.1;
+          const eye = over(q.clone().addScaledVector(r, side).addScaledVector(h, back).addScaledVector(UP, putt ? .42 : 1.35), .28);
+          const focus = 1 - smoothstep(pd, .12, putt ? 1 : 3);
+          const target = b.clone().lerp(q, .19 + .65 * focus);
+          target.y = Math.max(q.y + .01, target.y);
+          const zoom = (putt ? 27 + 7 * pd - 5 * focus : 32 + pd - 13 * focus) * wide;
           const rate = S.greenCut ? 10 : 1e9; S.greenCut = true;
           return [eye, target, zoom, rate];
         }
       }
       if (putt) { // low behind the ball, easing up to the hole with it
-        const to = V(S.pin.x - b.x, 0, S.pin.z - b.z), pd = to.length(), d = S.pd = pd > .5 ? (S.pd || h.clone()).lerp(to.normalize(), clamp(dt * 2, 0, 1)).normalize() : S.pd || h.clone(), m = clamp(pd * .25 + 1.5, 1.7, 2.6); p = over(b.clone().addScaledVector(d, -m).addScaledVector(V(-d.z, 0, d.x), .18).add(V(0, .85, 0)), .5); l = b.clone().lerp(V(S.pin.x, S.pin.h, S.pin.z), .45); f = 40; k = 3; }
+        const to = V(S.pin.x - b.x, 0, S.pin.z - b.z), pd = to.length();
+        const d = S.pd = pd > .5 && to.dot(h) > 0 ? (S.pd || h.clone()).lerp(to.normalize(), clamp(dt * 2, 0, 1)).normalize() : S.pd || h.clone();
+        const focus = 1 - smoothstep(pd, .14, 1.7), m = clamp(pd * .25 + 1.5, 1.7, 2.6) - .55 * focus;
+        p = over(b.clone().addScaledVector(d, -m).addScaledVector(V(-d.z, 0, d.x), .18 + .22 * focus).add(V(0, .85 - .31 * focus, 0)), .44);
+        l = b.clone().lerp(V(S.pin.x, S.pin.h, S.pin.z), .45 + .37 * focus);
+        f = 40 - 12 * focus; k = 3 + 2 * focus;
+      }
       else if (!save.follow) {
         const s = teeCam(h, r);
         p = s[0]; l = b.clone().lerp(s[1], clamp(1 - dist / 40, 0, 1));
@@ -2653,7 +2713,7 @@ window.startGame = async progress => {
         // Start at impact. Ease the camera back as the ball travels, so a
         // short chip gets a close view and a drive opens up without a cut.
         const vh = V(ball.v.x, 0, ball.v.z), sp = vh.length();
-        if (sp > 1) S.fd = (S.fd || h.clone()).lerp(vh.normalize(), clamp(dt * 3, 0, 1)).normalize();
+        if (sp > 1 && (!ball.carry || vh.dot(h) > 0)) S.fd = (S.fd || h.clone()).lerp(vh.normalize(), clamp(dt * 3, 0, 1)).normalize();
         const d = S.fd || h, landed = ball.carry || S.state === 'result', travel = smoothstep(dist, 0, 35);
         const back = landed ? 5 : lerp(5.5, 13, travel), rise = landed ? 1.9 : lerp(1.6, 3.9, travel);
         p = over(b.clone().addScaledVector(d, -back).addScaledVector(UP, rise), 1.5);
@@ -2763,7 +2823,12 @@ window.startGame = async progress => {
         while (ball.evN < ball.events.length) {
           const e = ball.events[ball.evN++], d = cam.position.distanceTo(ball.p);
           if (e.type === 'bounce') {
+            const marksBefore = W.grounds.stampCount;
             W.grounds.land(e);
+            if (e.lie === 'green' && !tape.pitch && e.speed > 5 && shot.club.loft >= 37) {
+              tape.pitch = Object.assign(V(e.p.x, e.p.y, e.p.z),
+                { t: e.t, stamps: W.grounds.stampCount - marksBefore });
+            }
             if (n === 0 || ball.evN < 3) Sound.land(e.lie, e.speed, d);
             if (e.lie === 'sand' || e.lie === 'beach') impacts.burst(e.p, e.lie, 44, 1.4, 2.6, .025);
             else if (e.lie === 'water') {
@@ -2772,6 +2837,7 @@ window.startGame = async progress => {
             } else if (e.speed > 4) impacts.burst(e.p, 'grass', 10, .8, 1.3, .021);
           }
           if (e.type === 'pin') { Sound.pin(); say('Off the flagstick', '', 1500); }
+          if (e.type === 'lip' || e.type === 'rim') Sound.rim(e.speed);
           if (e.type === 'holed') (Sound.drop || Sound.cup)();
         }
         recordFrame();
@@ -2793,7 +2859,7 @@ window.startGame = async progress => {
       if (S.t > base && !dialogOpen && (S.t > base + 2 || !window.Commentary?.busy || !save.talk)) proceed();
     }
     if (ball) {
-      ballM.position.set(ball.p.x, ball.p.y, ball.p.z);
+      visibleBall(ballM.position);
       // Keep the ball wider than its tracer on distant shots. This only
       // scales the visible mesh, never the ball used by the physics engine.
       const diameter = Phys.R * innerHeight / (cam.position.distanceTo(ballM.position) * Math.tan(cam.fov * rad / 2));
