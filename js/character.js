@@ -29,7 +29,6 @@ function tex(uri, srgb = true, repeat = false, max = Infinity) {
 }
 /** Index buffer from 'high-water mark' codes: 0 is the next new vertex, k is k below it. */
 function unmark(c) { for (let i = 0, m = 0; i < c.length; i++) { const x = m - c[i]; if (!c[i]) m++; c[i] = x; } return c; }
-/** Skin: wrap lighting with a warm tint in the light-to-shadow band, a cheap stand-in for light scattering under the skin. */
 // Approximate how much of the sky nearby limbs obscure. This runs at
 // vertices, in golfer coordinates, so the shadows follow the arms even
 // where a sleeve hides the joint from the camera. No extra render pass.
@@ -145,7 +144,20 @@ function skin(m) {
   m.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-      'reflectedLight.directDiffuse += ( irradiance + ( saturate( ( dot( geometryNormal, directLight.direction ) + 0.45 ) / 1.45 ) - dotNL ) * vec3( 0.36, 0.19, 0.12 ) * directLight.color ) * BRDF_Lambert( material.diffuseColor );'));
+      `// Approximate subsurface scattering per light. Red diffuses more
+       // widely across the terminator. The direct light includes shadows.
+       float facing = dot(geometryNormal, directLight.direction);
+       vec3 wrap = vec3(.49, .26, .15);
+       vec3 diffuse = mix(vec3(dotNL), saturate((facing + wrap) / (1. + wrap)), .34);
+       // The ears and fingers transmit more backlight than the cheeks.
+       // Use rest-pose distances so the thickness follows the swing.
+       vec3 fromEar = (vec3(abs(skinPoint.x), skinPoint.yz) - vec3(.079, 1.731, .051)) * vec3(49., 24., 30.);
+       float ear = 1. - smoothstep(.46, 1.8, dot(fromEar, fromEar));
+       float hand = smoothstep(.48, .56, abs(skinPoint.x)) * smoothstep(.18, .23, skinPoint.z);
+       float backlight = pow(saturate(dot(-directLight.direction, geometryViewDir)), 3.);
+       float thin = (.055 + .39 * ear + .16 * hand) * backlight * saturate(.24 - facing);
+       vec3 transmitted = thin * vec3(1., .28, .12);
+       reflectedLight.directDiffuse += directLight.color * (diffuse + transmitted) * BRDF_Lambert(material.diffuseColor);`));
     s.vertexShader = 'varying vec3 skinPoint;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       skinPoint = position;`);
     s.fragmentShader = `varying vec3 skinPoint;
@@ -198,7 +210,7 @@ function skin(m) {
       outgoingLight += vec3(.040,.013,.006) * edge * diffuseColor.r;
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'golfer-skin-v4'; return m;
+  m.customProgramCacheKey = () => 'golfer-skin-v5'; return m;
 }
 /** His face: two skins, relaxed and smiling, each with its own creases, mixed by how much he smiles. */
 function face(m, map, normal) {
@@ -247,7 +259,7 @@ function face(m, map, normal) {
       `)
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv ).xyz', 'mix( texture2D( normalMap, vNormalMapUv ).xyz, texture2D( normalS, vNormalMapUv ).xyz, smileK )'));
   };
-  m.customProgramCacheKey = () => 'golfer-face-v4'; return m;
+  m.customProgramCacheKey = () => 'golfer-face-v5'; return m;
 }
 // A short underlayer runs along the part, turning down at the temple.
 // Reserve a fraction of the existing guides, so the whole groom shares

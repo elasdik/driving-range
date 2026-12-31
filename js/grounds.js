@@ -308,23 +308,19 @@ class Grounds {
     const u = w.uni, t = u.time.value;
     if (dpr < .95) { u.waterHeight.value = -1e4; return; }
     if (t < (this.refresh || 0)) return;
-    this.refresh = t + (w.q.ultra && w.q.msaa ? .05 : .13);
+    this.refresh = t + (w.q.smallMirror ? .20 : w.q.ultra && w.q.msaa ? .05 : .11);
     // Test full pond bounds, including wide water with both banks offscreen.
     this.waterFrustum.setFromProjectionMatrix(this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    if (!this.bounds.some(box => this.waterFrustum.intersectsBox(box))) {
-      u.waterHeight.value = -1e4;
-      return;
-    }
-    const a = cam.position, dir = cam.getWorldDirection(V());
-    let height = -1e4, best = w.q.ultra ? 240 : 155;
-    for (const q of this.shore || []) {
-      const x = q.x - a.x, z = q.z - a.z;
-      if (x * dir.x + z * dir.z < -4) continue;
-      const dist = Math.hypot(x, z);
-      if (dist < best && a.y > q.y + .15) { best = dist; height = q.y; }
+    const a = cam.position;
+    let height = -1e4, best = w.q.ultra ? 240 : w.q.smallMirror ? 108 : 155;
+    for (const box of this.bounds) {
+      if (!this.waterFrustum.intersectsBox(box)) continue;
+      const dist = box.distanceToPoint(a), y = (box.min.y + box.max.y) * .5;
+      if (dist < best && a.y > y + .15) { best = dist; height = y; }
     }
     u.waterHeight.value = height;
     if (height < -9000) return;
+    const dir = cam.getWorldDirection(V());
     const mirror = this.camera ??= new THREE.PerspectiveCamera();
     mirror.copy(cam, false);
     mirror.position.y = 2 * height - a.y;
@@ -356,9 +352,12 @@ class Grounds {
   water() {
     const w = this.world, s = w.site;
     if (!w.q.reflect) return;
-    this.rt = w.q.ultra && w.q.msaa
-      ? new THREE.WebGLRenderTarget(960, 540, { type: THREE.HalfFloatType })
-      : new THREE.WebGLRenderTarget(512, 320);
+    const hd = w.q.ultra && w.q.msaa;
+    const [width, height] = hd ? [960, 540] : w.q.smallMirror ? [320, 180] : [512, 320];
+    this.rt = new THREE.WebGLRenderTarget(width, height, {
+      type: hd ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter
+    });
     w.gone.push(this.rt);
     w.uni.mirrorMap = { value: this.rt.texture };
     w.uni.mirrorVP = { value: new THREE.Matrix4() };
@@ -372,7 +371,6 @@ class Grounds {
       for (const [x, z] of p) box.expandByPoint(point.set(x, y, z));
       return box.expandByScalar(1);
     });
-    this.shore = s.POND ? [s.POND] : s.ponds.flatMap(o => o.p.filter((_, i) => i % 3 === 0).map(([x,z]) => ({ x,z,y:o.y })));
   }
   gallery(on) {
     if (!this.site.course) return;

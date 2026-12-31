@@ -6,7 +6,7 @@ const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(6.283
 /* ------------------------------------------------------------------ saved state */
 /** the season outside today, by the calendar */
 const nowSeason = (d = new Date()) => { const n = (d.getMonth() + 1) * 100 + d.getDate(); return n < 320 || n > 1220 ? 'winter' : n < 621 ? 'spring' : n < 922 ? 'summer' : 'fall'; };
-const KEY = 'lojko-range-v1', ROUNDS = 'lojko-rounds-v1', DEF = { v: 4, time: 'afternoon', weather: 'sunny', season: nowSeason(), seasonPick: false, leaves: .7, litter: .4, wet: 0, wetPick: false, wind: 'light', windDir: 'change', ...Players.controls(), asked: false, swings: 0, good: 0, quality: 'auto', greenSpeed: 0, broadcast: false, gallery: false, volume: .8, talk: true, course: 'pebble', nine: false, tees: {}, bests: {}, bag: {}, outfit: null };
+const KEY = 'lojko-range-v1', ROUNDS = 'lojko-rounds-v1', DEF = { v: 4, time: 'afternoon', weather: 'sunny', season: nowSeason(), seasonPick: false, leaves: .7, litter: .4, wet: 0, wetPick: false, wind: 'light', windDir: 'change', ...Players.controls(), asked: false, swings: 0, good: 0, quality: 'auto', motionBlur: 'auto', greenSpeed: 0, broadcast: false, gallery: false, volume: .8, talk: true, course: 'pebble', nine: false, tees: {}, bests: {}, bag: {}, outfit: null };
 let homeControls = null, localConditions = null;
 const save = (() => {
   try {
@@ -69,7 +69,8 @@ window.startGame = async progress => {
   // FXAA avoids the extra multisampled color and depth buffers on tiled GPUs.
   if (coarse && Q.ultra) Object.assign(Q, { msaa: 0, shadow: 2048, dpr: 1.75 });
   Golf.refine = Q.ultra || (level === 'high' && !coarse);
-  Q.reflect = Q.ultra || (!coarse && level === 'high');
+  Q.reflect = Q.ultra || level === 'high' || (!coarse && level === 'medium' && !built);
+  Q.smallMirror = Q.reflect && !Q.ultra && (coarse || level === 'medium');
   if (built && level === 'medium') Object.assign(Q, { msaa: 0, bloom: false, grass: 16000, dpr: 1 }); Q.fxaa = !Q.msaa && !Q.flat; Golf.msaa = Q.msaa > 0; // phones draw at up to twice the CSS size and smooth edges with FXAA; the frame-rate governor steps that down
   const R = new THREE.WebGLRenderer({ canvas, context }); R.debug.checkShaderErrors = location.protocol === 'file:'; R.shadowMap.enabled = !Q.flat; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.NeutralToneMapping; // Keep thin flagsticks and distant branches when the canvas resolves to display pixels.
   const pixelBudget = coarse ? 2600000 : Q.ultra ? 8400000 : 6200000;
@@ -109,8 +110,15 @@ window.startGame = async progress => {
   comp.renderTarget1.depthBuffer = false;
   // The rangefinder also needs the scene depth on phones without post effects.
   comp.renderTarget2.depthTexture = new THREE.DepthTexture(4, 4);
+  const shutter = new GolfFX.Shutter();
   function renderScene(dt) {
     if (comp.readBuffer !== comp.renderTarget2) comp.swapBuffers();
+    if (Q.post) {
+      const mode = playback ? (playback.onPlayer ? '' : 'replay')
+        : dialogOpen ? '' : S.state === 'fly' ? 'fly'
+        : S.state === 'flight' && save.follow ? (S.greenCut ? 'cup' : 'follow') : '';
+      shutter.update(cam, mode, save.motionBlur, ballM, dt);
+    }
     comp.render(dt);
   }
   /* depth-based pass on high and medium, straight after the scene and before bloom: ambient occlusion and short sun contact shadows (half size, blurred along depth so they never speckle),
@@ -124,6 +132,10 @@ window.startGame = async progress => {
     const focusRT = new THREE.WebGLRenderTarget(4, 4, { ...rtOpt, type: THREE.HalfFloatType });
     const U = { aperture: { value: .008 }, portraitDepth: { value: 0 }, tBackground: { value: null }, tDepth: { value: null }, tDiffuse: { value: null }, tAO: { value: null }, tSh: { value: null }, proj: { value: new THREE.Matrix4() }, inv: { value: new THREE.Matrix4() }, camW: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2(1, 1) }, dir: { value: new THREE.Vector2() },
       sunV: { value: new THREE.Vector3() }, sunW: { value: new THREE.Vector3(0, 1, 0) }, sunUV: { value: new THREE.Vector3() }, sunCol: { value: new THREE.Color() }, fogCol: { value: new THREE.Color() }, k: { value: new THREE.Vector4() }, aspect: { value: 1 } };
+    Object.assign(U, shutter.uniforms, {
+      tLight: { value: null }, tLand: { value: null }, tMist: { value: null }, tCanopy: { value: null },
+      landExtent: { value: null }, lightMatrix: { value: null }, drift: { value: new THREE.Vector2() }
+    });
     const DEPTH = `uniform highp sampler2D tDepth; uniform mat4 proj, inv; uniform vec2 px; float dAt(vec2 u){ return textureLod(tDepth, u, 0.).r; } vec3 at(vec2 u){ vec4 p = inv * vec4(u * 2. - 1., dAt(u) * 2. - 1., 1.); return p.xyz / p.w; } float lz(vec2 u){ return proj[3][2] / (dAt(u) * 2. - 1. + proj[2][2]); }
       float ign(){ return fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))); }\n`;
     // Scale occlusion, ray length and depth bias down together for close-ups.
@@ -160,10 +172,8 @@ window.startGame = async progress => {
         gl_FragColor = vec4(clamp(1. - o * .11, .39 * closeUp, 1.), sh, 0., 1.); }`, U, { TAPS: Q.post.taps });
     // nine taps each way; a neighbour at another depth does not count, so the shading keeps to its own surface
     const blurM = mk(`varying vec2 v; uniform sampler2D tAO; uniform vec2 dir; ${DEPTH}
-      void main(){ float z = lz(v), ws = 0.; vec2 s = vec2(0.); for (int i = -4; i <= 4; i++) { vec2 q = v + dir * float(i); float w = exp(-float(i * i) / 9.) * max(0., 1. - abs(lz(q) - z) / mix(.021, .03 * z + .06, smoothstep(3.9, 7., z))); s += textureLod(tAO, q, 0.).rg * w; ws += w; } gl_FragColor = vec4(s / max(ws, 1e-4), 0., 1.); }`, U);
-    // how much open sky lies between each pixel and the sun, weighted to the sky near the sun: bright fans where it shows, dark fingers behind trunks
-    const shM = mk(`varying vec2 v; uniform vec3 sunUV; uniform float aspect; ${DEPTH}
-      void main(){ vec2 d = sunUV.xy - v; float s = 0., n = ign(); for (int i = 0; i < 20; i++) { vec2 q = v + d * (float(i) + n) / 20.; vec2 e = (q - sunUV.xy) * vec2(aspect, 1.); s += step(.9999999, dAt(clamp(q, 0., 1.))) * exp(-dot(e, e) * 4.); } gl_FragColor = vec4(vec3(s / 20. * sunUV.z), 1.); }`, U);
+      void main(){ float z = lz(v), ws = 0.; vec2 s = vec2(0.); for (int i = -4; i <= 4; i++) { vec2 q = v + dir * float(i); float w = exp(-float(i * i) / 9.) * max(0., 1. - abs(lz(q) - z) / mix(.021, .03 * z + .06, smoothstep(3.9, 7., z))); s += textureLod(tAO, q, 0.).rg * w; ws += w; } gl_FragColor = vec4(s / max(ws, 1e-4), log2(1. + z) * .125, 1.); }`, U);
+    const shM = mk(DEPTH + GolfFX.shafts, U, { AIR_STEPS: Q.ultra ? 14 : Golf.refine ? 10 : 6 });
     const sbM = mk('varying vec2 v; uniform sampler2D tSh; uniform vec2 dir; void main(){ float s = 0.; for (int i = -2; i <= 2; i++) s += textureLod(tSh, v + dir * float(i), 0.).r; gl_FragColor = vec4(vec3(s / 5.), 1.); }', U);
     // Gather only behind the focus plane so hair and clubs stay crisp.
     const background = mk(`varying vec2 v; uniform sampler2D tDiffuse; uniform float portraitDepth, aperture; ${DEPTH}
@@ -179,8 +189,13 @@ window.startGame = async progress => {
         gl_FragColor = sum / 16.;
       }`, U);
     // k: x occlusion strength, y contact shadow strength, z haze per metre, w shaft strength
-    const art = new THREE.ShaderPass({ uniforms: U, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse, tAO, tSh, tBackground; uniform float portraitDepth; uniform mat4 camW; uniform vec3 sunW, sunCol, fogCol; uniform vec4 k; ${DEPTH}
+    const art = new THREE.ShaderPass({ uniforms: U,
+      defines: { MOTION_TAPS: Q.ultra ? 4 : Golf.refine ? 3 : 2, ...(Golf.refine ? { JOINT_UPSAMPLE: 1 } : {}) },
+      vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse, tAO, tSh, tBackground; uniform float portraitDepth; uniform mat4 camW; uniform vec3 sunW, sunCol, fogCol; uniform vec4 k; ${DEPTH}
+      ${GolfFX.motion}
+      ${GolfFX.occlusion}
       void main(){ vec4 c = texture2D(tDiffuse, v); float d = dAt(v); vec3 P = at(v), dw = normalize(mat3(camW) * P); float mu = max(dot(dw, sunW), 0.);
+        c.rgb = expose(c.rgb, P);
         float defocus = 0.;
         if (portraitDepth > 0. && -P.z > portraitDepth) {
           vec4 farColor = texture2D(tBackground, v);
@@ -188,7 +203,7 @@ window.startGame = async progress => {
           defocus = fade * smoothstep(.01, .22, farColor.a);
           c.rgb = mix(c.rgb, farColor.rgb / max(.01, farColor.a), defocus);
         }
-        if (d < .9999999) { float dist = length(P); vec2 a = mix(texture2D(tAO, v).rg, vec2(1.), .82 * defocus); float lum = dot(c.rgb, vec3(.3, .6, .1));
+        if (d < .9999999) { float dist = length(P); vec2 a = mix(occlusionAt(v, -P.z), vec2(1.), .82 * defocus); float lum = dot(c.rgb, vec3(.3, .6, .1));
           c.rgb *= mix(1., mix(a.r, 1., smoothstep(.6, 2.4, lum) * .5), k.x * (1. - smoothstep(135., 230., dist))) * mix(1., mix(.55, 1., a.g), k.y * smoothstep(45., 25., dist)); // bright sunlit surfaces keep more of their light: occlusion is for the sky's share
           float f = 1. - exp(-dist * k.z); vec3 sunT = sunCol / max(max(sunCol.r, sunCol.g), max(sunCol.b, 1e-3)); vec3 haze = fogCol * mix(vec3(.63, .81, 1.04), sunT * 1.12, pow(mu, 5.) * .85 + .10); // blue away from the sun, the sun's own colour towards it
           c.rgb = mix(c.rgb, haze, f * .62); }
@@ -212,7 +227,15 @@ window.startGame = async progress => {
         U.tBackground.value = focusRT.texture;
       }
       if (P.ao) { put(r, aoM, aoA); U.tAO.value = aoA.texture; U.dir.value.set(2 / rb.width, 0); put(r, blurM, aoB); U.tAO.value = aoB.texture; U.dir.value.set(0, 2 / rb.height); put(r, blurM, aoA); U.tAO.value = aoA.texture; }
-      if (U.k.value.w > 0) { put(r, shM, shA); U.tSh.value = shA.texture; U.dir.value.set(4 / rb.width, 4 / rb.height); put(r, sbM, shB); U.tSh.value = shB.texture; }
+      if (U.k.value.w > 0 && W.sun.shadow.map) {
+        U.tLight.value = W.sun.shadow.map.texture;
+        U.lightMatrix.value = W.sun.shadow.matrix;
+        U.tLand.value = W.hMap; U.tCanopy.value = W.shadeRT.texture;
+        U.landExtent.value = W.uni.ext.value; U.tMist.value = W.t.noise;
+        U.drift.value.copy(W.uni.wind.value).multiplyScalar(W.uni.time.value * .6);
+        put(r, shM, shA); U.tSh.value = shA.texture;
+        U.dir.value.set(4 / rb.width, 4 / rb.height); put(r, sbM, shB); U.tSh.value = shB.texture;
+      } else U.k.value.w = 0;
       r.setRenderTarget(old); r.autoClear = ac; draw(r, wb, rb, ...x); };
     comp.addPass(art);
   } const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), .115, .30, 1.25); if (Q.bloom) comp.addPass(bloom); comp.addPass(new THREE.OutputPass());
@@ -262,10 +285,7 @@ window.startGame = async progress => {
   const tm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { res: { value: new THREE.Vector2(1, 1) }, a: { value: 1 }, w: { value: 5 } }, vertexShader: 'attribute vec3 next; attribute float side, u; uniform vec2 res; uniform float w; varying float s, k; void main(){ vec4 a = projectionMatrix * viewMatrix * vec4(position, 1.), b = projectionMatrix * viewMatrix * vec4(next, 1.); vec2 d = normalize((b.xy / b.w - a.xy / a.w) * res + 1e-5); a.xy += vec2(-d.y, d.x) * side * w / res * a.w; gl_Position = a; s = side; k = u; }', fragmentShader: 'varying float s, k; uniform float a; void main(){ float e = 1. - abs(s); vec3 c = mix(vec3(1., .24, .03), vec3(1., .62, .25), smoothstep(.5, 1., e)); gl_FragColor = vec4(c * 1.5, a * smoothstep(0., .45, e) * smoothstep(0., .03, k)); }' });
   const tracer = new THREE.Mesh(tg, tm); tracer.frustumCulled = false; tracer.renderOrder = 5; stage.add(tracer); let tn = 0;
   const trace = p => { if (tn >= MAXP) return; const i = tn * 6; tp.set([p.x, p.y, p.z, p.x, p.y, p.z], i); tq.set([p.x, p.y, p.z, p.x, p.y, p.z], i); if (tn) tq.set([p.x, p.y, p.z, p.x, p.y, p.z], i - 6); if (tn) { const d = [p.x - tp[i - 6], p.y - tp[i - 5], p.z - tp[i - 4]]; tq.set([p.x + d[0], p.y + d[1], p.z + d[2], p.x + d[0], p.y + d[1], p.z + d[2]], i); } tu[tn * 2] = tu[tn * 2 + 1] = tn / 60; tn++; tg.attributes.position.needsUpdate = tg.attributes.next.needsUpdate = tg.attributes.u.needsUpdate = true; tg.setDrawRange(0, Math.max(0, tn - 1) * 6); };
-  const sky = new Fireworks(stage), PN = 260, pg = new THREE.BufferGeometry(), pp = new Float32Array(PN * 3).fill(-99), pc = new Float32Array(PN * 3), ps = new Float32Array(PN), pv = Array.from({ length: PN }, () => ({ v: V(), life: 0, g: 9.8 })); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('color', new THREE.BufferAttribute(pc, 3)); pg.setAttribute('sz', new THREE.BufferAttribute(ps, 1));
-  const pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexColors: true, uniforms: { h: { value: 900 } }, vertexShader: 'attribute float sz; uniform float h; varying vec3 c; void main(){ c = color; vec4 p = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = max(1., sz * h / -p.z); }', fragmentShader: 'varying vec3 c; void main(){ float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(c, smoothstep(.5, .2, d)); }' }), parts = new THREE.Points(pg, pm); parts.frustumCulled = false; stage.add(parts); let pi = 0;
-  const burst = (p, n, col, sp, up, sz, dir) => { for (let k = 0; k < n; k++) { const i = pi++ % PN, q = pv[i], a = Math.random() * 6.28, s = sp * (.3 + Math.random()); q.v.set(Math.cos(a) * s, up * (.4 + Math.random()), Math.sin(a) * s); if (dir) q.v.addScaledVector(dir, sp * (.6 + Math.random())); q.life = .5 + Math.random() * .7; pp.set([p.x, p.y + .01, p.z], i * 3); const j = .7 + Math.random() * .6; pc.set(col.map(c => c * j), i * 3); ps[i] = sz * (.5 + Math.random()); } pg.attributes.color.needsUpdate = pg.attributes.sz.needsUpdate = true; };
-  const stepParts = dt => { for (let i = 0; i < PN; i++) { const q = pv[i]; if (q.life <= 0) continue; q.life -= dt; q.v.y -= 9.8 * dt; q.v.multiplyScalar(1 - 1.2 * dt); pp[i * 3] += q.v.x * dt; pp[i * 3 + 1] += q.v.y * dt; pp[i * 3 + 2] += q.v.z * dt; const g = top(pp[i * 3], pp[i * 3 + 2]); if (pp[i * 3 + 1] < g) { pp[i * 3 + 1] = g; q.v.set(0, 0, 0); } if (q.life <= 0) pp[i * 3 + 1] = -99; } pg.attributes.position.needsUpdate = true; };
+  const sky = new Fireworks(stage), impacts = new GolfFX.Impacts(stage, coarse ? 144 : 260);
   // aim guide: a faint line to a ring where the shot should finish
   const GN = 60, gg = new THREE.BufferGeometry(), gp = new Float32Array((GN + 1) * 6), gu = new Float32Array((GN + 1) * 4), gi = []; for (let i = 0; i < GN; i++) gi.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); gg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); gg.setAttribute('uv', new THREE.BufferAttribute(gu, 2)); gg.setIndex(gi);
   const gm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { dash: { value: 5 }, a: { value: .42 } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; uniform float dash, a; void main(){ float cycles = v.y / dash; float edge = min(fwidth(cycles), .18); float d = 1. - smoothstep(.275 - edge, .275 + edge, abs(fract(cycles) - .5)); gl_FragColor = vec4(1., .995, .91, a * d * smoothstep(0., dash * 1.45, v.y) * (1. - smoothstep(.21, .5, abs(v.x - .5)))); }' });
@@ -445,6 +465,7 @@ window.startGame = async progress => {
     if (mode === 'ctp') say('165 yards, number 6', `Best of the field: ${U.close(FIELD[0][1])}`, 3200); if (mode === 'target') say('Hit the lit green', 'Closer to the flag scores more', 3000); if (mode === 'drive') say('Keep it in the grid', '50 yards wide, longest one counts', 3000);
   }
   function title() {
+    impacts.clear();
     leaveOnline();
     tape = null; replayButton.hidden = true;
     matt.fitCache = null;
@@ -962,6 +983,7 @@ window.startGame = async progress => {
     loadHole(true);
   }
   async function loadHole(opening = false) {
+    impacts.clear();
     clearPartners();
     teePlan = null;
     seat = round.players ? (round.progress[round.n]?.turn ?? Multiplayer.first(round, round.n)) : 0;
@@ -1407,6 +1429,7 @@ window.startGame = async progress => {
   }
   function startReplay() {
     if (!canReplay() || playback || dialogOpen) return;
+    impacts.clear();
     $('replayTV').querySelector('strong').textContent = 'Replay';
     $('replayStop').textContent = 'Exit replay';
     // The active golfer may have changed in a shared round. Only re-stage
@@ -1537,7 +1560,11 @@ window.startGame = async progress => {
     else {
       if (o.pure) { o.toe *= .3; o.high *= .3; } const L = Phys.launch(S.club.id, o), { v, w } = Phys.vectors(L); shot = { ...L, clubPath: L.path, club: S.club, o, pts: [], t: 0 }; ball = new Phys.Ball({ x: a.x, y: Math.max(a.y + Phys.R, ballM.position.y), z: a.z }, v, w, site, S.wind);
       W.grounds.strike(a, h, S.lie, type, S.power, matt, o.high);
-      Sound.hit(type, clamp(L.ballSpeed / 130, .15, 1), clamp(L.smash / (std[S.club.id].smash || 1), .3, 1) ** 4, S.lie, o.high); if (S.lie === 'sand') burst(V(a.x, a.y + .01, a.z), 40, [.75, .66, .50], 1.5, 2.8, .02, h); else if (type === 'iron' || type === 'wedge') burst(V(a.x + h.x * .06, a.y + .01, a.z + h.z * .06), S.scale < 1 ? 8 : 26, [.10, .13, .04], 1.2, 2.1 * S.scale, .014, h); else burst(V(a.x, a.y + .01, a.z), 7, [.14, .18, .06], .7, .9, .009, h); if (S.lie === 'tee' && matt.tee > .02) W.peg.rotation.set(.9, .4, 1.1);
+      Sound.hit(type, clamp(L.ballSpeed / 130, .15, 1), clamp(L.smash / (std[S.club.id].smash || 1), .3, 1) ** 4, S.lie, o.high);
+      if (S.lie === 'sand' || S.lie === 'beach') impacts.burst(a, S.lie, 64, 1.5, 2.8, .021, h);
+      else if (type === 'iron' || type === 'wedge') impacts.burst(a.clone().addScaledVector(h, .06), 'grass', S.scale < 1 ? 8 : 26, 1.2, 2.1 * S.scale, .024, h);
+      else impacts.burst(a, 'grass', 7, .7, .9, .016, h);
+      if (S.lie === 'tee' && matt.tee > .02) W.peg.rotation.set(.9, .4, 1.1);
       $('shotClub').textContent = clubName(S.club); $('shotName').textContent = 'In the air';
       if (onCourse()) monitor(shot);
     }
@@ -1999,7 +2026,7 @@ window.startGame = async progress => {
   }
   const panels = {
     practice, feedback, online: network.online, activity: network.activity,
-    settings() { open(`<h2>Settings</h2><button class="netSetting" data-open="activity">Activity sharing <b>${network.sharing() ? 'On' : 'Off'} ›</b></button><div class="set">${conditionRows()}<hr><b class="settingsOwner">Playing as ${esc(golfer.name)}</b>${controlRows(save)}${sel('s_quality', 'Graphics', 'Ultra adds detail and adapts to frame rate. Changing this reloads the game.', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], save.quality)}${sel('s_greenSpeed', 'Green speed', 'Base speed in feet. Rain and soft ground slow putts.', [[0, 'Course default'], [8, 'Slow · 8'], [10, 'Medium · 10'], [11, 'Fast · 11'], [12, 'Tournament · 12']], save.greenSpeed)}${sel('s_broadcast', 'TV cameras', 'Allow Ball Follow to cut to a close-up near the cup', [[false, 'Off'], [true, 'On']], save.broadcast)}${sel('s_gallery', 'Tournament crowds', 'Spectators and reactions near the green', [[true, 'On'], [false, 'Off']], save.gallery)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div><footer><button class="go" data-act="close">Done</button>${reloadAction()}</footer>`); },
+    settings() { open(`<h2>Settings</h2><button class="netSetting" data-open="activity">Activity sharing <b>${network.sharing() ? 'On' : 'Off'} ›</b></button><div class="set">${conditionRows()}<hr><b class="settingsOwner">Playing as ${esc(golfer.name)}</b>${controlRows(save)}${sel('s_quality', 'Graphics', 'Ultra adds detail and adapts to frame rate. Changing this reloads the game.', [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], save.quality)}${Q.post ? sel('s_motionBlur', 'Motion blur', 'Ball Follow, flyovers and replays. Automatic respects reduced motion.', [['auto', 'Automatic'], ['off', 'Off'], ['light', 'Light'], ['normal', 'Standard']], save.motionBlur) : ''}${sel('s_greenSpeed', 'Green speed', 'Base speed in feet. Rain and soft ground slow putts.', [[0, 'Course default'], [8, 'Slow · 8'], [10, 'Medium · 10'], [11, 'Fast · 11'], [12, 'Tournament · 12']], save.greenSpeed)}${sel('s_broadcast', 'TV cameras', 'Allow Ball Follow to cut to a close-up near the cup', [[false, 'Off'], [true, 'On']], save.broadcast)}${sel('s_gallery', 'Tournament crowds', 'Spectators and reactions near the green', [[true, 'On'], [false, 'Off']], save.gallery)}${sel('s_talk', 'Commentary', 'Two voices and their captions', [[true, 'On'], [false, 'Off']], save.talk)}<label for="s_volume">Sound</label><input id="s_volume" type="range" min="0" max="1" step=".05" value="${save.volume}"></div><footer><button class="go" data-act="close">Done</button>${reloadAction()}</footer>`); },
     help() { const touch = coarse, B = 'Unofficial. Not affiliated with Pebble Beach Company.', credits = [window.Course?.credit, ...(window.Course?.list || []).map(c => c.credit), ...(window.Course?.list || []).map(c => c.note)].filter((x, i, a) => x && a.indexOf(x) === i).join(' '); open(`<h2>How to play</h2><p><b>Play together.</b> Set up golfers in Players, including outfits, clubs and mouse sensitivity. Choose Play a course and enter two to four names to share a round. Switch after each shot or hole, or choose Traditional to let the farthest player go next after tee shots. In a four-player scramble, the first pair plays the second pair. Both partners hit, then choose a ball. A holed shot ends the hole for that team. Select the player badge to see the cards.</p><p><b>Swing with ${touch ? 'your finger' : 'the mouse'}.</b> Press on the view and pull down to take the club back. Matt follows your hand. Flick back up through where you started to hit it. Pull further for more power and flick briskly. ${touch ? 'Keep your finger moving straight up for a straight shot.' : 'Finish straight up for a straight shot. Angle the finish left for a draw or right for a fade. A sharper angle gives a hook or slice. Adjust Mouse swing sensitivity in Settings. Putts follow the line of the whole stroke.'}</p><p><b>Aim</b> by ${touch ? 'sliding your finger' : 'dragging the mouse'} left or right on the view, or with the aim buttons.${small ? ' Those, draw and fade, the height of the shot and the camera are under Shot.' : ''}</p><p><b>Or use the meter.</b> ${touch ? 'Tap Swing' : 'Press Space'} to start, again to set power, and a third time as the red marker reaches HIT. Aim for the center of the white strip. Early goes left, late goes right. Lower <b>Swing meter speed</b> in Settings for more time on both presses. Past the 100% line you gain a little distance and lose control.</p><p><b>After each shot</b> the strip at the bottom shows your timing or tempo, line and power.</p><p><b>On the course.</b> You can change the suggested club and aim. On Unforgiving, the default, judge the wind and power yourself. Realistic and Forgiving account for wind and show a yellow power tick when the target is in reach. Close to the green, choose a full swing, a pitch or a chip.</p>
       <p><b>Plays like with slope.</b> The yellow distance is from your ball to the pin. The number beside it estimates how far the shot plays on level ground. When shown, the yellow power tick accounts for slope.</p>
       <p><b>Lie of Golf Ball.</b> Select the bottom-right panel to see how the lie affects speed and spin. In the rough, turning your aim changes whether you play into the grain or with it. In a bunker, check the sand and whether the ball is plugged.</p>
@@ -2357,7 +2384,7 @@ window.startGame = async progress => {
     if (k === 'season') save.seasonPick = v !== nowSeason();
     if (k === 'weather') { save.wetPick = false; const w = $('s_wet'); if (w) w.value = wetness(); }
     store();
-    if (swingSlider) return;
+    if (swingSlider || k === 'motionBlur') return;
     if (k === 'season') { changeSeason(); body.querySelectorAll('.fall').forEach(x => { x.hidden = save.season !== 'fall'; }); }
     if (k === 'leaves' || k === 'litter') {
       $(e.target.id + '_value').value = Math.round(save[k] * 100) + '%';
@@ -2733,7 +2760,20 @@ window.startGame = async progress => {
         if (ball.state === 'air') { const hit = obs?.hit(p0, ball, dt); if (hit) { shot.trees ||= hit !== 'building'; hit === 'leaves' ? Sound.leaves() : Sound.thunk?.(); } }
         if (c) track(p0); else if (ball.state === 'air' && W.pickerHit(ball.p)) { ball.v.x *= -.25; ball.v.z *= -.2; ball.v.y *= .3; W.pick.hit = 2.4; shot.picker = true; shot.bonus = 50; Sound.clank(); say('Clank', S.mode === 'target' ? 'Off the picker, +50' : 'You got the picker', 1500); }
         if (!c && !site.trees?.length && ball.state === 'air' && Math.abs(ball.p.x) > 75 && ball.p.y < site.height(ball.p.x, ball.p.z) + 9 && Math.random() < dt * 5) { ball.v = Phys.v3(ball.v.x * .12, ball.v.y * .3, ball.v.z * .12); shot.trees = true; Sound.leaves(); } // the range's tree belts have no data of their own
-        while (ball.evN < ball.events.length) { const e = ball.events[ball.evN++], d = cam.position.distanceTo(ball.p); if (e.type === 'bounce') { W.grounds.land(e); if (n === 0 || ball.evN < 3) Sound.land(e.lie, e.speed, d); const p = V(e.p.x, e.p.y, e.p.z); if (e.lie === 'sand' || e.lie === 'beach') burst(p, 34, [.75, .66, .50], 1.4, 2.6, .03); else if (e.lie === 'water') burst(p, 60, [.75, .85, .9], 1.5, 4.5, .05); else if (e.speed > 4) burst(p, 10, [.12, .15, .05], .8, 1.3, .016); } if (e.type === 'pin') { Sound.pin(); say('Off the flagstick', '', 1500); } if (e.type === 'holed') (Sound.drop || Sound.cup)(); }
+        while (ball.evN < ball.events.length) {
+          const e = ball.events[ball.evN++], d = cam.position.distanceTo(ball.p);
+          if (e.type === 'bounce') {
+            W.grounds.land(e);
+            if (n === 0 || ball.evN < 3) Sound.land(e.lie, e.speed, d);
+            if (e.lie === 'sand' || e.lie === 'beach') impacts.burst(e.p, e.lie, 44, 1.4, 2.6, .025);
+            else if (e.lie === 'water') {
+              const force = clamp(e.speed / 12, .26, 1);
+              impacts.burst(e.p, 'water', Math.round(96 * force), 1.9 * force, 5 * force, .041);
+            } else if (e.speed > 4) impacts.burst(e.p, 'grass', 10, .8, 1.3, .021);
+          }
+          if (e.type === 'pin') { Sound.pin(); say('Off the flagstick', '', 1500); }
+          if (e.type === 'holed') (Sound.drop || Sound.cup)();
+        }
         recordFrame();
         if (ball.state === 'rest' || ball.state === 'holed' || ball.state === 'water' || S.lost || (!c && (ball.p.z < -337 || Math.abs(ball.p.x) > 128))) finish();
       }
@@ -2782,11 +2822,11 @@ window.startGame = async progress => {
     const ft = S.t - (S.fwAt || 0);
     const lit = S.state === 'result' && (S.eagle ? ft > 0 && ft < 6.52 : S.fw && S.fwSent && ft > .35 && ft < 6.2);
     S.dim = damp(S.dim || 0, lit ? 1 : 0, 2.6, dt);
-    const ex = 1 - (S.eagle ? .86 : .74) * S.dim; R.toneMappingExposure = (W.time?.exp || 1) * ex; grade.uniforms.sat.value = 1.22 * (W.time?.sat ?? 1); sky.m.uniforms.gain.value = 1 / ex; sky.update(dt, innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2))); stepParts(dt); if (S.state !== 'flight' && S.state !== 'result') { S.cutM = S.greenCut = false; S.fd = S.pd = null; }
+    const ex = 1 - (S.eagle ? .86 : .74) * S.dim; R.toneMappingExposure = (W.time?.exp || 1) * ex; grade.uniforms.sat.value = 1.22 * (W.time?.sat ?? 1); sky.m.uniforms.gain.value = 1 / ex; sky.update(dt, innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2))); impacts.update(dt, canvas.height, S.wind, top); if (S.state !== 'flight' && S.state !== 'result') { S.cutM = S.greenCut = false; S.fd = S.pd = null; }
     const [p, l, f, k] = camTarget(dt), e = snapCam || k > 1e8 ? 1 : 1 - Math.exp(-k * dt); cp.lerp(p, e); cl.lerp(l, snapCam || k > 1e8 ? 1 : 1 - Math.exp(-(k + 3) * dt)); fov = snapCam || k > 1e8 ? f : lerp(fov, f, e); snapCam = false; cam.position.copy(cp); cam.lookAt(cl); const near = S.state === 'scope' ? .4 : site.course && (S.state === 'fly' || (S.state === 'flight' && !putting())) ? .2 : .05; if (Math.abs(cam.fov - fov) > .01 || cam.near !== near) { cam.near = near; cam.fov = fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld();
     if (S.state === 'scope') scope.updateMark();
     else if (marks.length && S.state !== 'fly') markBalls();
-    const o = S.at, off = Math.hypot(cp.x - o.x, cp.z - o.z) > 22, c = ball ? V(ball.p.x, top(ball.p.x, ball.p.z), ball.p.z) : S.state === 'fly' ? V(cl.x, top(cl.x, cl.z), cl.z) : V(o.x, o.y, o.z); W.focus(off ? c : V(o.x, o.y, o.z), S.state === 'fly' ? 60 : off ? 22 : S.state === 'title' ? 7 : 12); W.ringDim = S.state === 'flight' || S.state === 'result'; W.update(dt, cam, S.wind); if (Q.reflect) W.grounds.mirror(cam, dpr); rain.update(dt, cam, S.wind); grid?.update(dt); if ((S.snd = (S.snd || 0) + dt) > .5) { S.snd = 0; sounds(); } grade.uniforms.t.value = (grade.uniforms.t.value + 1.7) % 97; R.getDrawingBufferSize(tm.uniforms.res.value); tm.uniforms.w.value = (putting() ? 2.4 : save.follow ? 3.2 : 5.5) * dpr; pm.uniforms.h.value = innerHeight * dpr / (2 * Math.tan(cam.fov * rad / 2)); renderScene(dt);
+    const o = S.at, off = Math.hypot(cp.x - o.x, cp.z - o.z) > 22, c = ball ? V(ball.p.x, top(ball.p.x, ball.p.z), ball.p.z) : S.state === 'fly' ? V(cl.x, top(cl.x, cl.z), cl.z) : V(o.x, o.y, o.z); W.focus(off ? c : V(o.x, o.y, o.z), S.state === 'fly' ? 60 : off ? 22 : S.state === 'title' ? 7 : 12); W.ringDim = S.state === 'flight' || S.state === 'result'; W.update(dt, cam, S.wind); if (Q.reflect) W.grounds.mirror(cam, dpr); rain.update(dt, cam, S.wind); grid?.update(dt); if ((S.snd = (S.snd || 0) + dt) > .5) { S.snd = 0; sounds(); } grade.uniforms.t.value = (grade.uniforms.t.value + 1.7) % 97; R.getDrawingBufferSize(tm.uniforms.res.value); tm.uniforms.w.value = (putting() ? 2.4 : save.follow ? 3.2 : 5.5) * dpr; renderScene(dt);
   }
   function loop(now) {
     requestAnimationFrame(loop);

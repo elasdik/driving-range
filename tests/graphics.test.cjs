@@ -30,16 +30,19 @@ const { pathToFileURL } = require('node:url');
       await p.selectOption('#courses', id);
       await p.click('[data-act=start]');
       await state('fly'); await p.click('#intro'); await state('address');
-      await p.waitForFunction(() => GAME.W.grove.trees.length > 0);
+      // Lofoten's treeless opening hole must load a complete scene too.
+      await p.waitForFunction(() => GAME.W.grove.loaded);
       const scene = await p.evaluate(() => {
         const { W, R, S, round } = GAME;
         return {
           id: round.id, ultra: W.q.ultra, range: W.grove.near.r, flag: !!W.pins[0].flag.material.map,
+          trees: W.grove.trees.length, expectedTrees: W.site.trees.length,
           water: !W.waterMesh || W.grounds.rt?.width > 512,
           lost: R.getContext().isContextLost(), club: S.club.id, aim: S.aim, stroke: S.stroke
         };
       });
       assert.equal(scene.id, id);
+      assert.equal(scene.trees, scene.expectedTrees, id + ' course trees');
       assert.ok(scene.ultra && scene.range >= 300 && scene.flag && scene.water && !scene.lost, JSON.stringify(scene));
       assert.equal(await p.textContent('#lieSurface'), id === 'thistle' ? 'On the green' : 'On the tee');
       const distances = await p.evaluate(() => {

@@ -131,7 +131,41 @@ const OCEAN_SKY = `
 // painted shadows only take the sun away, the sky still lights the ground
 // shadows of drifting clouds on partly cloudy days: two sizes of noise, 80 m and 27 m cells, blown along
 const CLOUD = 'float cloudAt(vec2 p){ if (cloud <= 0.) return 0.; vec2 q = p + time * vec2(2.4, .9); return cloud * smoothstep(.40, .70, textureLod(noiseT, q / 20480., 0.).r * .65 + textureLod(noiseT, q / 6900. + .5, 0.).g * .35); }';
-/** a golf ball's dimples as a normal map over the sphere's own uv: rows of dimples, fewer towards the poles */
+// Periodic value noise at six scales. Store the normal's two slopes, the
+// roughness (green) and small cavity shadows in one mipmapped texture.
+function surfaceGrain() {
+  const N = 256, H = new Float32Array(N * N), random = Flora.rng(317);
+  const ease = x => x * x * (3 - 2 * x);
+  for (let n = 8, weight = .36; n <= N; n *= 2, weight *= .79) {
+    const grid = Float32Array.from({ length: n * n }, () => random() - .5);
+    for (let y = 0; y < N; ++y) {
+      const v = y * n / N, j = Math.floor(v), a = j * n, b = (j + 1) % n * n, t = ease(v - j);
+      for (let x = 0; x < N; ++x) {
+        const u = x * n / N, i = Math.floor(u), r = (i + 1) % n, f = ease(u - i);
+        H[y * N + x] += weight * ((grid[a + i] * (1 - f) + grid[a + r] * f) * (1 - t)
+          + (grid[b + i] * (1 - f) + grid[b + r] * f) * t);
+      }
+    }
+  }
+  const bytes = new Uint8ClampedArray(N * N * 4);
+  for (let i = 0; i < H.length; ++i) {
+    const x = i % N, row = i - x;
+    const l = H[row + (x + N - 1) % N], r = H[row + (x + 1) % N];
+    const t = H[(i + H.length - N) % H.length], b = H[(i + N) % H.length];
+    bytes[4*i] = 128 + (l - r) * 575;
+    bytes[4*i+1] = 128 - H[i] * 343;
+    bytes[4*i+2] = 128 + (t - b) * 575;
+    bytes[4*i+3] = 255 - Math.max(0, (l+r+t+b) * .25 - H[i]) * 730;
+  }
+  const map = new THREE.DataTexture(new Uint8Array(bytes.buffer), N, N);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter; map.needsUpdate = true;
+  return map;
+}
+
+// The ball's normal and roughness maps share the same dimple heights.
+// Each latitude contains an integer number of dimples, fewer near the poles.
 function dimples() {
   const w = 512, h = 256, d = .19, R0 = d * .47, PI = Math.PI, H = new Float32Array(w * h), o = new Uint8Array(w * h * 4);
   // A row's nearest dimple longitude depends only on the column. Reuse it
@@ -159,7 +193,17 @@ function dimples() {
     }
   }
   for (let y = 0; y < h; y++) { const cl = Math.max(.08, Math.cos(((y + .5) / h - .5) * PI)); for (let x = 0; x < w; x++) { const k = y * w + x, dx = (H[y * w + (x + 1) % w] - H[y * w + (x + w - 1) % w]) / (4 * PI / w * cl), dy = (H[Math.min(h - 1, y + 1) * w + x] - H[Math.max(0, y - 1) * w + x]) / (2 * PI / h), s = .03, l = Math.hypot(dx * s, dy * s, 1); o.set([(dx * s / l * .5 + .5) * 255, (dy * s / l * .5 + .5) * 255, (1 / l * .5 + .5) * 255, 255], k * 4); } }
-  const t = new THREE.DataTexture(o, w, h); t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
+  // The exposed ridges polish more than the recessed dimple floors.
+  const finish = new Uint8Array(o.length).fill(255);
+  for (let i = 0; i < H.length; ++i) finish[4*i+1] = 158 + 97 * H[i];
+  const texture = data => {
+    const t = new THREE.DataTexture(data, w, h);
+    t.wrapS = THREE.RepeatWrapping; t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 4; t.needsUpdate = true; return t;
+  };
+  const normalMap = texture(o), roughnessMap = texture(finish);
+  return { normalMap, roughnessMap, clearcoatNormalMap: normalMap, clearcoatNormalScale: v2(.7, .7), clearcoatRoughnessMap: roughnessMap };
 }
 const MACRO = 'vec3 macroAt(vec2 p, float k){ vec4 a = texture2D(noiseT, p / 384.), b = texture2D(noiseT, p / 2300. + .37), c = texture2D(noiseT, p / 11500. + .71); float hue = clamp(.5 + (a.r - .5) * .32 + (b.g - .5) * .8 + (c.b - .5) * .8, 0., 1.), val = 1. + ((a.g - .5) * .16 + (b.r - .5) * .26 + (c.g - .5) * .20) * k; return mix(vec3(1.14, 1.06, .75), vec3(.80, .94, 1.18), hue) * val; }';
 const MOW = `
@@ -168,6 +212,30 @@ const MOW = `
   #else
     vec2 mowAt(vec2 uv){ return vec2(0., 1.); }
   #endif`;
+// Use the sun's angular radius and the gap to the shadow caster to widen
+// the penumbra on the ground. Keep Three's sub-texel PCF at contact.
+const groundShadows = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+  '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+    vec2 center = shadowCoord.xy;
+    float separation = 0., count = 0.;
+    for (int j = 0; j < 4; ++j) {
+      vec2 corner = vec2(j < 2 ? -1. : 1., j == 0 || j == 2 ? -1. : 1.);
+      float z = unpackRGBAToDepth(texture2D(shadowMap, center + corner * 1.7 / shadowMapSize));
+      float gap = shadowCoord.z - z;
+      separation += max(0., gap);
+      count += step(.00001, gap);
+    }
+    float radius = min(4.5, shadowRadius * separation / max(1., count));
+    if (radius > 1.65) {
+      vec2 ray = vec2(.924, .383);
+      shadow = 0.;
+      for (int j = 0; j < 16; ++j) {
+        vec2 stepUV = ray * sqrt((float(j) + .5) / 16.) * radius / shadowMapSize;
+        shadow += texture2DCompare(shadowMap, center + stepUV, shadowCoord.z);
+        ray = mat2(-.73737, .67549, -.67549, -.73737) * ray;
+      }
+      return mix(1., shadow / 16., shadowIntensity);
+    }`);
 const shaded = sheen => ['#include <lights_fragment_end>', `#include <lights_fragment_end>
   {
     float k = mix(1. - .9 * shadeK, 1., shV);
@@ -203,7 +271,7 @@ class World {
     this.uni = { dew: { value: 0 }, splash: { value: v4(0,0,-10,0) }, time: { value: 0 }, wind: { value: v2(1, 0) }, sunDir: { value: V(0, 1, 0) }, sunCol: { value: new THREE.Color(1, 1, 1) }, focus: { value: V(0, 0, 0) }, ext: { value: v4(site.X0, site.Z0, 1 / site.W, 1 / site.D) }, shadeK: { value: 1 }, wet: { value: 0 }, coast: { value: site.region === 'piedmont' ? 0 : 1 }, near: { value: v4(0, 1, ...(C ? [-2, -1] : [9, 16])) }, noiseT: { value: null }, cloud: { value: 0 }, ball: { value: V(0, -1e4, 0) }, mow: { value: v2(0, 1) } }; // ball: where the ball is, for the dark spot it makes in the turf // near: where the painted shade hands over to the real shadow map
     this.HEIGHT = HEIGHT; this.tinted = []; Object.assign(this.uni, { sea: { value: Array.from({ length: 7 }, () => v4(0, 0, 0, 0)) }, seaPatch: { value: 0 }, litA: { value: v4(0, 0, 0, 0) }, litB: { value: v4(0, 0, 0, 0) }, litM: { value: V(0, 0, 0) }, leafK: { value: 1 }, flowers: { value: 0 } }); this.wear(Season.current); this.t = shared.t ??= this.loadTextures(); if (C) World.courseTextures().catch(() => { }); this.uni.noiseT.value = this.t.noise;
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; const s = this.sun.shadow; s.mapSize.setScalar(quality.shadow); s.bias = -.00025; s.normalBias = .022; s.radius = 2.2; this.scene.add(this.sun, this.sun.target); this.fill = new THREE.PointLight(0xfff3e6, 0, 12, 1.2); this.scene.add(this.fill);
-    this.ballMat = shared.ballMat ??= new THREE.MeshPhysicalMaterial({ color: 0xf8f8f4, roughness: .32, clearcoat: .8, clearcoatRoughness: .18, normalMap: dimples() }); this.ballGeo = shared.ballGeo ??= new THREE.SphereGeometry(.02135, 20, 14); this.ballGeo.userData.keep = true;
+    this.ballMat = shared.ballMat ??= new THREE.MeshPhysicalMaterial({ color: 0xf8f8f4, roughness: .43, clearcoat: .8, clearcoatRoughness: .25, ...dimples() }); this.ballGeo = shared.ballGeo ??= new THREE.SphereGeometry(.02135, 20, 14); this.ballGeo.userData.keep = true;
     this.grove = new Grove(this, site.region || (C ? 'coast' : 'range')); this.waits.push(this.grove.ready); // js/trees.js
     this.grounds = new Grounds(this);
     this.sky(); this.heights(); if (C) this.courseMaps(); else this.maps(); this.terrain(); this.grass();
@@ -333,7 +401,12 @@ class World {
         void main(){
           vec3 n = normalize(d);
           if (env > .5) {
-            vec3 light = panorama(atan(n.z,n.x) / TAU + .5 + off, asin(clamp(n.y,-1.,1.)), false);
+            // Keep the HDR highlights from the capture, but tint the broad
+            // reflections with the same clouds and horizon as the visible sky.
+            float mu = clamp(dot(n, sun), 0., 1.);
+            vec3 light = panorama(atan(n.z,n.x) / TAU + .5 + off,
+              asin(clamp(n.y,-1.,1.)) + sunShift * smoothstep(.62, .97, mu), false);
+            light += .28 * (skyAt(n) - min(light, vec3(1.5)));
             gl_FragColor = vec4(mix(vec3(.085,.12,.045), min(light, vec3(9.)), smoothstep(-.04,.02,n.y)), 1.);
             return;
           }
@@ -442,12 +515,16 @@ class World {
     // Hills reflect more of the cool overhead sky than the sunlit horizon.
     const fog = T.forecast < 2 ? hz.map((v, i) => v + (colors.low[i] - v) * (.15 + colors.rose * .4)) : hz;
     this.scene.fog.color.setRGB(...fog.map(v => Math.min(1, v))); this.scene.fog.density = T.fog * (T.rain ? 1 : .75); if (this.seaMat) this.seaMat.uniforms.fogD.value = T.fog; this.sunDir = dir; U.sunDir.value.copy(dir); U.sunCol.value.setRGB(...T.sun).multiplyScalar(T.power); this.sun.color.setRGB(...T.sun); this.sun.intensity = T.power; this.r.toneMappingExposure = T.exp; U.shadeK.value = T.shade; U.cloud.value = T.cloud; U.wet.value = T.wet; U.dew.value = T.dew || 0;
-    const ek = k + T.tint;
+    const ek = k + T.tint + ':' + time;
     if (!shared.env[ek]) {
       const scene = new THREE.Scene(), m = this.skyMat.clone();
       m.uniforms.map.value = sky;
-      m.uniforms.cumulus.value = null;
+      m.uniforms.cumulus.value = clouds;
       m.uniforms.skyNoise = u.skyNoise;
+      // The cached probe faces -X. Rotate it to the actual course bearing
+      // below, so the sun in the capture lines up with the directional light.
+      m.uniforms.sun.value.set(-Math.cos(T.el * rad), Math.sin(T.el * rad), 0);
+      m.uniforms.flow.value.set(0, 0);
       m.uniforms.off.value = S.sunU;
       m.uniforms.env.value = 1;
       m.uniforms.gain.value = 1;
@@ -474,7 +551,20 @@ class World {
     pass(this.r, 'skyLo', rt, OCEAN_SKY, u);
   }
   /** keep the crisp shadow map centred on what the camera is watching */
-  focus(p, size = 13) { this.uni.focus.value.copy(p); const c = this.sun.shadow.camera; if (c.right !== size) { c.left = c.bottom = -size; c.right = c.top = size; c.near = 1; c.far = 160; c.updateProjectionMatrix(); } const st = size * 2 / this.q.shadow * 8, q = V(Math.round(p.x / st) * st, p.y, Math.round(p.z / st) * st); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(this.sunDir || V(0, 1, 0), 80); this.sun.target.updateMatrixWorld(); }
+  focus(p, size = 13) {
+    this.uni.focus.value.copy(p);
+    const shadow = this.sun.shadow, c = shadow.camera;
+    if (c.right !== size) {
+      c.left = c.bottom = -size; c.right = c.top = size; c.near = 1; c.far = 160;
+      c.updateProjectionMatrix();
+      // Convert one unit of packed light depth to a solar radius in texels.
+      if (Golf.refine) shadow.radius = .00465 * (c.far - c.near) * this.q.shadow / (2 * size);
+    }
+    const st = size * 2 / this.q.shadow * 8, q = V(Math.round(p.x / st) * st, p.y, Math.round(p.z / st) * st);
+    this.sun.target.position.copy(q);
+    this.sun.position.copy(q).addScaledVector(this.sunDir || V(0, 1, 0), 80);
+    this.sun.target.updateMatrixWorld();
+  }
   /** soft long shadows for everything too far away for the shadow map: hills and cliffs by walking towards the sun, trees by laying their outline on the ground */
   paintShade(dir) {
     const U = this.uni, rt = this.shadeRT, r = this.r, l = hyp(dir.x, dir.z);
@@ -511,7 +601,9 @@ class World {
   /* ---- ground */
   terrain() {
     const s = this.site, m = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0, envMapIntensity: .75 }), t = this.t; if (this.course) m.defines = { ...m.defines, COURSE: 1 };
+    if (!this.q.flat) m.roughnessMap = t.grain ??= surfaceGrain();
     m.onBeforeCompile = s => {
+      if (Golf.refine) s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', groundShadows);
       this.bind(s, 'tint prop shade sunDir sunCol ext shadeK wet dew near noiseT coast time cloud ball mow litA litB litM flowers' + (this.course ? ' kind' : '')); const G = ART.grass; Object.assign(s.uniforms, { turf: { value: t.turf }, turfN: { value: t.turfN }, sandT: { value: t.sand }, sandN: { value: t.sandN }, pathT: { value: t.concrete }, rockT: { value: t.rock }, rockN: { value: t.rockN } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp, gn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwp = position; gn = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -572,13 +664,26 @@ ${Season.GROUND}`)
           { vec2 cd = wp.xz - ball.xz; float bh = ball.y - .0214 - wp.y; diffuseColor.rgb *= 1. - .6 * exp(-dot(cd, cd) / .0016) * exp(-max(bh, 0.) * 30.) * step(-.03, bh); } // the ball sits in the turf, not on it
           gPud = gProp.b * smoothstep(.50, .58, texture2D(noiseT, wp.xz / 1100.).b * .65 + texture2D(noiseT, wp.xz / 300.).r * .35) * smoothstep(.3, 1., wet); diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.72, .78, .70), vec3(.55), 1. - gGrass), gWet) * (1. - .4 * gPud);`.replaceAll('ROCKL', '.149'))
         .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(mix(${G ? 'mix(roughness, .82, gGrass)' : 'roughness'}, mix(mix(.80, .6, gProp.g), .34, max(gProp.b, gRock)), gWet), .05, gPud);
+          #ifdef USE_ROUGHNESSMAP
+            // World coordinates keep the grain continuous across mesh tiles.
+            vec4 grain = texture2D(roughnessMap, wp.xz * .88);
+            float dry = (1. - gPud) * (1. - smoothstep(18., 78., gD));
+            float polish = (grain.g - .5) * .32 + (nz.b + nf.a - 1.) * .13;
+            roughnessFactor = clamp(roughnessFactor + dry * (polish - gWet * .14 * gGrass), .05, 1.);
+            vec2 grainSlope = (grain.rb * 2. - 1.) * dry * (.09 + .12 * gProp.b + .06 * gProp.g);
+            diffuseColor.rgb *= mix(1., grain.a, dry * .54);
+          #endif
           if (dew > 0.) {
             float beads = smoothstep(.59, .89, texture2D(noiseT, wp.xz * .535).r);
             float morning = gGrass * (1. - smoothstep(5., 28., gD)) * dew;
             diffuseColor.rgb += vec3(.007,.012,.012) * morning * (.38 + beads);
             roughnessFactor = mix(roughnessFactor, .54, morning * (.18 + .75 * beads));
           }`)
-        .replace('#include <normal_fragment_maps>', `{ vec3 t1 = texture2D(turfN, wp.xz * 1.35).xyz * 2. - 1., t2 = texture2D(sandN, wp.xz * .45).xyz * 2. - 1.; vec2 k = mix(t1.xy * .75 * exp(-gD * .05) * gFuzz, t2.xy * .8, max(gProp.g, gProp.b)) * (1. - gPud) * (1. - gRock); ${G ? 'vec3 t3 = texture2D(turfN, wp.xz * .17 + .4).xyz * 2. - 1.; k += t3.xy * .55 * gFuzz * gGrass * (1. - exp(-gD * .05)); /* a 6 m copy of the turf normals carries on where the fine one fades, so the middle distance is never flat */' : ''} vec3 wn = normalize(inverseTransformDirection(normal, viewMatrix) + vec3(k.x, 0., -k.y) + vec3(gEdge.x, 0., gEdge.y) * 1.1 * gEdge.z);
+        .replace('#include <normal_fragment_maps>', `{ vec3 t1 = texture2D(turfN, wp.xz * 1.35).xyz * 2. - 1., t2 = texture2D(sandN, wp.xz * .45).xyz * 2. - 1.; vec2 k = mix(t1.xy * .75 * exp(-gD * .05) * gFuzz, t2.xy * .8, max(gProp.g, gProp.b)) * (1. - gPud) * (1. - gRock);
+          #ifdef USE_ROUGHNESSMAP
+            k = k * (1. - .85 * gProp.b) + grainSlope;
+          #endif
+          ${G ? 'vec3 t3 = texture2D(turfN, wp.xz * .17 + .4).xyz * 2. - 1.; k += t3.xy * .55 * gFuzz * gGrass * (1. - exp(-gD * .05)); /* a 6 m copy of the turf normals carries on where the fine one fades, so the middle distance is never flat */' : ''} vec3 wn = normalize(inverseTransformDirection(normal, viewMatrix) + vec3(k.x, 0., -k.y) + vec3(gEdge.x, 0., gEdge.y) * 1.1 * gEdge.z);
           #ifdef COURSE
             float px = fwidth(wp.x) + fwidth(wp.z), rake = gProp.g * (1. - gBeach) * smoothstep(.06, .015, px); if (rake > .01) { float w = texture2D(noiseT, wp.xz / 2600.).r * 9.; vec2 rd = vec2(cos(w), sin(w)); wn = normalize(wn + vec3(rd.x, 0., rd.y) * cos(dot(wp.xz, rd) * 78.) * .20 * rake); } // furrows 8 cm apart
             if (gRock > .004) { vec3 q = wp * .17, rx = texture2D(rockN, q.zy).xyz * 2. - 1., ry = texture2D(rockN, q.xz).xyz * 2. - 1., rz = texture2D(rockN, q.xy).xyz * 2. - 1.; wn = normalize(wn + (vec3(0., rx.y, rx.x) * gTri.x + vec3(ry.x, 0., -ry.y) * gTri.y + vec3(rz.x, rz.y, 0.) * gTri.z) * 1.6 * gRock); }
@@ -742,18 +847,22 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
         #include <lights_fragment_end>
         vec3 rd = reflect(normalize(wp - cameraPosition), inverseTransformDirection(normal, viewMatrix));
         reflectedLight.indirectSpecular *= mix(vec3(.16, .22, .12), vec3(1.), smoothstep(.05, .34, rd.y));
-        ${mirror ? `if (abs(wp.y - waterHeight) < 1.2) {
+        ${mirror ? `if (abs(wp.y - waterHeight) < .18) {
           vec4 pt = mirrorVP * vec4(wp, 1.);
-          vec2 tc = .5 + .5 * pt.xy / pt.w + n * vec2(.13, .25);
+          vec2 tc = .5 + .5 * pt.xy / max(.001, pt.w) + n * vec2(.13, .25);
           float edge = min(min(tc.x, 1. - tc.x), min(tc.y, 1. - tc.y));
-          vec3 reflected = texture2D(mirrorMap, tc).rgb;
+          // Wind and the ball's wake break up reflections. Select the
+          // footprint explicitly so fine ripples don't flicker as we pan.
+          float chop = min(1., length(wind) * .11 + length(n) * 5.);
+          float lod = .08 + 1.45 * chop + .55 * smoothstep(60., 175., distance(wp, cameraPosition));
+          vec3 reflected = textureLod(mirrorMap, tc, lod).rgb;
           float fresnel = .078 + .63 * pow(1. - clamp(rd.y, 0., 1.), 3.6);
           reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular,
-            min(reflected, vec3(2.)) * fresnel, .90 * smoothstep(0., .045, edge) * (1. - smoothstep(.15, 1.2, abs(wp.y - waterHeight))));
+            min(reflected, vec3(2.5)) * fresnel, .92 * smoothstep(0., .045, edge) * (1. - .42 * shoal));
         }` : ''}
       `);
     };
-    m.customProgramCacheKey = () => 'ripples-v1-' + mirror;
+    m.customProgramCacheKey = () => 'ripples-v2-' + mirror;
     return m;
   }
 
