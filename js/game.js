@@ -512,7 +512,7 @@ window.startGame = async progress => {
   /* ---------------------------------------------------------------- a round of golf */
   let grid = null, round = null, info = null; // round: what is saved; info: the course's entry in Course.list
   const courseKit = () => kit ??= Promise.all([
-    ...['course', 'greens', 'holemap', 'scorecard', 'multiplayer'].map(f => loadScript(`js/${f}.js`)),
+    ...['course', 'greens', 'holemap', 'scorecard', 'multiplayer', 'course-wear'].map(f => loadScript(`js/${f}.js`)),
     Boot.load('js/eagle.js').catch(() => { }), // keep normal celebrations if the optional effect is unavailable
     Boot.load('js/data/guest-lines.js').catch(() => { }) // optional, guests stay quiet without it
   ]).then(() => {
@@ -889,6 +889,12 @@ window.startGame = async progress => {
   function onlineRound(view) {
     return { ...view.game, name: match.name, outfits: match.outfits };
   }
+  function restoreWear(game) {
+    const n = S.hole.n;
+    const sameNine = n > 9 && Course.dataKey(game.id,n) === Course.dataKey(game.id,n-9);
+    const first = sameNine ? game.wear?.[n-9] : null;
+    W.wearLayer.load([...(first || []), ...(game.wear?.[n] || [])]);
+  }
   function startOnline(view, profile, sending) {
     const { game, revision, seat: you } = view;
     const c = Course.list.find(c => c.id === game.id);
@@ -915,7 +921,7 @@ window.startGame = async progress => {
   }
   function sendShot(holed, penalty) {
     match.sending = true;
-    network.submit({ hole:S.hole.n, holed, penalty, next:holed ? null : S.next,
+    network.submit({ hole:S.hole.n, holed, penalty, wear:tape.wear, next:holed ? null : S.next,
       club:shot.club.id, aim:S.aim, pull:tape.pull, gone:tape.gone, frames:GolfOnline.replayFrames(tape.frames) });
   }
   function watchShot(last) {
@@ -925,9 +931,15 @@ window.startGame = async progress => {
     S.aim = last.aim;
     pickClub(club);
     const frames = last.frames.map(([ms,x,y,z]) => ({ t:ms/1000, p:V(x,y,z), q:new THREE.Quaternion() }));
-    tape = { world:W, finished:true, gone:last.gone, at:S.at.clone(), dir:head(last.aim), pull:last.pull,
+    const wear = match.next.game.wear?.[last.hole]?.at(-1);
+    tape = { world:W, finished:true, gone:last.gone, at:S.at.clone(), dir:head(last.aim), pull:last.pull, wear,
       putt:putting(), frames, seat, setup:snapshotGolfer(), delivery:{ axis:0, o:{} }, pre:matt.T.hit + .1,
       pin:V(S.pin.x,S.pin.h,S.pin.z), player:coursePlayer().name, name:clubName(club) };
+    const pitch = wear?.find(r=>r[0]===4);
+    if (pitch && club.loft>=37) {
+      const x=pitch[2]/1000,z=pitch[3]/1000;
+      tape.pitch=Object.assign(V(x,site.height(x,z)+Phys.R,z),{t:pitch[1]/1000,stamps:10});
+    }
     startReplay();
     if (playback) {
       $('replayTV').querySelector('strong').textContent = 'Online';
@@ -943,6 +955,7 @@ window.startGame = async progress => {
     if (!match.watched && view.revision === match.revision + 1 && last?.hole === S.hole.n &&
       last.seat === seat && seat !== match.you && S.state === 'address') {
       match.watched = true;
+      restoreWear(view.game);
       watchShot(last);
       return;
     }
@@ -951,6 +964,7 @@ window.startGame = async progress => {
     match.watched = match.sending = false;
     match.revision = view.revision;
     round = onlineRound(view);
+    if (!match.end && round.wear) restoreWear(round);
     if (Multiplayer.complete(round, S.hole.n)) {
       $('onlineStatus').hidden = true;
       return card();
@@ -1025,7 +1039,8 @@ window.startGame = async progress => {
     $('holeName').textContent = `Hole ${h.n}`; $('holeText').textContent = `${h.name ? h.name + ' · ' : ''}Par ${h.par}, ${U.n(h.yards[round.tee])} ${save.units === 'm' ? 'metres' : 'yards'}`; bar.style.width = '4%'; el.hidden = false; $('title').hidden = true; $('hud').hidden = true; document.body.classList.remove('flying', 'putting', 'cheer'); document.body.classList.add('course');
     const my = loadHole.id = (loadHole.id || 0) + 1, step = p => { bar.style.width = p * 100 + '%'; };
     try {
-      const [s] = await Promise.all([Course.load(round.id, h.n), World.courseTextures?.().catch(() => { }), loadClothes(opening, my).catch(e => console.warn(e)), nextTick()]); await Season.load(save.season, s.region); if (my !== loadHole.id) return;
+      const detail = { 'augusta-12':'golden-bell', 'pebble-7':'pebble-seven', 'sawgrass-17':'sawgrass-island' }[round.id+'-'+h.n];
+      const [s] = await Promise.all([Course.load(round.id, h.n), World.courseTextures?.().catch(() => { }), loadClothes(opening, my).catch(e => console.warn(e)), nextTick(), detail && Boot.load('js/'+detail+'.js')]); await Season.load(save.season, s.region); if (my !== loadHole.id) return;
       equip(coursePlayer());
       ballM.material.color.set(ink()); await dress(coursePlayer(), round.outfits?.[seat]); step(.25); await nextTick();
       const w = new World(R, Q, s); step(.4); await Promise.all([w.ready(), w.setSky({ time: save.time, weather: save.weather, wet: wetness() })]); const old = W; enter(w); if (old !== rangeW) old.dispose();
@@ -1043,6 +1058,7 @@ window.startGame = async progress => {
       } else if (weather?.wind && weather.windSetting === save.wind + '/' + save.windDir) S.wind = field(weather.wind);
       else newWind();
       findSea(); conditions(); rain.set(Weather.look(save.time, save.weather, wetness(), true).rain); sounds();
+      restoreWear(round);
       matt.group.visible = true; S.aim = heading(S.at, S.pin); S.goal = S.pin; S.goalD = dist2pin();
       // Prepare the opening recommendation and painted map while the GPU warms up.
       const prepared = prepareTee(my, weather);
@@ -1469,7 +1485,7 @@ window.startGame = async progress => {
     const saved = actor ? snapshotGolfer() : null;
     const lead = actor ? tape.pre : 0;
     const hidden = [eagle?.group, tracer, guide, grid?.mesh, W.grid, W.grounds.marks, partners, W.peg, Bag.group, ...W.pins.map(p => p.ring)].filter(Boolean);
-    playback = { t: -lead, lead, i: 0, saved, marks: W.grounds.marks.count,
+    playback = { t: -lead, lead, i: 0, saved, cut: tape.wear?.find(r=>r[0]===0 || r[0]===1), marks: W.grounds.marks.count,
       peg: W.peg.position.clone(), teeRotation: W.peg.quaternion.clone(),
       position: ballM.position.clone(), q: ballM.quaternion.clone(), scale: ballM.scale.clone(),
       visible: ballM.visible, golfer: matt.group.visible, hidden: hidden.map(o => [o, o.visible]) };
@@ -1494,6 +1510,8 @@ window.startGame = async progress => {
     ballM.position.copy(b.position); ballM.quaternion.copy(b.q); ballM.scale.copy(b.scale);
     ballM.visible = b.visible; matt.group.visible = b.golfer;
     W.grounds.marks.count = b.marks;
+    W.wearLayer?.replay(Infinity);
+    impacts.clear();
     for (const [o, visible] of b.hidden) o.visible = visible;
     if (b.saved) positionGolfer(b.saved);
     W.peg.position.copy(b.peg); W.peg.quaternion.copy(b.teeRotation);
@@ -1504,14 +1522,22 @@ window.startGame = async progress => {
   }
   function replayFrame(dt) {
     const b = playback, { frames, dir, at, pin, putt } = tape;
-    b.t += dt * Number($('replaySpeed').value);
+    const speed = Number($('replaySpeed').value);
+    b.t += dt * speed;
+    if (b.cut && !b.sprayed && b.t>=0) {
+      b.sprayed=true;
+      if (b.cut[0]===1) impacts.burst(at,'sand',64,1.5,2.8,.021,dir);
+      else impacts.burst(at,'grass',21,.95,1.52,.016,dir);
+    }
+    impacts.update(dt*speed,canvas.height,S.wind,top);
+    W.wearLayer?.replay(b.t);
     const duration = frames.at(-1).t;
     if (b.t > duration + .64) { stopReplay(); return; }
     $('replayProgress').value = clamp((b.t + b.lead) / (duration + b.lead), 0, 1);
     while (b.i < frames.length - 2 && frames[b.i + 1].t < b.t) b.i++;
     const a = frames[b.i], c = frames[b.i + 1], u = clamp((b.t - a.t) / Math.max(.00001, c.t - a.t), 0, 1);
     // The divot and pitch mark appear at their own moments of contact.
-    W.grounds.marks.count = b.marks - (tape.pitch && b.t < tape.pitch.t ? tape.pitch.stamps : 0);
+    W.grounds.marks.count = Math.max(0,b.marks - (tape.pitch && b.t < tape.pitch.t ? tape.pitch.stamps : 0));
     W.grounds.marks.visible = b.t >= 0 && W.grounds.marks.count > 0;
     const pos = ballM.position.lerpVectors(a.p, c.p, u);
     ballM.quaternion.slerpQuaternions(a.q, c.q, u);
@@ -1532,7 +1558,15 @@ window.startGame = async progress => {
       const body = matt.group.position;
       // A long lens just inside the ball line shows the spine angle,
       // shaft plane and release in one continuous shot on full irons.
-      if (matt.spec.type === 'iron' && pull > .70) {
+      if (b.cut && speed <= .5 && b.t > -.13 && duration > 1.35) {
+        // Hold the strike in frame as the divot turns over, then cut to the ball.
+        const sand = b.cut[0]===1, pan = smoothstep(b.t,0,.55);
+        aim = at.clone().addScaledVector(dir,.07 + pan*(sand?.13:.28));
+        aim.y += .072 + .065*Math.sin(pan*Math.PI);
+        eye = aim.clone().addScaledVector(side,1.45).addScaledVector(dir,-.42);
+        eye.y += .44 + pan*.28;
+        lens = 22 + pan*8;
+      } else if (matt.spec.type === 'iron' && pull > .70) {
         const arc = smoothstep(b.t, -b.lead, follow);
         eye = body.clone().addScaledVector(dir, -6.35 + .22 * arc).addScaledVector(side, 1.36 - .72 * arc);
         eye.y += .725 + .28 * arc;
@@ -1584,7 +1618,7 @@ window.startGame = async progress => {
     cam.near = .035; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     ballM.scale.setScalar(putt ? 1 : Math.max(1, eye.distanceTo(pos) * 65 / innerHeight));
     W.fill.position.copy(eye).addScaledVector(UP, .76);
-    W.fill.intensity = onPlayer ? 12.6 : 0;
+    W.fill.intensity = onPlayer ? (eye.distanceTo(at)<2 ? .65 : 12.6) : 0;
     W.focus(onPlayer ? at : pos, onPlayer ? 6 : 12); W.update(dt * .5, cam, S.wind);
     if (Q.reflect) W.grounds.mirror(cam, dpr);
     renderScene(dt);
@@ -1604,6 +1638,7 @@ window.startGame = async progress => {
 
   function strike() {
     const o = S.out, type = S.club.type, h = head(S.aim), a = S.at; S.lost = false; S.passed = null; S.skip = false; S.stroke++; talk('swing', {});
+    W.wearLayer?.begin(a, h, S.lie, type, S.power, matt, o.pure ? o.high * .3 : o.high);
     if (putting()) { grid?.hide(); const { v, w } = Phys.putt(o.dist, o.aim + o.face); ball = new Phys.Ball({ x: a.x, y: a.y + Phys.R, z: a.z }, v, w, site); ball.state = 'roll'; ball.flagIn = false; shot = { club: S.club, o, pts: [], t: 0, dir: o.aim + o.face }; Sound.putt ? Sound.putt(clamp(o.dist / 15, .15, 1)) : Sound.click(); }
     else {
       if (o.pure) { o.toe *= .3; o.high *= .3; } const L = Phys.launch(S.club.id, o), { v, w } = Phys.vectors(L); shot = { ...L, clubPath: L.path, club: S.club, o, pts: [], t: 0 }; ball = new Phys.Ball({ x: a.x, y: Math.max(a.y + Phys.R, ballM.position.y), z: a.z }, v, w, site, S.wind);
@@ -1635,6 +1670,14 @@ window.startGame = async progress => {
     replayButton.hidden = false;
     const p = ball.p, from = S.at, dist = flat(p, from) / YD, c = ball.carry, off = t => { const h = head(S.base); return ((t.x - from.x) * -h.z + (t.z - from.z) * h.x) / YD; }, holed = ball.state === 'holed'; Object.assign(shot, { total: dist, carryYd: c ? c.dist / YD : dist, side: off(p), apexYd: (ball.apex - ball.start.y) / YD, land: ball.landAngle, end: { x: p.x, z: p.z }, path: shot.pts, state: ball.state, lie: ball.state === 'water' ? 'water' : lieOf(p.x, p.z), name: shot.club.id === 'PT' ? 'Putt' : shapeName(shot) }); S.state = 'result'; S.t = 0; S.fwAt = 0; S.fwSent = true;
     if (onCourse()) {
+      tape.wear = W.wearLayer.finish();
+      if (!match) {
+        round.wear ??= {};
+        const list = round.wear[S.hole.n] ??= [];
+        list.push(tape.wear);
+        if (list.length > 80) list.shift();
+        if (!round.players) storeRounds();
+      }
       if (save.gallery && (holed || (!putting() && flat(p, S.pin) < 5))) {
         W.grounds.cheer();
         if (!holed) Sound.clap(.55);
@@ -2377,7 +2420,7 @@ window.startGame = async progress => {
       if (round.players && Multiplayer.complete(round, n)) return askRestart(n, true);
       round.n = n; return loadHole();
     }
-    if (b.dataset.restart) { Multiplayer.restart(round, +b.dataset.restart); storeRounds(); return loadHole(); }
+    if (b.dataset.restart) { if (round.wear) delete round.wear[+b.dataset.restart]; Multiplayer.restart(round, +b.dataset.restart); storeRounds(); return loadHole(); }
     const a = b.dataset.act;
     if (a === 'close') close(); if (a === 'reload') return reloadGame(b); if (a === 'card') card(); if (a === 'endround') finishRound(); if (a === 'again') { close(); begin(S.mode); }
     if (a === 'title') {
@@ -2394,6 +2437,7 @@ window.startGame = async progress => {
     }
     if (a === 'continue' || a === 'resumeGroup') return ask(() => startRound(false, a === 'resumeGroup'));
     if (a === 'rehole' && round.players) return askRestart(S.hole.n, false);
+    if (a === 'rehole' && round.wear) { delete round.wear[S.hole.n]; storeRounds(); }
     if (a === 'rehole' && S.over) { round.n = S.hole.n; round.scores[S.hole.n - 1] = round.putts[S.hole.n - 1] = null; storeRounds(); } if (a === 'retry' || a === 'rehole') loadHole(); if (a === 'nexthole') { if (S.state === 'load') return; loadHole(); }
   });
   body.addEventListener('input', e => {
@@ -2824,7 +2868,8 @@ window.startGame = async progress => {
           const e = ball.events[ball.evN++], d = cam.position.distanceTo(ball.p);
           if (e.type === 'bounce') {
             const marksBefore = W.grounds.stampCount;
-            W.grounds.land(e);
+            if (!W.wearLayer || e.lie!=='green') W.grounds.land(e);
+            W.wearLayer?.land(e);
             if (e.lie === 'green' && !tape.pitch && e.speed > 5 && shot.club.loft >= 37) {
               tape.pitch = Object.assign(V(e.p.x, e.p.y, e.p.z),
                 { t: e.t, stamps: W.grounds.stampCount - marksBefore });
@@ -2840,6 +2885,7 @@ window.startGame = async progress => {
           if (e.type === 'lip' || e.type === 'rim') Sound.rim(e.speed);
           if (e.type === 'holed') (Sound.drop || Sound.cup)();
         }
+        W.wearLayer?.sample(ball);
         recordFrame();
         if (ball.state === 'rest' || ball.state === 'holed' || ball.state === 'water' || S.lost || (!c && (ball.p.z < -337 || Math.abs(ball.p.x) > 128))) finish();
       }

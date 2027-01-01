@@ -237,12 +237,12 @@ class Grounds {
     const rng = Flora.rng(911 + this.scars.length);
     // A heavy contact cuts turf before the ball. A clean iron cuts past it.
     const off = sand ? -.065 : .028 + Math.min(0, high) * .13;
-    for (let i = 0; i < 9; i++) {
+    if (!this.world.wearLayer) for (let i = 0; i < 9; i++) {
       const s = off + i / 9 * length, j = (rng() - .5) * .021;
       const x = at.x + Math.sin(a) * s + Math.cos(a) * j, z = at.z + Math.cos(a) * s - Math.sin(a) * j;
       this.stamp(x, z, a, (.027 + .016 * rng()) * (sand ? 1.6 : 1), .005, .031, sand ? 0xba9a70 : rng() > .55 ? 0x715139 : 0x49321b, .003);
     }
-    if (sand) {
+    if (sand && !this.world.wearLayer) {
       for (const f of Object.values(golfer.feet())) {
         const q = V(f[0], 0, f[1]).applyQuaternion(golfer.group.quaternion).add(golfer.group.position);
         for (let i = -1; i <= 1; i++) this.stamp(q.x - heading.z * i * .081, q.z + heading.x * i * .081,
@@ -253,7 +253,7 @@ class Grounds {
     for (let i = 0; i < (sand ? 24 : 7); i++) {
       const dir = a + (rng() - .5) * (sand ? 1.65 : .93);
       const speed = (1 + rng() * 4) * Math.sqrt(dig);
-      const size = sand ? .004 + rng() * .008 : i ? .005 + .012 * rng() : .031;
+      const size = sand ? .004 + rng() * .008 : i || this.world.wearLayer ? .005 + .012 * rng() : .031;
       this.chips.push({
         p: V(at.x + heading.x * (off + .04), at.y + .025, at.z + heading.z * (off + .04)),
         v: V(Math.sin(dir) * speed, (1.4 + rng() * (sand ? 3 : 1.9)) * Math.sqrt(dig), Math.cos(dir) * speed),
@@ -271,23 +271,27 @@ class Grounds {
       // Compressed turf, with a broken crescent raised on the leading side.
       const r = clamp(e.speed * .00115, .009, .019) * (1 + this.world.uni.wet.value * .17);
       const dir = e.direction || 0, rng = Flora.rng(Math.round(x * 187 + z * 391));
-      this.stamp(x, z, dir, r * .83, .0014, r, 0x455620);
+      if (this.world.wearLayer) this.stamp(x + Math.sin(dir)*r, z + Math.cos(dir)*r, dir, r*.4, .0015, r*.21, 0x607a28);
+      else this.stamp(x, z, dir, r * .83, .0014, r, 0x455620);
       for (let i = 0; i < 9; i++) {
         const a = dir - 1.6 + i * .4 + .24 * rng(), size = .18 + rng() * .25;
-        const d = r * (.47 + rng() * .62);
+        const d = r * (this.world.wearLayer ? .88 + rng()*.36 : .47 + rng() * .62);
         this.stamp(x + Math.sin(a)*d, z + Math.cos(a)*d, a, r*size, .0013,
           r*size*.69, d < r*.77 ? 0x6d542d : rng() < .5 ? 0x79933c : 0x5b7527, .0008);
       }
-    } else if (e.lie === 'sand' && e.speed > 2) {
+    } else if (!this.world.wearLayer && e.lie === 'sand' && e.speed > 2) {
       this.stamp(x, z, 0, .052, .004, .066, 0xb8996f);
     }
   }
-  update(dt, cam) {
+  flushMarks() {
     if (this.dirty) {
       this.marks.count = 0;
       for (const args of this.scars) place(this.marks, ...args);
       flush(this.marks); this.dirty = false;
     }
+  }
+  update(dt, cam) {
+    this.flushMarks();
     if (this.chips.length || this.turf.visible) {
       this.turf.count = 0;
       for (let i = this.chips.length - 1; i >= 0; i--) {

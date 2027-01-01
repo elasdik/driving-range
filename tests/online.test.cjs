@@ -189,6 +189,9 @@ async function run(browser,a,b) {
   await b.reload(); await ready(b); await b.click('#onlinePlay'); await b.click('[data-resume-room="0"]');
   await enter(b);
   assert.equal(await b.evaluate(()=>GAME.seat),1);
+  const wear = p => p.evaluate(() => GAME.W.wearLayer.history.map(row => row.map(r=>[r.k,r.x,r.z,r.d,r.f])));
+  assert.deepEqual(await wear(a),await wear(b));
+  assert.equal((await wear(b)).length,1,'retry and reconnect preserve a single stroke');
   await checkDavid(b);
   assert.deepEqual(await positions(a),await positions(b));
   await b.click('#clubNow');
@@ -198,6 +201,8 @@ async function run(browser,a,b) {
   await watch(a);
   await a.waitForFunction(()=>GAME.seat===0 && GAME.S.state==='address');
   assert.equal(await a.evaluate(()=>GAME.round.last.club),'4i');
+  assert.deepEqual(await wear(a),await wear(b));
+  assert.ok((await wear(a))[1].some(([k])=>k===0),'guest iron divot is visible to the host');
   await checkJohn(a);
   assert.equal(await a.evaluate(()=>GAME.carry['4i']),undefined);
   await swing(a,true);

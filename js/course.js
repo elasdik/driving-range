@@ -344,7 +344,7 @@ async function build(key) {
     return Math.hypot(x - hall[0], z - hall[1]) < 4 ? { ...b, clubhouse: true, h: Math.max(8.2, b.h) } : b;
   });
   return { id: d.id, course: true, sea, ponds: d.ponds || [], bridges, region: d.region || 'coast', waterY, X0, Z0, W, D, height, type, ground, smooth, hole, pin: k => { const p = hole.pins[(k || 0) % hole.pins.length]; return { x: p[0], z: p[1], h: height(p[0], p[1]) }; },
-    codes, tw, th, res, H, hw, hh, hres, trees: d.trees, buildings, geo: d.geo, macro: rgb && { w: d.macro.w, h: d.macro.h, rgb: undiff(rgb, d.macro.w, d.macro.h) } };
+    codes, tw, th, res, H, hw, hh, hres, trees: d.id === 'sawgrass-17' ? [...d.trees, [34, -90, 10, 0, 5]] : d.trees, buildings, geo: d.geo, macro: rgb && { w: d.macro.w, h: d.macro.h, rgb: undiff(rgb, d.macro.w, d.macro.h) } };
 }
 /** surrounding country, geographic (row 0 north, samples at cell centres); colour is stored at half size, 6 bits */
 async function buildFar(key) {

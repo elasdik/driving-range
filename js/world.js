@@ -274,10 +274,15 @@ class World {
     this.ballMat = shared.ballMat ??= new THREE.MeshPhysicalMaterial({ color: 0xf8f8f4, roughness: .43, clearcoat: .8, clearcoatRoughness: .25, ...dimples() }); this.ballGeo = shared.ballGeo ??= new THREE.SphereGeometry(.02135, 20, 14); this.ballGeo.userData.keep = true;
     this.grove = new Grove(this, site.region || (C ? 'coast' : 'range')); this.waits.push(this.grove.ready); // js/trees.js
     this.grounds = new Grounds(this);
+    if (C) this.wearLayer = new CourseWear(this);
     this.uni.cutCup = { value: V(0, 0, 0) };
     this.sky(); this.heights(); if (C) this.courseMaps(); else this.maps(); this.terrain(); this.grass();
     if (C) { this.sea_ = site.sea !== false; if (this.sea_) this.ocean(); if (site.ponds?.length) this.ponds(); this.farLand(); this.courseTrees(); this.buildings(); this.bridges(); this.courseMarks(); } else { this.trees(); this.palms(); this.water(); this.targets(); this.teeArea(); this.looseBalls(); this.picker(); }
     this.grounds.landscape();
+    if (C) {
+      const build = { 'pebble-7': window.PebbleSeven, 'sawgrass-17': window.SawgrassIsland, 'augusta-12': window.GoldenBell }[site.id];
+      this.signature = build?.(this);
+    }
     this.wildlife = new CourseWildlife(this);
     if (C) this.life = new CourseLife(this);
     this.leftBalls(); this.limitTextures(); this.rustle(); // the rain is the game's (js/game.js), one for every place
@@ -287,6 +292,7 @@ class World {
     const L = this.season = Season.look(key, this.site.region || (this.course ? 'coast' : 'range')), U = this.uni; L.turf.surf.forEach((c, i) => U.sea.value[i].set(...c)); U.seaPatch.value = L.turf.patch; U.litA.value.set(...L.litter.a, L.litter.amount); U.litB.value.set(...L.litter.b, L.litter.open); U.litM.value.set(...L.litter.m); U.leafK.value = L.trees; U.flowers.value = L.flowers;
     for (const [m, k] of this.tinted) m.color.setRGB(...L[k]);
     if (this.azaleaFlowers) this.azaleaFlowers.visible = key === 'spring';
+    this.signature?.season?.();
   }
   /** fall only, live: share of leaves left on the trees and how thickly they lie on the ground, both 0..1. Only numbers change; the shade map is repainted with the next frame */
   setLeaves() { if (this.season.key !== 'fall') return; const L = this.season = Season.look('fall', this.season.region); if (this.uni.leafK.value !== L.trees) this.reshade = true; this.uni.leafK.value = L.trees; this.uni.litA.value.w = L.litter.amount; }
@@ -311,7 +317,7 @@ class World {
   limitTextures() { if (!this.q.aniso) return; for (const t of [...Object.values(this.t), this.tint, this.prop]) t.anisotropy = Math.min(t.anisotropy, this.q.aniso); }
   ready() { return Promise.all([...Object.values(this.t).map(t => t.ready), ...this.waits]); }
   /** frees this hole's geometry and maps; everything in `shared` stays */
-  dispose() { this.dead = true; this.wildlife.dispose(); this.life?.dispose(); this.scene.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of this.gone) o.dispose(); this.sun.dispose(); }
+  dispose() { this.dead = true; this.wildlife.dispose(); this.life?.dispose(); this.signature?.dispose?.(); this.scene.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const o of this.gone) o.dispose(); this.sun.dispose(); }
   /** the surface you would see there: ground, or water where there is any */
   surface(x, z) { const s = this.site; return s.POND && s.type(x, z) === 'water' ? s.POND.y : s.ground(x, z).h; }
   bind(s, names) { for (const n of names.split(' ')) s.uniforms[n] = this.uni[n]; }
@@ -690,7 +696,20 @@ ${Season.GROUND}`)
           #endif
           ${G ? 'vec3 t3 = texture2D(turfN, wp.xz * .17 + .4).xyz * 2. - 1.; k += t3.xy * .55 * gFuzz * gGrass * (1. - exp(-gD * .05)); /* a 6 m copy of the turf normals carries on where the fine one fades, so the middle distance is never flat */' : ''} vec3 wn = normalize(inverseTransformDirection(normal, viewMatrix) + vec3(k.x, 0., -k.y) + vec3(gEdge.x, 0., gEdge.y) * 1.1 * gEdge.z);
           #ifdef COURSE
-            float px = fwidth(wp.x) + fwidth(wp.z), rake = gProp.g * (1. - gBeach) * smoothstep(.06, .015, px); if (rake > .01) { float w = texture2D(noiseT, wp.xz / 2600.).r * 9.; vec2 rd = vec2(cos(w), sin(w)); wn = normalize(wn + vec3(rd.x, 0., rd.y) * cos(dot(wp.xz, rd) * 78.) * .20 * rake); } // furrows 8 cm apart
+            // Bend a continuous 8 cm rake pattern. Varying a rotation per
+            // texel amplifies tiny changes into squares far from the origin.
+            float px = fwidth(wp.x) + fwidth(wp.z);
+            float rake = gProp.g * (1. - gBeach) * (1. - smoothstep(.015, .06, px));
+            if (rake > .01) {
+              vec2 rd = vec2(.8, .6);
+              float across = dot(wp.xz, vec2(-rd.y, rd.x));
+              float bend = .46 * sin(across*.39) + .065 * sin(across*.88);
+              float phase = (dot(wp.xz,rd)+bend)*78.;
+              float grain = fract(52.982 * fract(dot(floor(wp.xz*810.),vec2(.06711056,.00583715))))-.5;
+              float grit = (1.-smoothstep(.001,.004,px))*grain;
+              diffuseColor.rgb *= 1. + rake*(.22*grit + .023*cos(phase));
+              wn = normalize(wn + vec3(rd.x,0.,rd.y)*(.108*cos(phase)+.14*grit)*rake);
+            }
             if (gRock > .004) { vec3 q = wp * .17, rx = texture2D(rockN, q.zy).xyz * 2. - 1., ry = texture2D(rockN, q.xz).xyz * 2. - 1., rz = texture2D(rockN, q.xy).xyz * 2. - 1.; wn = normalize(wn + (vec3(0., rx.y, rx.x) * gTri.x + vec3(ry.x, 0., -ry.y) * gTri.y + vec3(rz.x, rz.y, 0.) * gTri.z) * 1.6 * gRock); }
           #endif
           normal = normalize((viewMatrix * vec4(wn, 0.)).xyz); }`).replace(...shaded('mix(1., .48, gGrass * (1. - max(gWet, dew)))'))
@@ -703,15 +722,18 @@ ${Season.GROUND}`)
   }
   /** square blocks at 0.5, 1 or 2 m spacing, fine where the ball is played; a block's edge follows its coarser neighbour so there are no cracks */
   courseGround(m) {
+    this.wearLayer.material(m);
     const s = this.site, B = 16, nx = Math.ceil(s.W / B), nz = Math.ceil(s.D / B), lev = new Uint8Array(nx * nz), H = s.height, X1 = s.X0 + s.W, Z1 = s.Z0 + s.D;
     // bumps on the fairway sharper than a 1 m triangle can follow within a centimetre
     const bent = (x, z) => { const i = Math.max(1, Math.min(s.hw - 2, Math.round(x / s.hres))), j = Math.max(1, Math.min(s.hh - 2, Math.round(z / s.hres))), k = j * s.hw + i, h = s.H[k] * 2; return Math.abs(s.H[k - 1] + s.H[k + 1] - h) + Math.abs(s.H[k - s.hw] + s.H[k + s.hw] - h) > .05; };
     for (let j = 0; j < s.th; j++) for (let i = 0; i < s.tw; i++) { const c = s.codes[j * s.tw + i], k = (j * s.res / B | 0) * nx + (i * s.res / B | 0); if (lev[k] === 2 || c === 6) continue; lev[k] = c === 2 || c === 10 || c === 4 || c === 3 || c === 1 && bent(i * s.res, j * s.res) ? 2 : 1; }
     const step = (a, b) => [2, 1, .5][lev[b * nx + a]], C = 8;
     for (let cz = 0; cz < nz; cz += C) for (let cx = 0; cx < nx; cx += C) {
+      const blocks = [];
       let nv = 0, ni = 0; for (let b = cz; b < Math.min(nz, cz + C); b++) for (let a = cx; a < Math.min(nx, cx + C); a++) { const n = B / step(a, b); nv += (n + 1) * (n + 1); ni += n * n * 6; } const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 4), idx = new Uint32Array(ni); let v = 0, q = 0;
       for (let b = cz; b < Math.min(nz, cz + C); b++) for (let a = cx; a < Math.min(nx, cx + C); a++) {
         const st = step(a, b), n = B / st, x0 = s.X0 + a * B, z0 = s.Z0 + b * B, o = v, nb = (i, j) => i < 0 || j < 0 || i >= nx || j >= nz ? st : step(i, j), W = nb(a - 1, b), E = nb(a + 1, b), N = nb(a, b - 1), S = nb(a, b + 1);
+        blocks.push({ x0, z0, st, n, start: q });
         for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
           const x = Math.min(X1, x0 + i * st), z = Math.min(Z1, z0 + j * st), ex = i === 0 ? W : i === n ? E : st, ez = j === 0 ? N : j === n ? S : st; let h = H(x, z);
           if (ex > st) { const t = (j * st) % ex; if (t) h = H(x, z - t) + (H(x, z - t + ex) - H(x, z - t)) * t / ex; } if (ez > st) { const t = (i * st) % ez; if (t) h = H(x - t, z) + (H(x - t + ez, z) - H(x - t, z)) * t / ez; }
@@ -720,6 +742,7 @@ ${Season.GROUND}`)
         }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1)); const me = new THREE.Mesh(g, m); me.receiveShadow = true; this.ground.add(me);
+      this.wearLayer.register(blocks, g, B);
     }
     // a curtain down from the rim hides the join with the land around
     const p = [], ix = [], rim = []; for (let x = s.X0; x < X1; x += 2) rim.push([x, s.Z0]); for (let z = s.Z0; z < Z1; z += 2) rim.push([X1, z]); for (let x = X1; x > s.X0; x -= 2) rim.push([x, Z1]); for (let z = Z1; z > s.Z0; z -= 2) rim.push([s.X0, z]); rim.push(rim[0]); rim.forEach(([x, z], i) => { const h = H(x, z); p.push(x, h, z, x, h - 8, z); if (i) ix.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1, i * 2 - 2, i * 2, i * 2 - 1, i * 2, i * 2 + 1, i * 2 - 1); }); this.ground.add(new THREE.Mesh(geo({ position: [p, 3], normal: [p.map((_, i) => +(i % 3 === 1)), 3] }, ix), m));
@@ -735,7 +758,7 @@ ${Season.GROUND}`)
       m.onBeforeCompile = s => {
         this.bind(s, 'tint prop hMap hx shade time wind sunDir sunCol ext shadeK wet near noiseT cloud ball mow litA litB litM' + (this.course ? ' kind' : '')); const G = ART.grass; s.uniforms.cen = cen; s.uniforms.layer = lay;
         s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 inst; attribute vec2 tip; uniform sampler2D tint, prop, kind, shade, noiseT; uniform float time, cloud; uniform vec3 ball; ${CLOUD} uniform vec2 wind, mow; uniform vec3 cen, layer; uniform vec4 ext, near; varying vec3 gCol, wp; varying float sh0; ${HEIGHT} ${MACRO} ${MOW}
-uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
+uniform vec4 litA, litB, cuts[4]; uniform vec3 litM; ${Season.LIE}`)
           .replace('#include <begin_vertex>', `float sz = layer.x, wide = 1.; vec2 c2 = mod(inst.xy - cen.xz + sz * .5, sz) - sz * .5 + cen.xz; vec2 uv2 = (c2 - ext.xy) * ext.zw; vec4 pr = textureLod(prop, uv2, 0.);
             float gh = pr.r * 1.275, fade = smoothstep(sz * .5, sz * layer.z, length(c2 - cen.xz));
             #ifdef COURSE
@@ -745,12 +768,28 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
             // A fine, world-anchored layer around a ball coming to rest.
             // Flatten the blades directly underneath and part the tips.
             if (sz < 1.) H = layer.y * fade * inst.w * smoothstep(.012, .036, length(c2 - ball.xz));
+            #ifdef COURSE
+              if (sz < 10. && dot(cuts[0].zw,cuts[0].zw) > 0.) {
+                for (int i=0;i<4;i++) {
+                  vec2 d = c2-cuts[i].xy, v=cuts[i].zw;
+                  float len2 = dot(v,v);
+                  if (len2>0. && dot(d,d)<.016) {
+                    vec2 axis=vec2(dot(d,v)/len2, dot(d,vec2(v.y,-v.x))*24. / sqrt(len2));
+                    H *= smoothstep(.7,1.35,dot(axis,axis));
+                  }
+                }
+              }
+            #endif
             vec3 q = position; q.xz = mat2(ca, sa, -sa, ca) * q.xz * mix(.8, 1.25, smoothstep(.3, 1., gh)) * wide; float lay = (pr.a - .5) * .9; vec3 transformed = vec3(q.x, position.y * H, q.z); float gust = sin(time * 2.1 + c2.x * .7 + c2.y * .5) * .5 + sin(time * 5.3 + c2.x * 2.1) * .25 + .55; transformed.xz += (wind * gust * .055 + ${G ? 'mowAt(uv2)' : 'vec2(0., 1.)'} * lay * .35) * tip.x * tip.x * H * 6.; transformed.xz = mix(vec2(0.), transformed.xz, step(.0005, H));
             if (sz < 1.) transformed.xz += (c2 - ball.xz) * .29 * tip.x * (1. - smoothstep(.023,.064,length(c2 - ball.xz))) * step(.0005,H);
             transformed += vec3(c2.x, hAt(c2) - .004, c2.y); wp = transformed; vec3 base = textureLod(tint, uv2, 0.).rgb; base = mix(vec3(dot(base, vec3(.3, .59, .11))), base, .91) * vec3(.84, .96, .90); vec4 treeShade = textureLod(shade, uv2, 0.); base *= .22 + .78 * treeShade.a; sh0 = mix(1., treeShade.r, smoothstep(near.z, near.w, length(c2 - near.xy))) * (1. - cloudAt(c2)); vec2 fc = c2 - ball.xz; float bh = ball.y - .0254 - wp.y + position.y * H; gCol = base * (1. - .55 * exp(-dot(fc, fc) / .004) * exp(-max(bh, 0.) * 30.) * step(-.03, bh)) * mix(.39, 1.22, tip.x) * mix(.72, 1.28, tip.y) * mix(vec3(1.), vec3(1.14, 1.05, .82), tip.x * tip.y * .7) * (1. + (pr.a - .5) * .25); ${G ? 'float cl = fract(inst.z * 7.13), cv = fract(inst.z * 3.71); gCol *= macroAt(c2, mix(.75, 1.5, rgh)) * mix(vec3(1.12, 1.02, .80), vec3(.90, 1., 1.10), cl) * mix(.84, 1.16, cv); gCol = mix(gCol, dot(gCol, vec3(.35, .55, .1)) * vec3(1.9, 1.55, .85), rgh * step(.91, tip.y) * tip.x * .51); /* each clump its own green, and a few straw tips in the rough */' : ''}`);
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 gCol, wp; varying float sh0; float shV; uniform vec3 sunDir, sunCol; uniform float shadeK, wet;').replace('#include <color_fragment>', 'shV = clamp(sh0, 0., 1.); diffuseColor.rgb = max(gCol, 0.) * mix(vec3(1.), vec3(.72, .78, .70), wet);').replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(${G ? '.84' : 'roughness'}, .71, wet);`).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace(...shaded('mix(.19, .73, wet)'))
           .replace('#include <emissivemap_fragment>', '{ float back = pow(max(dot(normalize(wp - cameraPosition), sunDir), 0.), 3.) * mix(1. - shadeK * .8, 1., shV); totalEmissiveRadiance += gCol * sunCol * back * .075; }');
       };
+      if (this.course) {
+        const compile = m.onBeforeCompile;
+        m.onBeforeCompile = s => { compile(s); s.uniforms.cuts = this.wearLayer.cuts; };
+      }
       const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.receiveShadow = true; me.userData.cen = cen; this.scene.add(me);
       if (size < 1) {
         this.tuft = me; me.userData.height = lay; me.visible = false;
@@ -827,6 +866,7 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     this.scene.add(blocks);
   }
   bridges() {
+    if (this.site.id === 'augusta-12' && window.GoldenBell) return;
     const wood = new THREE.MeshStandardMaterial({ map: this.t.planks, normalMap: this.t.planksN, roughness: .85 });
     for (const bridge of this.site.bridges || []) {
       if (bridge.rise) { this.stoneBridge(bridge); continue; }
@@ -1301,6 +1341,7 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
 
   update(dt, cam, wind) {
     this.grounds.update(dt, cam);
+    this.wearLayer?.update(cam);
     this.leaves?.update(cam); if (this.reshade) { this.reshade = false; this.paintShade(this.sunDir); }
     this.grove.update(cam, dt);
     if (!this.ballObj?.parent) this.scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry === this.ballGeo) this.ballObj = o; }); const bo = this.ballObj; if (bo?.visible && bo.parent?.visible !== false) bo.getWorldPosition(this.uni.ball.value); else this.uni.ball.value.set(0, -1e4, 0);
@@ -1310,6 +1351,7 @@ uniform vec4 litA, litB; uniform vec3 litM; ${Season.LIE}`)
     this.settleGrass(cam);
     this.wildlife.update(dt, cam, wind);
     this.life?.update(dt, cam, wind);
+    this.signature?.update?.(dt, t);
     const flow = this.skyMat.uniforms.flow.value;
     // Integrate movement so gusts change the speed, never the cloud position.
     flow.x = (flow.x - dt * (wind.x * .000058 + .000014)) % 1;

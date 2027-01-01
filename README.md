@@ -72,6 +72,10 @@ Eddie plays a TaylorMade TP5x. His SIM2 Max driver uses the standard 230-yard ca
 
 **Living courses.** Watch the branches move with the wind and flocks cross the fairway. On some holes you can spot a passing cart or another golfer checking the yardage. Look for ducks on ponds and creeks, especially at Augusta 12 in spring. A nearby splash makes them paddle faster. These background players and animals stay out of the rules and scoring.
 
+**Course wear.** A flush iron cuts a strip of turf ahead of the ball. A heavy strike digs in earlier. Bunker shots leave a trough with a raised lip, footprints and short tracks where the ball rolled. Look for lighter shoe impressions and pitch marks on the green. The ground changes shape visually, with the original playing surface used for ball physics. Marks stay with your saved round, including when you rejoin an online group. Restarting a hole clears that visit’s marks. Press **P** or choose **Replay** at half or quarter speed for a close-up of a full divot or bunker shot.
+
+**Signature holes.** Tap the hole number to jump to Augusta National 12 for the stone bridges and spring blooms, Pebble Beach 7 for breaking surf on the granite reef, or TPC Sawgrass 17 for the island green’s timber wall and lakeside pavilions. Select an 18-hole round to reach the back nine.
+
 **Ball contact.** A steep wedge can hop, check and spin back on the green. A lower-spin shot runs farther. Thick patches of rough slow the ball and hide more of it. Putts can ride the rim, drop into the cup or lip out depending on speed and line. Press **P** to replay the last shot and slow down the landing.
 
 **Ball camera.** **Ball Follow** tracks shots from impact through the bounce and roll by default. Press **B** or open **Settings → Ball camera** to switch between following the ball and staying with the golfer. Each golfer keeps their choice. Turn on **TV cameras** to add close-ups near the cup. **Tournament crowds** adds spectators near the green and is off by default.
